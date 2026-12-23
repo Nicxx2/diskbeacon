@@ -167,7 +167,7 @@ This experimental feature is off by default. **Dry run** previews holds. **Pause
 
 ![Protection panel showing the staging drive 57 GB short, the final drive with 3 TB available and a smaller job continuing](docs/screenshots/protection.png)
 
-This screenshot uses sample jobs. **An empty download queue can still mean a busy drive.** While SABnzbd repairs or unpacks files, DiskBeacon shows why both clients are waiting. New starts need a fresh space check once processing finishes.
+This screenshot uses sample jobs. **An empty download queue can still mean a busy drive.** While SABnzbd repairs or unpacks files, DiskBeacon shows why both clients are waiting. New starts need a fresh space check once processing finishes. If either client leaves out a job identity, new starts and restarts on shared drives wait for complete readings. Jobs on independent drives can still proceed.
 
 Working on an SSD and finishing on a hard drive? Start with the [two-drive example](protection.split.example.json). Shared paths on the same filesystem still count against one budget. Existing SABnzbd jobs can use explicit repair and unpack allowances. DiskBeacon submits new NZBs with those options off. Read the [supported versions, limits and setup instructions](docs/PROTECTION.md) before enabling controls. Try the offline preview under **Connections → Add connection** first. Curious how we test it? The [offline transfer lab](docs/TESTING.md#phase-8-transfer-lab) uses a local torrent peer, a local news server and deliberately damaged sample files.
 

@@ -123,7 +123,8 @@ The paired offline lab passed separate and shared control checks on AMD64. Autom
 ## Phase 15 · Local Docker Hub preparation
 
 - [x] Prepare protected workflows for nicxx2/diskbeacon. Keep a working local installation and generate version-pinned release copy. Cover D19–D22 and P03 in the checker.
-- [ ] After separate permission, verify the hosted runner, public source identity, protected environments and live immutable tag policy. Verify any approved release and review stable promotion separately. See [the release procedure](docs/RELEASES.md#github-actions-and-docker-hub).
+- [x] Verify hosted CI on the initial public source, both tag-only environments and the live version immutability rule. Recheck controls before every release.
+- [ ] After separate permission, verify credentials, the actual release and public pulls. Review stable promotion separately. See [the release procedure](docs/RELEASES.md#github-actions-and-docker-hub).
 
 ## Phase 16 · Private automatic recovery
 
@@ -133,7 +134,7 @@ The paired offline lab passed separate and shared control checks on AMD64. Autom
 ## Local source review
 
 - [x] Reject Docker Hub token leaks and unreviewed changes to dependency contacts. Isolate recovery checks from other services on the runner. See [P04, P05 and A34](docs/TESTING.md).
-- [ ] Verify the hosted runner can create the required private namespaces once repository setup is authorised.
+- [x] Verify private namespaces on the hosted runner in [CI for ef483e2](https://github.com/Nicxx2/diskbeacon/actions/runs/51385559215). Rerun CI for each new revision.
 
 ## Deferred integrations and release readiness
 

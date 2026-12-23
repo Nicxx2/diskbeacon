@@ -1,4 +1,4 @@
-"""D19–D22. No remote services, real credentials or repository needed."""
+"""D19–D23. No remote services, real credentials or repository needed."""
 import json
 from pathlib import Path
 import tempfile
@@ -83,8 +83,8 @@ class Publication(unittest.TestCase):
         self.d = digest(self.index)
         self.hub = MemoryHub()
 
-    def send(self, mode="version", version=VERSION, previous=None):
-        pub.publish(self.hub, self.path, self.d, REV, version, previous, mode)
+    def send(self, mode="version", version=VERSION, history=()):
+        pub.publish(self.hub, self.path, self.d, REV, version, history, mode)
 
     def test_release_sequence(self):
         self.send()
@@ -133,9 +133,9 @@ class Publication(unittest.TestCase):
         rc = "1.2.4-rc.2"
         self.path = self.path / "rc"
         self.d = digest(bundle(self.path, rc))
-        self.send("version", rc, VERSION)
+        self.send("version", rc, [VERSION])
         with self.assertRaises(ValueError):
-            self.send("latest", rc, VERSION)
+            self.send("latest", rc, [VERSION])
         self.assertNotIn("latest", self.hub.writes)
 
     def test_concurrent_publication(self):
@@ -158,10 +158,48 @@ class Publication(unittest.TestCase):
             self.send()
         self.assertFalse(self.hub.writes)
 
+    def test_prior_pointer_changed(self):
+        stable, rc = "1.2.1", "1.2.2-rc.1"
+        for remove in (True, False):
+            with self.subTest(remove=remove):
+                self.hub = MemoryHub()
+                self.hub.refs.update({stable: OLD, rc: digest(b"rc"), "latest": OLD})
+                self.send(history=[stable, rc])
+                tags = self.hub.tags
+                first = tags()
+
+                def changed():
+                    if remove:
+                        del self.hub.refs[stable]
+                    else:
+                        self.hub.refs[stable] = digest(b"changed")
+                    return tags()
+
+                reads = iter((lambda: first, changed))
+                with patch.object(self.hub, "tags", side_effect=lambda: next(reads)()):
+                    with self.assertRaises(ValueError):
+                        self.send("latest", history=[stable, rc])
+                self.assertNotIn("latest", self.hub.writes)
+
+    def test_incomplete_release_history(self):
+        self.hub.refs["1.2.2"] = OLD
+        with self.assertRaises(ValueError):
+            self.send(history=["1.2.1", "1.2.2"])
+        self.hub.refs["1.2.1"] = OLD
+        with self.assertRaises(ValueError):
+            self.send(history=["1.2.2"])
+        self.hub.refs["latest"] = digest(b"unknown")
+        with self.assertRaises(ValueError):
+            self.send(history=["1.2.1", "1.2.2"])
+        self.assertFalse(self.hub.writes)
+        self.hub.refs["latest"] = OLD
+        self.send(history=["1.2.1", "1.2.2"])
+        self.assertEqual(self.hub.writes[-1], VERSION)
+
     def test_artifact_tampering(self):
         for revision, expected in ((REV, OLD), ("a"*40, self.d)):
             with self.assertRaises(ValueError):
-                pub.publish(self.hub, self.path, expected, revision, VERSION, None, "version")
+                pub.publish(self.hub, self.path, expected, revision, VERSION, (), "version")
         for change in ("missing", "duplicate", "wrong", "size"):
             data = json.loads(self.index)
             platforms = data["manifests"]
@@ -178,7 +216,7 @@ class Publication(unittest.TestCase):
             raw = json.dumps(data).encode()
             (self.path/"index.json").write_bytes(raw)
             with self.assertRaises(ValueError):
-                pub.publish(self.hub, self.path, digest(raw), REV, VERSION, None, "version")
+                pub.publish(self.hub, self.path, digest(raw), REV, VERSION, (), "version")
         (self.path/"index.json").write_bytes(self.index)
         (self.path/"blobs/sha256"/digest(b"payload")[7:]).write_bytes(b"damaged")
         with self.assertRaises(ValueError):
@@ -188,10 +226,10 @@ class Publication(unittest.TestCase):
     def test_stable_upgrade(self):
         self.hub.refs.update({"1.2.2": OLD, "latest": OLD})
         with self.assertRaises(ValueError):
-            self.send(previous="1.2.1")
-        self.send(previous="1.2.2")
+            self.send(history=["1.2.1"])
+        self.send(history=["1.2.2"])
         self.assertEqual(self.hub.refs["latest"], OLD)
-        self.send("latest", previous="1.2.2")
+        self.send("latest", history=["1.2.2"])
         self.assertEqual(self.hub.refs["latest"], self.d)
 
 
@@ -214,7 +252,7 @@ class ReleaseEnvironment(unittest.TestCase):
             env["GITHUB_EVENT_PATH"] = str(event)
             real = pub.release.check
             with patch.object(pub.release, "check", side_effect=lambda **kw: real(Path(work), **kw)):
-                self.assertEqual(pub.context(env, "latest"), (REV, VERSION, "1.2.2"))
+                self.assertEqual(pub.context(env, "latest"), (REV, VERSION, {"1.2.2"}))
                 for key, wrong in (("GITHUB_REF", "refs/heads/main"), ("GITHUB_SHA", "b"*40),
                                    ("GITHUB_REF_PROTECTED", "false"), ("PROMOTE_STABLE", ""),
                                    ("ALLOWED_REPOSITORY", "another/local"), ("GITHUB_ACTIONS", "false"),
@@ -303,6 +341,30 @@ class ReleaseEnvironment(unittest.TestCase):
                 self.assertFalse(hub.tags())
                 self.assertIsNone(hub.resolve(VERSION))
 
+    def test_ambiguous_registry_evidence(self):
+        hub = object.__new__(reg.Registry)
+        hub.empty = False
+        denied = b'{"errors":[{"code":"DENIED","code":"MANIFEST_UNKNOWN"}]}'
+        with patch.object(hub, "call", return_value=(404, {}, denied)), self.assertRaises(ValueError):
+            hub.resolve(VERSION)
+        with self.assertRaises(ValueError):
+            reg.payload((200, {}, b'{"settings":{"enabled":false,"enabled":true}}'))
+
+    def test_conflicting_empty_repository(self):
+        hub = object.__new__(reg.Registry)
+        for tags in (None, []):
+            result = 200, {}, json.dumps(dict(name=reg.IMAGE, tags=tags)).encode()
+            with patch.object(hub, "call", return_value=result):
+                for count in (1, False, 0.0):
+                    page = dict(count=count, results=[], next=None)
+                    with self.subTest(tags=tags, count=count), patch.object(hub, "metadata", return_value=page):
+                        with self.assertRaises(ValueError):
+                            hub.tags()
+                        self.assertFalse(hub.empty)
+                with patch.object(hub, "metadata", return_value=dict(count=0, results=[], next=None)):
+                    self.assertEqual(hub.tags(), set())
+                    self.assertTrue(hub.empty)
+
     def test_release_installation(self):
         from scripts import docs
         for v in ("1.2.3", "1.2.3-rc.2"):
@@ -343,8 +405,11 @@ class ReleaseEnvironment(unittest.TestCase):
                 self.assertTrue(headers["Authorization"].startswith("Basic "))
                 return ok(dict(token="fixture"))
             if host == reg.HUB:
-                self.assertEqual(path, reg.INFO)
                 self.assertEqual(headers["Authorization"], "Bearer example")
+                if path == reg.INFO + "/tags?page_size=1":
+                    self.assertFalse([t for t in registry if ":" not in t])
+                    return ok(dict(count=0, results=[], next=None))
+                self.assertEqual(path, reg.INFO)
                 return ok(dict(namespace=reg.OWNER, name=reg.NAME, is_private=False,
                                immutable_tags_settings=dict(enabled=True, rules=[reg.RULE])))
             self.assertEqual(host, reg.HOST)
@@ -378,7 +443,7 @@ class ReleaseEnvironment(unittest.TestCase):
             data = bundle(path)
             hub = reg.Registry("disposable")
             for mode in ("version", "version", "latest", "latest"):
-                pub.publish(hub, path, digest(data), REV, VERSION, None, mode)
+                pub.publish(hub, path, digest(data), REV, VERSION, (), mode)
             self.assertEqual(registry[VERSION], data)
             self.assertEqual(registry["latest"], data)
             self.assertEqual(len(state), 3)
@@ -417,10 +482,10 @@ class ReleaseEnvironment(unittest.TestCase):
             folder = Path(work)
             expected = digest(bundle(folder))
             hub = MemoryHub()
-            pub.publish(hub, folder, expected, REV, VERSION, None, "version")
+            pub.publish(hub, folder, expected, REV, VERSION, (), "version")
             hub.listed = {VERSION, "latest"}
             with self.assertRaises(ValueError):
-                pub.publish(hub, folder, expected, REV, VERSION, None, "latest")
+                pub.publish(hub, folder, expected, REV, VERSION, (), "latest")
             self.assertNotIn("latest", hub.writes)
 
     def test_reject_broken_approval(self):

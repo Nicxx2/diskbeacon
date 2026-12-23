@@ -102,6 +102,50 @@ func queued(kind, name string, n uint64) *submission {
 	return &submission{Kind: kind, Client: kind, Name: name, Bytes: n, Token: digest(kind, name)}
 }
 
+func TestA38IncompleteQueue(t *testing.T) {
+	for _, kind := range []string{"qb", "sab"} {
+		for _, placement := range []string{"same", "shared", "independent"} {
+			t.Run(kind+"/"+placement, func(t *testing.T) {
+				now := time.Now()
+				target := kind
+				if placement != "same" {
+					target = map[string]string{"qb": "sab", "sab": "qb"}[kind]
+				}
+				g := controller{waiting: []*submission{queued(target, "incoming", 2*GB)}}
+				s := splitSource(now, kind, 50, 50)
+				s.Queue.Jobs = []remoteJob{{ID: "other", Name: "another", Paused: true}}
+				sources := []controlSource{s}
+				readyAt := 4
+				if placement != "same" {
+					peer := splitSource(now, target, 50, 50)
+					if placement == "independent" {
+						peer.Drive.Pool, peer.Temp.Pool = "other", "other-temp"
+						readyAt = 1
+					}
+					sources = append(sources, peer)
+				}
+				// Start a good window, interrupt it twice, then require a fresh window.
+				for i := 0; i <= readyAt; i++ {
+					q := &sources[0].Queue
+					q.IncompleteIdentity = i == 1 || i == 2
+					q.Jobs[0].Name = "another"
+					if q.IncompleteIdentity {
+						q.Jobs[0].Name = ""
+					}
+					for n := range sources {
+						sources[n].Drive.Good, sources[n].Temp.Good = now, now
+					}
+					rows := g.decide(sources, now)
+					if action, op := chooseAction(rows, ""); i < readyAt && op != "" || i == readyAt && (op != "Submit" || action.Kind != target) {
+						t.Fatalf("unexpected action at observation %d: %q for %q", i, op, action.Kind)
+					}
+					now = now.Add(3 * time.Second)
+				}
+			})
+		}
+	}
+}
+
 func TestA17SplitReservations(t *testing.T) {
 	now := time.Now()
 	for _, tc := range []string{"exact", "final", "temp", "shared", "alias", "preview", "excluded", "manual", "blocked", "stale", "pinned", "recovery", "processing", "unknown", "oversize", "dwell", "missing", "disjoint", "critical", "same drive", "different finals"} {
@@ -291,7 +335,7 @@ func TestA19FairAdmissions(t *testing.T) {
 }
 
 func TestA20SplitTorrent(t *testing.T) {
-	for _, tc := range []string{"partial", "fast", "missing", "wrong", "automatic", "version", "prefs", "total", "overflow", "force", "stopped", "seed"} {
+	for _, tc := range []string{"partial", "fast", "missing", "wrong", "automatic", "version", "prefs", "total", "overflow", "force", "stopped", "seed", "missing-name", "understated"} {
 		t.Run(tc, func(t *testing.T) {
 			f := fakeTorrent{version: "v5.1.4"}
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -311,6 +355,10 @@ func TestA20SplitTorrent(t *testing.T) {
 						job["dlspeed"] = 100_000_000
 					case "missing":
 						delete(job, "download_path")
+					case "missing-name":
+						delete(job, "name")
+					case "understated":
+						job["completed"] = GB
 					case "wrong":
 						job["download_path"] = "/stage-two"
 					case "total":
@@ -341,6 +389,10 @@ func TestA20SplitTorrent(t *testing.T) {
 			}
 			j := v.Jobs[0]
 			switch tc {
+			case "missing-name":
+				if !v.IncompleteIdentity || !j.Active || j.Eligible || j.Bytes != 13*GB {
+					t.Fatal("incomplete identity must retain reservations without granting control")
+				}
 			case "seed":
 				if j.Eligible || j.Active || j.Paused {
 					t.Fatal(j)

@@ -63,7 +63,7 @@ After release, start the next development version in a separate reviewed change.
 
 ## GitHub Actions and Docker Hub
 
-The [verification workflow](../.github/workflows/ci.yml) and [release workflow](../.github/workflows/release.yml) are prepared locally. **Publishing is disabled by default.** The reserved target is [nicxx2/diskbeacon](https://hub.docker.com/r/nicxx2/diskbeacon). An empty repository, a successful test or a tag in an unconfigured project does not enable writes.
+The [verification workflow](../.github/workflows/ci.yml) and [release workflow](../.github/workflows/release.yml) are separate. **Publishing is disabled by default.** Saving credentials alone does not enable writes. Leave all three repository variables below absent during preparation. The target is [nicxx2/diskbeacon](https://hub.docker.com/r/nicxx2/diskbeacon). An empty repository, a successful test or a tag in an unconfigured project does not enable writes.
 
 | Event | Behaviour |
 | --- | --- |
@@ -75,7 +75,7 @@ The [verification workflow](../.github/workflows/ci.yml) and [release workflow](
 
 ### One-time setup after owner approval
 
-1. Complete [the privacy review](#privacy-before-any-push) before any repository import. Use the reviewed source ZIP. Review the final tag commit, workflow pins, release rights, changelog, security contact and hardware support. Configure an independent reviewer for changes to workflows, packaging, release scripts and credentials.
+1. Complete [the privacy review](#privacy-before-any-push) before any repository import. Use the reviewed source ZIP. Review the final tag commit, workflow pins, release rights, changelog, security contact and hardware support. Seek independent review of workflows, packaging, release scripts and credentials. If the repository is already configured, inspect the existing rules before making changes.
 2. Protect `main` and the `v*` tag namespace. Permit only designated release maintainers to create annotated tags on reviewed main history. Block tag changes and deletion. Keep a single publishing workflow and a single registry writer. Restrict changes to Actions settings and the release environments. The GitHub protected-ref flag alone cannot establish that the rules are strong enough.
 3. In Docker Hub, verify **Specific tags are immutable** on the public image repository. Require this single [RE2 rule](https://docs.docker.com/docker-hub/repos/manage/hub-images/immutable-tags/). All-tags immutability would also freeze `latest`.
 
@@ -83,22 +83,24 @@ The [verification workflow](../.github/workflows/ci.yml) and [release workflow](
 ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$
 ```
 
-4. Create two protected GitHub environments named `dockerhub-version` and `dockerhub-latest`. Restrict both to protected release tags and require a reviewer for each operation. Prevent self-review and bypass where available. Confirm that these controls work before enabling writes. If the required approval controls are unavailable, leave the corresponding switch unset.
+4. Create two protected GitHub environments named `dockerhub-version` and `dockerhub-latest`. Select **Tags** matching `v*` only, with no branches. Disable administrator bypass. Require a separate approval for each operation. In a solo project, select the owner as required reviewer and leave **Prevent self-review** off so the owner can approve a run they started. This gives one person two manual checkpoints. For independent approval, add a second trusted reviewer and enable **Prevent self-review**. If the required approval controls are unavailable, leave the corresponding switch unset.
 5. Give each environment its own **environment secret** named `DOCKERHUB_TOKEN` for the `nicxx2` account. Use expiring Docker Hub personal access tokens with the smallest available read and write permissions, no delete access. A personal token may reach other repositories in the account. Never place tokens in chat, workflows, repository variables, Compose or source. PR verification needs no Docker Hub secret. Rotate credentials separately.
 6. Only once publishing is authorised, configure these **repository variables**. Keep the toggles absent until their individual checks and approvals are complete.
 
 | Variable | Value | Effect |
 | --- | --- | --- |
-| `DISKBEACON_RELEASE_REPOSITORY` | Exact GitHub `owner/repository`, including case | Binds jobs to the approved source |
+| `DISKBEACON_RELEASE_REPOSITORY` | `Nicxx2/diskbeacon` with exact GitHub casing | Binds jobs to the approved source |
 | `DISKBEACON_RELEASE_TARGET` | `nicxx2/diskbeacon` | Enables the version job together with the source binding and environment approval |
 | `DISKBEACON_PROMOTE_STABLE` | `approved` | Allows a separate approval for stable promotion. Leave unset for candidates and the first rehearsal |
 
 ### Before and after a release
 
+- Treat approval as permission to execute the tagged workflow with its environment secret. Check the commit, workflow and scripts before each approval. The two personal tokens allow separate revocation. Neither limits the holder to a single tag. Only approve runs from trusted code.
 - First run the hosted checks without credentials. Verify the runner supports isolated subordinate user and mount namespaces, Docker, the expected OCI export and the fixed client versions. An unavailable test blocks release. Keep all isolation checks intact.
 - Use `python3 -B scripts/release.py --suggest candidate` locally. Set VERSION and the actual release notes by review. Use one protected, annotated Git tag such as `v0.1.0-rc.1` for the corresponding Docker tag `0.1.0-rc.1`. Never push a tag as a test. Authorise one version at a time. GitHub concurrency can replace pending runs. The shared release group does not cancel an active write.
 - Review the verified artifact in the tag run before approval. It contains the OCI layout, checksums, CycloneDX inventory and version-specific installation copy. The index records the source commit and version. This is digest verification. Independent signed provenance remains a separate release requirement.
-- Only a push creating a new protected tag can reach a writer. Actions verifies the exact commit, annotated tag and main ancestry on a full checkout. The latest previous Git and registry versions must agree with the release notes. The protected job checks [Docker Hub repository metadata](https://docs.docker.com/reference/api/hub/latest/operations/GetRepository/) and the [immutable settings](https://docs.docker.com/reference/api/hub/latest/schemas/immutable_tags_settings/) before writing. Missing permissions, unexpected rules or inconsistent tag information stop publication.
+- Only a push creating a new protected tag can reach a writer. Actions verifies the exact commit, annotated tag and main ancestry on a full checkout. Every prior Git release tag must match the changelog and Docker version list, including candidates. Use this repository exclusively for DiskBeacon and retain all version tags. An abandoned release tag needs investigation before another release can proceed.
+- The protected job checks [Docker Hub repository metadata](https://docs.docker.com/reference/api/hub/latest/operations/GetRepository/) and the [immutable settings](https://docs.docker.com/reference/api/hub/latest/schemas/immutable_tags_settings/) before writing. The first upload requires both Hub and the registry to report no tags. Immediately before a tag write, recheck policy, history, target and the stable version behind any existing `latest`. Conflicting or ambiguous responses stop the operation.
 - Both platforms are built and verified once. Only content-addressed blobs and platform manifests precede the versioned index. After publishing, both architectures must pull from the public index by digest. Never promote a partial release, candidate or older delayed run. Before approving `latest`, record the old digest and review the new one. The registry offers no cross-system transaction. Prevent other writers, including manual edits to `latest`.
 - After confirming the exact stable tag, check the rendered `README.md`, `DOCKERHUB.md`, short description, screenshots and `compose.yaml` in the artifact. Verify the links, use the copyable instructions on a disposable install and review the Hub rendering. Descriptions and release notes are separate manual publication steps. No description update can rebuild or retag an image.
 

@@ -119,7 +119,8 @@ func (l *link) qbControl(ctx context.Context, key string) (clientView, error) {
 			return clientView{}, noSnapshot
 		}
 		seen[x.Hash] = true
-		if x.Name == "" || x.Save == "" || x.Temp == nil || x.Size == nil || x.Auto == nil {
+		named := strings.TrimSpace(x.Name) != ""
+		if !named || x.Save == "" || x.Temp == nil || x.Size == nil || x.Auto == nil {
 			v.IncompleteIdentity = true
 		}
 		j := remoteJob{ID: x.Hash, Name: x.Name, Status: x.State, Priority: x.Priority, Stamp: digest(x.Hash, x.Added, x.Save, x.Temp, x.Size, x.Name, x.Auto)}
@@ -137,6 +138,11 @@ func (l *link) qbControl(ctx context.Context, key string) (clientView, error) {
 		}
 		mapped := x.Temp != nil && l.p.torrentPaths(x.Save, *x.Temp) && x.Auto != nil && !*x.Auto
 		j.Unknown = j.Unknown || !mapped || x.Meta == nil || !*x.Meta || x.Left == nil || *x.Left == 0 || x.Size == nil || *x.Size < *x.Left || x.Completed == nil || *x.Completed > *x.Size
+		// Inconsistent progress must not make a writer appear smaller.
+		// Subtract only after checking the bounds above.
+		if !j.Unknown && *x.Left < *x.Size-*x.Completed {
+			j.Unknown = true
+		}
 		if !j.Unknown {
 			// A logical allocation is not proof of physical preallocation.
 			j.Bytes = *x.Left
@@ -155,7 +161,7 @@ func (l *link) qbControl(ctx context.Context, key string) (clientView, error) {
 			// No conditional stop exists. Avoid racing a transition into seeding.
 			safe := j.Paused || x.State == "queuedDL" || x.State == "stalledDL" && x.Dlspeed != nil && *x.Dlspeed == 0 ||
 				x.Dlspeed != nil && *x.Left > 64<<20 && *x.Dlspeed < *x.Left/20
-			j.Eligible = x.Force != nil && !*x.Force && x.State != "forcedDL" && safe
+			j.Eligible = named && x.Force != nil && !*x.Force && x.State != "forcedDL" && safe
 		}
 		v.Jobs = append(v.Jobs, j)
 	}
@@ -219,14 +225,23 @@ func (l *link) sabControl(ctx context.Context, key string) (clientView, error) {
 		}
 	}
 	var cats struct {
-		Config struct{ Categories []struct{ Name, Dir string } }
+		Config struct {
+			Categories []struct {
+				Name string
+				Dir  *string
+			}
+		}
 	}
 	if l.sab(ctx, key, url.Values{"mode": {"get_config"}, "section": {"categories"}}, &cats) != nil {
 		return v, noSnapshot
 	}
 	root := false
 	for _, c := range cats.Config.Categories {
-		if c.Name == "*" && c.Dir == "" {
+		if c.Name == "*" {
+			// A missing setting cannot prove that the configured root is in use.
+			if root || c.Dir == nil || *c.Dir != "" {
+				return v, unsupported
+			}
 			root = true
 		}
 	}
@@ -259,7 +274,8 @@ func (l *link) sabControl(ctx context.Context, key string) (clientView, error) {
 			return clientView{}, noSnapshot
 		}
 		seen[x.ID] = true
-		if x.Filename == "" || x.Cat == "" || x.Script == "" || x.Unpackopts == "" {
+		identified := strings.TrimSpace(x.Filename) != "" && x.Cat != "" && x.Script != "" && x.Unpackopts != ""
+		if !identified {
 			v.IncompleteIdentity = true
 		}
 		j := remoteJob{ID: x.ID, Name: x.Filename, Status: x.Status, Stamp: digest(x.ID, x.Filename, x.Time, x.Cat, x.Script, x.Unpackopts), Priority: i + 1}
@@ -267,7 +283,7 @@ func (l *link) sabControl(ctx context.Context, key string) (clientView, error) {
 		j.Active = !j.Paused
 		normal := x.Priority == "Normal" || x.Priority == "Low" || x.Priority == "High"
 		simple := x.Cat == "*" && x.Script == "None" && string(x.Direct) == "null"
-		j.Eligible = normal && simple && (j.Paused || x.Status == "Downloading" || x.Status == "Queued")
+		j.Eligible = identified && normal && simple && (j.Paused || x.Status == "Downloading" || x.Status == "Queued")
 		// SAB's mb fields are rounded MiB. Round upwards, add one display
 		// quantum and charge two copies for the incomplete and final paths.
 		n, ok := sabPeak(x.MBLeft)

@@ -217,7 +217,7 @@ func TestA01A05Reconcile(t *testing.T) {
 }
 
 func TestA07SABBoundaries(t *testing.T) {
-	for _, tc := range []string{"truncated", "direct", "invalid-path", "pause", "global", "schedule", "unpack", "repair", "force", "post", "processing-count", "missing-count", "invalid-count", "missing-version", "partial", "partial-identity", "malformed", "ok"} {
+	for _, tc := range []string{"truncated", "direct", "invalid-path", "pause", "global", "schedule", "unpack", "repair", "force", "post", "processing-count", "missing-count", "invalid-count", "missing-version", "partial", "partial-identity", "malformed", "missing-dir", "null-dir", "duplicate-root", "ok"} {
 		t.Run(tc, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.RawQuery != "" || r.Method != "POST" || r.FormValue("apikey") != "synthetic" {
@@ -265,7 +265,16 @@ func TestA07SABBoundaries(t *testing.T) {
 					}
 				case "get_config":
 					if r.FormValue("section") == "categories" {
-						fmt.Fprint(w, `{"config":{"categories":[{"name":"*","dir":""}]}}`)
+						switch tc {
+						case "missing-dir":
+							fmt.Fprint(w, `{"config":{"categories":[{"name":"*"}]}}`)
+						case "null-dir":
+							fmt.Fprint(w, `{"config":{"categories":[{"name":"*","dir":null}]}}`)
+						case "duplicate-root":
+							fmt.Fprint(w, `{"config":{"categories":[{"name":"*","dir":""},{"name":"*","dir":"other"}]}}`)
+						default:
+							fmt.Fprint(w, `{"config":{"categories":[{"name":"*","dir":""}]}}`)
+						}
 						return
 					}
 					var v any = "/data/test"
@@ -294,7 +303,7 @@ func TestA07SABBoundaries(t *testing.T) {
 			l := newLink(Provider{Kind: "sab", URL: srv.URL, Prefix: "/data"})
 			v, e := l.sabControl(context.Background(), "synthetic")
 			switch tc {
-			case "direct", "truncated", "invalid-count", "missing-count", "schedule", "missing-version", "invalid-path", "partial", "malformed":
+			case "direct", "truncated", "invalid-count", "missing-count", "schedule", "missing-version", "invalid-path", "partial", "malformed", "missing-dir", "null-dir", "duplicate-root":
 				if e == nil {
 					t.Fatal("untrusted snapshot accepted")
 				}
@@ -305,6 +314,9 @@ func TestA07SABBoundaries(t *testing.T) {
 				j := v.Jobs[0]
 				if v.IncompleteIdentity != (tc == "partial-identity") {
 					t.Fatal("incomplete SAB identity classified incorrectly")
+				}
+				if tc == "partial-identity" && (j.Eligible || !j.Active || j.Bytes == 0) {
+					t.Fatal("an unnamed writer must consume space without granting control")
 				}
 				if tc == "global" && !v.Blocked || tc == "pause" && !j.Paused || (tc == "post" || tc == "processing-count") && !v.Processing || tc == "force" && j.Eligible || tc == "repair" && !j.Unknown || tc == "unpack" && j.Eligible || tc == "ok" && (!j.Eligible || j.Unknown || j.Bytes < 13500000) {
 					t.Fatal(v)

@@ -92,7 +92,12 @@ def check_go():
         "TestN05RecurringIncident", "TestN06BacklogAndApproval", "TestN07ExtendedOutage",
         "TestA30SharedApproval", "TestA31ConcurrentTabs", "TestA32LostCommandReply",
         "TestA33RecoveryOptIn", "TestA34PrivateCycle", "TestA35AccessEvidence", "TestA36RecoveryBudget",
-        "TestR10RepeatedArrivals",
+        "TestR10RepeatedArrivals", "TestA38IncompleteQueue",
+        "TestA36RecoveryBudget/incomplete-qb", "TestA36RecoveryBudget/incomplete-sab",
+        *(f"TestA38IncompleteQueue/{kind}/{placement}" for kind in ("qb", "sab")
+          for placement in ("same", "shared", "independent")),
+        "TestA07SABBoundaries/missing-dir", "TestA07SABBoundaries/null-dir", "TestA07SABBoundaries/duplicate-root",
+        "TestA07SABBoundaries/partial-identity", "TestA20SplitTorrent/missing-name", "TestA20SplitTorrent/understated",
         "TestD14NullConfiguration", "TestD15ResetRejectsSetupCode", "TestD15LegacyRecovery",
         "TestU05RequestBoundary", "TestU06StrictInput", "TestC05CredentialFiles",
         "TestC06RetestRevokesApproval", "TestC07CredentialSeparation",
@@ -203,6 +208,8 @@ def check_python():
         "test_concurrent_publication", "test_artifact_tampering", "test_stable_upgrade",
         "test_release_context", "test_release_workflow", "test_registry_protocol",
         "test_registry_history", "test_release_installation", "test_wire_rehearsal",
+        "test_prior_pointer_changed", "test_incomplete_release_history",
+        "test_ambiguous_registry_evidence", "test_conflicting_empty_repository", "test_hidden_release_headings",
         "test_staged_bytes", "test_conflicting_latest_listing", "test_reject_broken_approval",
     }
 

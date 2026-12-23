@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Block new starts and restarts on shared storage when either queue has incomplete job identities. Recheck capacity after recovery. Treat inconsistent torrent progress as unknown and reject ambiguous SABnzbd default paths.
+- Check every prior release tag and recheck the stable image behind `latest` before promotion. Reject conflicting registry replies and ambiguous changelog headings. Clarified the two approvals for solo maintainers.
+
 - Fixed the Ubuntu 24.04 CI setup for private network and mount tests. Browser scans now use their own test filesystem so low space on the runner cannot hide the scan control. The application, configuration and database are unchanged.
 
 - Separate **Auto queue** from experimental **Auto pause & resume** for isolated, exclusively controlled headless clients. Added session-only recovery checks, per-job overrides and regression coverage for repeated manual pauses. Existing configurations stay manual for native restarts. See [the setup and limitations](docs/PROTECTION.md#private-automatic-recovery).

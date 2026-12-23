@@ -88,7 +88,9 @@ func (g *controller) decide(sources []controlSource, now time.Time) []protection
 			}
 			makePool(p, v, s.Buffer, now)
 			p.live = p.live || s.Mode == "pause" || queueMode(s.Mode)
-			if s.Queue.Processing || s.Queue.Blocked {
+			// A partial identity can hide a duplicate, even on a paused row.
+			// Keep accounting for writers but restart the dwell on this pool.
+			if s.Queue.Processing || s.Queue.Blocked || s.Queue.IncompleteIdentity {
 				p.ready = false
 			}
 		}

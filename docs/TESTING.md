@@ -64,6 +64,7 @@ Check that the parent and child can independently own the same loopback port. Re
 | A35 | Require literal loopback, the expected IPv4 listener, complete kernel counters and no other API session. Reject wildcard, second listener, missing data and malformed ports |
 | A36 | Reserve each required pool atomically and protect peer budgets. On a common pool, keep a prior native pause or an explicit veto on either client and allow its eligible peer to recover. Exercise the supported real pairs and each sole connected client. Issue a second stop in a separate native session and prove no automatic resume despite indistinguishable job evidence |
 | A37 | On a private memory-backed volume, repeat the competing 128 MiB allocation with the same SABnzbd job and qBittorrent peer. Require manual recovery in Auto queue, then a confirmed automatic recovery after the stable wait under private control. Verify both real payloads after release |
+| A38 | On either client, an unidentified paused row must block admissions and recovery across a shared pool and reset the stability window. Require two complete readings afterwards. A07 rejects ambiguous default categories. A20 rejects inconsistent progress and control of unnamed writers |
 | U17 | Hide private recovery on normal clients. Require deliberate opt-in for the intended client. Show the automatic hold and exact Keep paused action at 320px with no manual restart button for that job |
 
 ## Local release checks
@@ -149,6 +150,7 @@ IDs are stable. Associate each with a concrete test name or integration script w
 | D20 | Check pinned install copy, both verified platform manifests, revision, layer sizes, digest integrity and deterministic compression, bounded unpacking and rejection of truncated or concatenated streams |
 | D21 | Exercise immutable policy, pagination, missing tags, denied reads, interrupted uploads, identical retries, digest conflicts and a competing writer |
 | D22 | Require stable-only promotion using the same index, with verified previous pointer and separate approval. Reject conflicting tag listings |
+| D23 | Reject missing or additional earlier versions, a disappearing or reassigned stable pointer during promotion, duplicate response fields, contradictory empty repositories and disguised release headings. Require zero affected tag writes |
 | P03 | Keep credentials scoped to protected writer steps. Validate pinned workflow actions, environment switches, no branch or PR writer and no cross-host redirects |
 | N05 | A 503 followed by a missing drive and a second critical incident must send only the new reading on retry |
 | N06 | 5,120 queued updates across 64 drives retain one pending item per drive. Reconnecting invalidates older work |

@@ -424,11 +424,20 @@ The previous source archive matched the working sources before this change. The 
 
 The [release gates](#remaining-release-gates) below still apply.
 
+## Local pre-release review · 0.1.0-dev
+
+The public revision [ef483e2 passed hosted CI](https://github.com/Nicxx2/diskbeacon/actions/runs/51385559215). The following changes were tested locally. Recheck hosted CI after any update.
+
+- **A07, A20 and A38** · Reproduced acceptance of incomplete job identities, ambiguous default directories and a torrent that reported too few remaining bytes. Checked both clients separately and as peers. An incomplete paused row interrupts the fit window on shared storage. A separate pool remains available. A36 also withholds automatic and confirmed restarts on the affected pool.
+- **D23** · An in-memory test initially allowed promotion when a prior stable version disappeared or changed under an unchanged higher candidate. The job now verifies the complete version set and the previous stable pointer on both reads. Conflicting empty repository evidence and repeated JSON fields stop the operation. Tests also reject indented and tab-separated release headings.
+- **Verification** · The local checker requires 63 Python tests and 138 Go results in each of coverage and race runs, including required subtests. The normal run measured 87.0% core package statement coverage. All eight isolated client profiles passed. Three browser engines completed automated accessibility and session checks. The emulated ARM64 guest passed H01 and H02 under both normal and slow storage.
+- **Limits** · Public settings matched the expected version immutability rule and two separate tag-only owner approval gates. No credential was exercised. Approval by a single owner allows self-review. It provides no independent sign-off. Verify token permissions, hosted checks, actual pulls and registry enforcement separately.
+
 ## Remaining release gates
 
 - Actual AMD64 and ARM64 NAS hardware, independent local drives, real NAS network mount loss, propagation through supported Docker hosts, writer quotas and physical drive replacement.
 - Hardware idle and million-file baselines, distributed write pressure, real suspended hosts and longer fault soaks.
 - Additional client versions, sustained transfers and client failure during a live command, direct unpack, sustained measurements of repair and extraction peaks on physical storage, multi-pool transfers under load, credential revocation and reliable pause ownership evidence. See [the current limits](PROTECTION.md).
 - Previous published database upgrade and rollback, longer-lived retention and notification failure tests, durable state mounts on target container platforms, manual accessibility audit and independent security review.
-- Native release rehearsal, distribution rights and dependency obligations, a verified private reporting channel and explicit authorisation before repository creation or distribution.
+- Native release rehearsal, distribution rights and dependency obligations, a verified private reporting channel and explicit authorisation before publication or distribution.
 

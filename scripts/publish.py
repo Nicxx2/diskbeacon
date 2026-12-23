@@ -63,19 +63,23 @@ def load(layout, expected, revision, version):
     return raw, manifests, blobs
 
 
-def check_state(hub, version, previous, expected):
+def check_state(hub, version, history, expected):
     hub.check_policy()
     tags = hub.tags()
-    others = tags - {version, "latest"}
-    # A dedicated repository is required. Unknown versions fail closed.
-    for value in others:
-        require(release.tag_version("v"+value) == value, "Invalid remote release")
-    require(max(others, key=release.rank, default=None) == previous,
-            "Review registry history and previous Git tag")
+    # This dedicated repository must contain exactly the reviewed release history.
+    require(tags - {version, "latest"} == history, "Review registry history and Git tags")
     current = hub.resolve(version)
     require((version in tags) == (current is not None), "Inconsistent version lookup")
     require(current is None or current == expected, "Existing version has different bytes")
-    return current, others, "latest" in tags
+    old = hub.resolve("latest")
+    require(("latest" in tags) == (old is not None), "Inconsistent latest lookup")
+    if old is not None and (current is None or old != current):
+        stable = (v for v in history if release.rank(v)[3] == 2)
+        require(any(hub.resolve(v) == old for v in sorted(stable, key=release.rank, reverse=True)),
+                "Unrecognised latest digest")
+    if old is not None and old == current:
+        require(release.rank(version)[3] == 2, "Candidate referenced by latest")
+    return current, old
 
 
 def verify(hub, tag, expected, manifests):
@@ -84,13 +88,15 @@ def verify(hub, tag, expected, manifests):
         require(hub.resolve(key) == key, "Platform verification failed")
 
 
-def publish(hub, layout, expected, revision, version, previous, mode):
+def publish(hub, layout, expected, revision, version, history, mode):
     release.tag_version("v"+version)
-    require(previous is None or release.rank(previous) < release.rank(version), "Version regression")
+    history = frozenset(history)
+    require(all(release.rank(release.tag_version("v"+v)) < release.rank(version) for v in history),
+            "Version regression")
     require(mode in ("version", "latest"), "Unknown operation")
     require(mode == "version" or release.rank(version)[3] == 2, "Only stable releases can be promoted")
     raw, manifests, blobs = load(layout, expected, revision, version)
-    current, others, listed = check_state(hub, version, previous, expected)
+    current, old = check_state(hub, version, history, expected)
     if mode == "version":
         if current is None:
             # Only content-addressed writes until every platform is readable.
@@ -99,7 +105,8 @@ def publish(hub, layout, expected, revision, version, previous, mode):
             for key, data in manifests.items():
                 hub.put(key, data, registry.MANIFEST)
                 require(hub.resolve(key) == key, "Unconfirmed release platform")
-            current, _, _ = check_state(hub, version, previous, expected)
+            current, pointer = check_state(hub, version, history, expected)
+            require(pointer == old, "Concurrent promotion detected")
             if current is None:
                 hub.put(version, raw, registry.INDEX)
         verify(hub, version, expected, manifests)
@@ -107,18 +114,11 @@ def publish(hub, layout, expected, revision, version, previous, mode):
 
     require(current == expected, "Publish and verify this version first")
     verify(hub, version, expected, manifests)
-    old = hub.resolve("latest")
-    require(listed == (old is not None), "Inconsistent latest lookup")
     if old == expected:
         return
-    if old is not None:
-        stable = (v for v in others if release.rank(v)[3] == 2)
-        require(any(hub.resolve(v) == old for v in sorted(stable, key=release.rank, reverse=True)),
-                "Unrecognised latest digest")
     print("Prior latest digest", old or "absent", flush=True)
-    again, _, now_listed = check_state(hub, version, previous, expected)
-    require(again == expected and now_listed == listed and hub.resolve("latest") == old,
-            "Concurrent promotion detected")
+    again, pointer = check_state(hub, version, history, expected)
+    require(again == expected and pointer == old, "Concurrent promotion detected")
     hub.put("latest", raw, registry.INDEX)
     verify(hub, "latest", expected, manifests)
     verify(hub, version, expected, manifests)
@@ -155,7 +155,7 @@ def context(env, mode):
     history = release.HEADING.findall((release.ROOT/"CHANGELOG.md").read_text())
     require([v for v, _ in history] == sorted((t[1:] for t in tags), key=release.rank, reverse=True),
             "Git release history and changelog disagree")
-    return sha, version, previous
+    return sha, version, frozenset(v for v, _ in history if v != version)
 
 
 def main():
@@ -164,10 +164,10 @@ def main():
     parser.add_argument("layout", type=Path)
     args = parser.parse_args()
     credential = os.environ.pop("DOCKERHUB_TOKEN", "")
-    revision, version, previous = context(os.environ, args.mode)
+    revision, version, history = context(os.environ, args.mode)
     expected = os.environ["VERIFIED_INDEX"]
     load(args.layout, expected, revision, version)
-    publish(registry.Registry(credential), args.layout, expected, revision, version, previous, args.mode)
+    publish(registry.Registry(credential), args.layout, expected, revision, version, history, args.mode)
     print("Verified", args.mode, registry.IMAGE, version, expected)
 
 

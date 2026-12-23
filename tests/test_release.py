@@ -92,6 +92,11 @@ class RehearsalTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate("1.0.0", BASE + notes("1.0.0") + notes("0.9.9").replace("01-15", "01-16"))
 
+    def test_hidden_release_headings(self):
+        for heading in ("  ## [Unreleased]", "##\t[1.0.0] - 2026-01-15", "   ## [0.9.0]"):
+            with self.subTest(heading=heading), self.assertRaises(ValueError):
+                validate("1.0.0", BASE + notes("1.0.0") + heading + "\n")
+
     def test_docker_version_length(self):
         rank("1." + "9" * 124 + ".2")
         with self.assertRaises(ValueError):

@@ -1,17 +1,23 @@
 # Download protection · control contract
 
-Reviewed against the private build’s space policy and the two isolated clients. The dashboard starts with storage alone. Saving a connection grants observation only. The operator must explicitly map a dedicated download tree, authorise a buffer and enable a mode per client. Changing settings, disconnecting, losing state or restarting cannot silently grant authority.
+The dashboard starts with storage alone. Saving a connection grants observation only. The operator must explicitly map a dedicated download tree, authorise a buffer and enable a mode per client. Changing settings, disconnecting, losing state or restarting cannot silently grant authority.
 
 ## Boundaries
 
 1. **One controller per pool.** Explicitly verify the final root and any separate temporary root on marked mounts. Clients may see different absolute paths. Only same-device aliases can be merged automatically. A hidden pool spanning devices, unbounded outside writers or non-equivalent quotas requires monitor mode. Use client-native limits too.
-2. **Control what can be proved.** qBittorrent 5.0.4 Web API 2.11.2 and SABnzbd 4.5.3 accept a second stop or pause on the same job. The resulting stopped state has no actor or revision. Never automatically resume an existing paused job. Automatic admission instead accepts private copies of trusted new descriptors. They remain outside the clients until they fit. Other submitted jobs can be held after observation. Standard connections require individual confirmation. See [private automatic recovery](#private-automatic-recovery) for dedicated clients.
+2. **Control what can be proved.** qBittorrent 5.0.4 Web API 2.11.2 and SABnzbd 4.5.3 accept a second stop or pause on the same job. The resulting stopped state has no actor or revision. A pause that predates DiskBeacon’s control is never eligible for automatic recovery. Automatic admission instead accepts private copies of trusted new descriptors. They remain outside the clients until they fit. Other submitted jobs can be held after observation. Standard connections require individual confirmation. See [private automatic recovery](#private-automatic-recovery) for dedicated clients.
 3. **Consent and cancellation.** Arm per client, offer a master stop and exclude individual jobs. Serialize decisions and mode changes. Recheck storage and the exact client queues before dispatch. A request already delivered to a client cannot be recalled. Record intent before the request, verify the specific job afterwards and latch uncertainty on errors. Never retry a mutation automatically.
 4. **Recovery.** Require sustained healthy capacity and an unchanged fit. Charge ongoing work first. A blocked candidate leaves room for smaller candidates. Preserve the journal across restarts but never reconstruct live control authority from a database backup. Require explicit reconciliation for unfinished commands. No global command, deletion, force-start or seeder control.
 
+### When a queue reading is incomplete
+
+If a client omits a job identity, DiskBeacon suspends new starts and restarts on the affected storage, including jobs from the other client. This applies even to a paused row. Capacity must stay safe through a fresh recovery window after complete readings return. A known active writer can still be paused when the protection rules allow it.
+
+For qBittorrent, remaining bytes smaller than the selected size minus completed bytes mean the demand is unknown. For SABnzbd, a missing, null or duplicate default directory setting cannot prove the output path. Check the default `*` category and use one explicit empty directory setting for the configured root. Keep an unsupported layout in monitor mode.
+
 ## Try it safely
 
-**Private test build.** Use disposable clients first. The pinned versions below document compatibility checks. Review their security and your deployment before connecting a service. Do not downgrade a production server to use these controls.
+**Development build.** Use disposable clients first. The pinned versions below document compatibility checks. Review their security and your deployment before connecting a service. Do not downgrade a production server to use these controls.
 
 | Client | Verified in isolation | Leave in monitor mode when… |
 | --- | --- | --- |

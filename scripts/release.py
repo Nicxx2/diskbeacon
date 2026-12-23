@@ -58,7 +58,9 @@ def tag_version(tag):
 
 def validate(value, log, tag=None, previous=None):
     key = rank(value)
-    lines = [line for line in log.splitlines() if line.startswith("## ")]
+    # Count indented and tab-separated Markdown headings too. Only canonical
+    # level-two headings may delimit Unreleased and the release history.
+    lines = [line for line in log.splitlines() if re.match(r"^ {0,3}##(?:[ \t]|$)", line)]
     if not lines or lines[0] != "## [Unreleased]" or lines.count(lines[0]) != 1:
         raise ValueError("changelog must start with one Unreleased section")
     entries = list(HEADING.finditer(log))

@@ -256,7 +256,7 @@ func TestA35AccessEvidence(t *testing.T) {
 // Test the planner independently of the real-client controls. Two holds on
 // aliases of one pool must never reserve the same space or fund new jobs.
 func TestA36RecoveryBudget(t *testing.T) {
-	for _, tc := range []string{"shared", "split", "processing", "old", "manual", "manual-qb", "manual-sab", "preexisting-qb", "preexisting-sab", "unknown", "blocked", "replaced", "unverified", "expiry", "misroute", "binding", "limit"} {
+	for _, tc := range []string{"shared", "split", "processing", "old", "manual", "manual-qb", "manual-sab", "preexisting-qb", "preexisting-sab", "unknown", "blocked", "replaced", "unverified", "incomplete-qb", "incomplete-sab", "expiry", "misroute", "binding", "limit"} {
 		t.Run(tc, func(t *testing.T) {
 			now := time.Now()
 			view := newTarget(testDrive()).record(now, fixtureReading(65), "")
@@ -299,6 +299,8 @@ func TestA36RecoveryBudget(t *testing.T) {
 					j.Stamp = "changed"
 				case "unverified":
 					s.Queue.IncompleteIdentity = true
+				case "incomplete-qb", "incomplete-sab":
+					s.Queue.IncompleteIdentity = tc == "incomplete-"+k
 				case "expiry":
 					s.Drive.Good = now.Add(-time.Minute)
 				case "binding":
@@ -323,6 +325,9 @@ func TestA36RecoveryBudget(t *testing.T) {
 			rows := g.decide(sources, now)
 			n := 0
 			for _, row := range rows {
+				if strings.HasPrefix(tc, "incomplete-") && row.CanResume {
+					t.Fatal("offered a restart with incomplete shared queue evidence", row.Kind)
+				}
 				if row.ready {
 					if tc == "manual-"+row.Kind || tc == "preexisting-"+row.Kind {
 						t.Fatal("selected a user-paused job", row.Kind)

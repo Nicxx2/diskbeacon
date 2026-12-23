@@ -38,10 +38,23 @@ def request(host, method, path, headers, body=None):
         conn.close()
 
 
+def decode(data):
+    def unique(pairs):
+        obj = dict(pairs)
+        require(len(obj) == len(pairs), "Ambiguous registry response")
+        return obj
+
+    page = json.loads(data, object_pairs_hook=unique)
+    require(isinstance(page, dict), "Invalid registry response")
+    return page
+
+
 def payload(result):
     status, _, data = result
     require(status == 200, "Registry metadata request failed")
-    return json.loads(data)
+    page = decode(data)
+    require("errors" not in page, "Unexpected registry error")
+    return page
 
 
 def upload_path(location):
@@ -86,6 +99,12 @@ class Registry:
             headers["Content-Type"] = media
         return request(HOST, method, BASE + resource, headers, body)
 
+    def confirm_empty(self):
+        page = self.metadata("/tags?page_size=1")
+        require(type(page["count"]) is int and page["count"] == 0 and
+                page["results"] == [] and page["next"] is None, "Ambiguous empty repository")
+        self.empty = True
+
     def tags(self):
         self.empty = False
         tags = set()
@@ -95,10 +114,7 @@ class Registry:
             status, headers, data = result
             if status == 404 and not cursor and missing(data, {"NAME_UNKNOWN"}):
                 # Before its first push an existing Hub repository may have no registry name.
-                page = self.metadata("/tags?page_size=1")
-                require(page["count"] == 0 and page["results"] == [] and not page["next"],
-                        "Ambiguous empty repository")
-                self.empty = True
+                self.confirm_empty()
                 return tags
             page = payload(result)
             batch = page["tags"]
@@ -110,7 +126,8 @@ class Registry:
                 "Inconsistent registry tag list")
             tags.update(batch)
             if not headers.get("Link") and len(batch) < 100:
-                self.empty = not tags
+                if not tags:
+                    self.confirm_empty()
                 return tags
             require(batch and (not headers.get("Link") or 'rel="next"' in headers["Link"]),
                     "Unexpected registry pagination")
@@ -151,5 +168,6 @@ class Registry:
 
 
 def missing(data, allowed):
-    errors = json.loads(data).get("errors")
-    return isinstance(errors, list) and len(errors) == 1 and errors[0].get("code") in allowed
+    errors = decode(data).get("errors")
+    return (isinstance(errors, list) and len(errors) == 1 and isinstance(errors[0], dict)
+            and errors[0].get("code") in allowed)
