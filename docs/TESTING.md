@@ -6,6 +6,8 @@ Use the local setup in [the guide](GUIDE.md#development) and run `python3 -B scr
 
 The local workflow definition adds a bounded fuzz run, govulncheck, ARM64 cross-build, Compose validation and a disposable Docker smoke. CI results require actual execution. Review [the evidence log](EVIDENCE.md) before updating any status.
 
+On the disposable GitHub runner, verify private user, network and mount namespaces before checkout. If Ubuntu restricts user namespaces, load an in-memory AppArmor profile for a dedicated root-owned copy of `unshare` accessible to the runner group. Keep the system binary and global policy unchanged. All tests run as the ordinary runner user. A failed probe stops the job. For local checks use a compatible Linux test environment as described in the guide.
+
 ### Additional cases for this implementation
 
 | Area | Required check |
@@ -169,7 +171,7 @@ IDs are stable. Associate each with a concrete test name or integration script w
 | F06 | A partial scan preserves the last completed comparison and cannot bypass the retry delay |
 | F07 | Replace the configured root during a scan. The old descriptor cannot establish a complete result |
 | F08 | Correct the clock after a restart. Hide future results, scan immediately, persist a new baseline and apply the usual cooldown. Only compare strictly increasing timestamps |
-| F09 | Require refusal to scan at 5% available space, 2% free inodes and exhaustion. Keep the actual directory identity for F06 and F08, with deterministic available space and inode counts |
+| F09 | Require refusal to scan at 5% available space, 2% free inodes and exhaustion. Keep the actual directory identity for F06 and F08, with deterministic available space and inode counts. In the browser, verify the live scan on a private 8 MiB tmpfs with 128 inodes and confirm the scan action disappears on a simulated critical reading |
 | U11 | Drop the initial dashboard, the read after setup, and a login request. Clear fields, focus retry and fetch actual session state. Require exactly one setup submission |
 | U12 | Disconnect during a rules edit. Keep sign-out available and disable stale navigation. Recover with the correct status, drive reading and draft. Remove the drive and verify the editor closes |
 | U13 | Return an incomplete dashboard during client checks. Discard obsolete job actions, avoid a false storage-only report, preserve master disable and recover the list |

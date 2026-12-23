@@ -242,7 +242,7 @@ If a command fails, keep both volumes and investigate before continuing. Sign in
 
 ## Development
 
-Use Linux with Go 1.26.12, a C compiler for race tests, Python 3.10+ and Chromium. The checker needs `unshare` from util-linux, `ip` from iproute2 and permission to create unprivileged user and network namespaces. It verifies isolation before bringing up private loopback. If this is blocked, use a compatible test runner. Keep host networking and permissions unchanged. These prerequisites apply only to development. Existing installations need no configuration or database changes for these checks.
+Use Linux with Go 1.26.12, a C compiler for race tests, Python 3.10+ and Chromium. The checker needs `unshare` from util-linux, `ip` from iproute2 and permission to create unprivileged user, network and mount namespaces. It verifies isolation before bringing up private loopback or mounting the browser test's temporary RAM filesystem. If this is blocked, use a compatible test runner. Keep host networking and permissions unchanged. These prerequisites apply only to development. Existing installations need no configuration or database changes for these checks.
 
 Run the entire checker after each phase.
 

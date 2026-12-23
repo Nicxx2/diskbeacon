@@ -27,6 +27,23 @@ jobs:
       index: ${{ steps.stage.outputs.index }}
       bundle: ${{ steps.stage.outputs.bundle }}
     steps:
+      - name: Check private test namespaces
+        run: |
+          set -euo pipefail
+          # Ubuntu 24.04 may restrict user namespaces. Keep the system policy
+          # intact and scope the exception to a runner-only copy of unshare.
+          if ! /usr/bin/unshare --user --map-root-user true 2>/dev/null; then
+            sudo install -D -o root -g "$(id -gn)" -m 0750 /usr/bin/unshare /opt/diskbeacon-ci/bin/unshare
+            sudo apparmor_parser -a <<'PROFILE'
+          abi <abi/4.0>,
+          profile diskbeacon-ci /opt/diskbeacon-ci/bin/unshare flags=(unconfined) {
+            userns,
+          }
+          PROFILE
+            export PATH="/opt/diskbeacon-ci/bin:$PATH"
+            echo "/opt/diskbeacon-ci/bin" >> "$GITHUB_PATH"
+          fi
+          unshare --user --map-root-user --net --mount --propagation private true
       - name: Check out source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:

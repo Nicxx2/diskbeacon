@@ -147,6 +147,10 @@ def check_page(page, url, key, errors):
     expect(page.locator("#session input[type=password]")).to_have_count(0)
     page.locator("[data-id=data]").click()
     expect(page.locator(".hero")).to_contain_text("Storage")
+    live = page.request.get(url+"/api/dashboard", headers={"X-DiskBeacon": "1"}).json()
+    volume = next(v for v in live["Volumes"] if v["ID"] == "data")
+    assert (volume["Total"], volume["Inodes"], volume["State"]) == (8 << 20, 128, "Normal"), \
+        "Browser scan needs the private 8 MiB test filesystem"
     page.get_by_role("button", name="Scan folders").click()
     expect(page.get_by_text("Photos/", exact=True)).to_be_visible(timeout=12000)
     page.get_by_role("button", name="Drive rules").click()
@@ -199,6 +203,10 @@ def check_page(page, url, key, errors):
         capture(page,"rules")
         page.get_by_role("button", name="Overview").click()
     check_protection(page,d)
+    d["Volumes"][0].update(State="Critical", Reason="Critical space limit reached")
+    page.reload()
+    expect(page.locator(".hero .condition")).to_contain_text("Critical")
+    expect(page.get_by_role("button", name=re.compile("^Scan (again|folders)$"))).to_have_count(0)
     d["Server"]="Lab <sample> & guests"
     d["Volumes"][0].update(Name="Long"*30, State="Stale", Reason="Check overdue")
     page.set_viewport_size({"width":320,"height":800})
@@ -418,20 +426,40 @@ def check_large_queue(page,d,actions):
     d.pop("Projection")
 
 
+def serve_fixture(original):
+    # Keep Chromium outside the user namespace. Only the disposable server
+    # needs a private mount, and its process exit releases the filesystem.
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from soak import ramdisk, require
+    mapping = Path("/proc/self/uid_map").read_text().split()
+    require(os.readlink("/proc/self/ns/mnt") != original and os.getuid() == 0
+            and len(mapping) == 3 and mapping[0] == "0" and int(mapping[1]) > 0 and mapping[2] == "1",
+            "Browser fixture requires private mount and user namespaces")
+    tmp = Path.cwd()
+    storage = tmp / "volumes"
+    storage.mkdir()
+    ramdisk(storage, 8, 128)
+    for folder in ("Photos", "Notes"):
+        dest = storage / "data" / folder
+        dest.mkdir(parents=True)
+        (dest / "fixture").write_bytes(b"synthetic"*1000)
+    (storage / "media").mkdir()
+    config = {"Server": "Local NAS", "Volumes": [
+        {"ID": k, "Name": name, "Path": str(storage / k)}
+        for k, name in [("data", "Storage"), ("media", "Other"), ("missing", "Missing")]]}
+    (tmp / "config").write_text(json.dumps(config))
+    exe = tmp / "beacon"
+    os.execv(exe, [exe, "-listen", "127.0.0.1:0", "-config", tmp / "config", "-data", tmp / "state"])
+
+
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp=Path(tmp)
         exe=tmp/"beacon"
         subprocess.run(["go","build","-buildvcs=false","-o",exe,"./cmd/diskbeacon"],cwd=ROOT,check=True)
-        for folder in ("Photos","Notes"):
-            (tmp/"data"/folder).mkdir(parents=True)
-            (tmp/"data"/folder/"fixture").write_bytes(b"synthetic"*1000)
-        (tmp/"media").mkdir()
-        config={"Server":"Local NAS","Volumes":[{"ID":k,"Name":name,"Path":str(tmp/k)}
-                      for k,name in [("data","Storage"),("media","Other"),("missing","Missing")]]}
-        (tmp/"config").write_text(json.dumps(config))
-        proc=subprocess.Popen([exe,"-listen","127.0.0.1:0","-config",tmp/"config","-data",tmp/"state"],
-                              stderr=subprocess.PIPE,text=True)
+        proc=subprocess.Popen(["unshare", "--user", "--map-root-user", "--mount", "--propagation", "private",
+                               sys.executable, "-B", Path(__file__).resolve(), "--serve-fixture",
+                               os.readlink("/proc/self/ns/mnt")], cwd=tmp, stderr=subprocess.PIPE, text=True)
         try:
             line=proc.stderr.readline()
             assert "listening on" in line,line
@@ -502,12 +530,15 @@ def main():
         for secret,success in [("short",False),("a second strong password",True)]:
             p=subprocess.run(maintenance,input=secret+"\n",capture_output=True,text=True)
             assert (p.returncode==0)==success and secret not in p.stdout+p.stderr
-        for args in (["-single-volume","/"],["-single-volume",str(tmp/"data"),"-config",str(tmp/"config")]):
+        for args in (["-single-volume","/"],["-single-volume",str(tmp/"volumes"),"-config",str(tmp/"config")]):
             p=subprocess.run([exe,*args,"-data",tmp/"state"],capture_output=True,timeout=4)
             assert p.returncode!=0
         print("Browser smoke passed · live local API, account setup, offline recovery and isolated layout fixtures")
 
 
 if __name__=="__main__":
-    main()
+    if len(sys.argv) == 3 and sys.argv[1] == "--serve-fixture":
+        serve_fixture(sys.argv[2])
+    else:
+        main()
 

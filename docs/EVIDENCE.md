@@ -1,6 +1,12 @@
 # Development evidence
 
-Local work on Linux AMD64 with Go 1.26.12, Python 3.12 and Chromium through Playwright 1.62.0. No repository or remote CI run. Client tests used isolated simulations or disposable real clients with synthetic data. Application details in [README](../README.md) and test IDs in [TESTING](TESTING.md).
+The original checkpoints used Linux AMD64 with Go 1.26.12, Python 3.12 and Chromium through Playwright 1.62.0. Client tests used isolated simulations or disposable real clients with synthetic data. Application details in [README](../README.md) and test IDs in [TESTING](TESTING.md).
+
+## Hosted verification
+
+The first hosted run stopped at `test_isolated_test_network` when Ubuntu denied the user namespace mapping. The same test passed locally. CI now probes isolation before checkout and scopes any AppArmor exception to a private copy of `unshare`. The real isolation checks remain mandatory. See [DiskBeacon CI](https://github.com/Nicxx2/diskbeacon/actions/workflows/ci.yml) for results by revision.
+
+A separate local browser run timed out looking for **Scan folders** as the underlying disk reached the critical threshold. The new capacity assertion failed on the old fixture. With the server's test volumes on a private 8 MiB tmpfs the real scan passed, and the simulated critical view hid the action. Production thresholds and timeouts are unchanged.
 
 ## Phase checkpoints
 

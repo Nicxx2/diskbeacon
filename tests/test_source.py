@@ -84,6 +84,13 @@ class SourceTests(unittest.TestCase):
                 self.assertRegex(line, r"@[0-9a-f]{40}(?:\s|$)")
         for script in ("check", "source", "clients", "mounts", "transfers", "soak", "artifacts"):
             self.assertIn(f"scripts/{script}.py", text)
+        # A34 and the mount labs need private namespaces even on restricted runners.
+        self.assertNotRegex(text, r"sysctl\s|/proc/sys/|aa-disable|sudo\s+(?:python|go|unshare)")
+        setup = text.split("- name: Check out source", 1)[0]
+        self.assertIn("profile diskbeacon-ci /opt/diskbeacon-ci/bin/unshare ", setup)
+        self.assertIn("userns,", setup)
+        self.assertIn('echo "/opt/diskbeacon-ci/bin" >> "$GITHUB_PATH"', setup)
+        self.assertIn("unshare --user --map-root-user --net --mount --propagation private true", setup)
         for template in ("bug_report", "feature_request"):
             item = (privacy.ROOT/f".github/ISSUE_TEMPLATE/{template}.md").read_text()
             self.assertTrue(item.startswith("---\nname: "))
