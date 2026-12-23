@@ -1,0 +1,288 @@
+# Tests that grow with the product
+
+## Current baseline
+
+Use the local setup in [the guide](GUIDE.md#development) and run `python3 -B scripts/check.py` from the project root. This is mandatory for each phase. The checker validates required files and links, release metadata, Python fixtures, Go formatting, verified and tidy modules, vet, coverage, required passing scenario names, the race detector, a built binary version and Chromium with a real ephemeral HTTP server. A missing application or skipped Go test fails the gate. There is no starter success path.
+
+The local workflow definition adds a bounded fuzz run, govulncheck, ARM64 cross-build, Compose validation and a disposable Docker smoke. CI results require actual execution. Review [the evidence log](EVIDENCE.md) before updating any status.
+
+### Additional cases for this implementation
+
+| Area | Required check |
+| --- | --- |
+| Persistent state | TestStateCannotFollowMonitoredSymlink, TestN02NoRepeatedAlerts, TestD02RejectNewOrFailedMigration |
+| Privacy | TestReadOnly, TestLocalHostAndSessionExpiry, TestS05U02HTTP, TestC01RejectRedirectAndHTML |
+| First administrator | TestU03ClaimUpgradeRestart, TestU03InvalidAndFailedSetup, TestU03SetupLimit, TestU03CodeDuringInitialWrite and TestU04OfflineRecovery |
+| Install material | scripts/docs.py, tests/test_docs.py and scripts/container.py cover D04 and D05 |
+| Delivery | TestN02RetryOnlyWhileCurrent and TestC01C02C03N01N03 |
+| Planning | TestActiveWritersFirst, TestQ03Q04Q05Q06AllExamples and FuzzBudget |
+| Browser | tests/browser.py verifies real login, scanning, rules and service isolation. Require visible controls to have accessible names and let the keyboard bypass navigation only when the dashboard is available. Synthetic snapshots exercise unavailable and long labels, history and responsive layouts |
+| Local resources | scripts/idle.py defaults to 900 seconds on four paths. Report separate native-drive results for release qualification |
+
+Additional pending cases include network stalls on a real NFS fixture, user quota exhaustion, host remount with pinned bind, alias changes between restarts, reused client identifiers, incomplete queue pagination during mutation, direct unpack, forced jobs, transfer across mounts, conflicting controllers, suspend/resume and restoring a stale action journal. The corresponding safety features stay gated.
+
+## For every change
+
+1. Reproduce the issue or describe the new observable behaviour. Capture a baseline with the same environment and test commands as the final run.
+2. Add a focused test that fails for the right reason before a fix. For new work include success, thresholds, failure and cancellation paths. Use temporary data, fake clocks, deterministic samplers and fake HTTP services. Never fill the host filesystem to test a full disk.
+3. Run focused tests, the complete checker and relevant integration suites. Wire new regression tests into CI. Check the diff for unexpected generated files, changed dependencies and configuration drift.
+4. Keep previously delivered cases runnable. For intentional behaviour changes explain the decision and update affected tests and docs in the same PR. Preserve coverage for unchanged behaviours. Record command, platform, result and evidence. Mark absent evidence “not run” with a reason.
+
+The Go branch checks formatting with `gofmt -l`, verifies modules, runs `go vet ./...`, `go test -count=1 ./...` and `go test -race -count=1 ./...`, then builds `./cmd/diskbeacon`. Use a Linux runner with Go, cgo and a C compiler for race tests. Run `go mod tidy` in a clean checkout and check for unexpected changes to go.mod or go.sum. Keep runtime builds compatible with the selected SQLite driver. Add a package coverage report and track regressions as the code grows. Critical safety branches each need a specific test.
+
+## Public privacy checks
+
+P01 runs at the start of `python3 -B scripts/check.py` and can also run alone with `python3 -B scripts/privacy.py`. It checks common private file types, home paths, private IPv4 addresses, credentials, email patterns and screenshot metadata. In a checkout it scans the index and working sources separately. In a standalone folder it scans the working sources only. Private runtime directories, generated offline readers and local build output are outside the working-source check. Never include these automatically. The Git checks have no such exclusions.
+
+A diagnostic identifies the rule, line and first 12 hexadecimal characters of the SHA-256 digest of the relative UTF-8 path using forward slashes. Compare that identifier with local candidate paths privately. Line zero means the file itself. No matched string or raw path belongs in public logs. Review any new synthetic exceptions narrowly. Only the exact reviewed bytes of the top-level third-party notices receive a contact exception. Keep every other rule active. Any change requires a [fresh attribution review](RELEASES.md#local-source-preparation).
+
+Use `python3 -B -m unittest discover -s tests -p 'test_privacy.py'` for the focused tests. Recheck the gate by inserting a fake token into a disposable source copy. Confirm the full checker stops before other commands and omits the token from output. Before publication follow [the complete review](RELEASES.md#privacy-before-any-push), including the exact Git history, author details, visual inspection and artefacts. A pattern match can be wrong and a clean result can miss personal data.
+
+## Protection checks
+
+The full checker requires the shared-capacity, dry-run, stable-fit and descriptor tests (`TestA01A03A05Shared`, `TestA08DryRunStillSpendsBytes`, `TestA04StableAdmissions`, `TestQ02ProtectionSizes`, `FuzzDescriptors`). It also exercises manual intervention, exclusions, ambiguous responses, incomplete intent, mapping, client state, consent and API access (`TestA01ManualOverride`, `TestA02AmbiguousRestart`, `TestA02IntentOnly`, `TestA01A05Reconcile`, `TestA05Mapping`, `TestA07SABBoundaries`, `TestA05HTTPControl`). Run `go test ./internal/beacon -run '^$' -fuzz FuzzDescriptors -fuzztime=10s` to explore additional inputs.
+
+Run `python3 -B scripts/clients.py` after control changes. This separate Linux AMD64 Docker check requires the pinned images and a working Go toolchain. It runs `TestA06A07A08Offline` against disposable qBittorrent and SABnzbd instances with networking isolated. Never substitute a live service. Verify submissions separately, a shared critical event, holds, explicit restarts, independent pause-only behaviour and continued seeding. Inject a missing drive reading and withhold each test secret during recovery. Confirm both queues honour a fresh stability window and admit exactly one fitting file per decision while retaining earlier holds. Real client states are driven by synthetic metadata and simulated capacity. See [the control contract](PROTECTION.md). A06–A08 remain open for broader fault and version coverage. A paused native job must never be automatically restarted based on its status alone.
+
+### Private recovery checks
+
+Use `python3 -B scripts/check.py` and the complete client, mount and transfer labs. The checker starts a fresh Linux network namespace for each of the coverage and race runs. A34 reads the real namespace-wide TCP accept counter. A direct `go test` on a shared network can legitimately detect other users of that network and veto the positive case. For a focused repeat after fetching dependencies, run the following from the source root.
+
+```sh
+python3 -B -c 'from scripts.check import isolated
+isolated("go", "test", "-race", "-count=3", "-run=^TestA3[3-6]", "./internal/beacon")'
+```
+
+Check that the parent and child can independently own the same loopback port. Repeat with unrelated TCP accepts in the parent and a separate untracked accept in the child. Only the latter should invalidate the hold. A missing tool, blocked namespace, skipped test, missing result or client profile lacking individual or paired recovery evidence fails the gate. The race run distinguishes Go's explicit empty-package reports for the root and command packages from actual skipped tests. Never aim a test at a user's download client.
+
+| ID | Required behaviour |
+| --- | --- |
+| A33 | Refuse private control on an ordinary connection. A confirmed ordinary hold still waits for an individual restart |
+| A34 | Recover one confirmed pause, with the original identity and no competing access. Veto a second native pause, an override during preflight, Keep paused (including a failed SQLite write that must immediately disarm both clients), lost credential, wrong mode, stale clock, lost reply, forced download and restart. A tracked dashboard request permits recovery. An untracked local service inside the same namespace vetoes it. Both coverage and race runs must prove these results |
+| A35 | Require literal loopback, the expected IPv4 listener, complete kernel counters and no other API session. Reject wildcard, second listener, missing data and malformed ports |
+| A36 | Reserve each required pool atomically and protect peer budgets. On a common pool, keep a prior native pause or an explicit veto on either client and allow its eligible peer to recover. Exercise the supported real pairs and each sole connected client. Issue a second stop in a separate native session and prove no automatic resume despite indistinguishable job evidence |
+| A37 | On a private memory-backed volume, repeat the competing 128 MiB allocation with the same SABnzbd job and qBittorrent peer. Require manual recovery in Auto queue, then a confirmed automatic recovery after the stable wait under private control. Verify both real payloads after release |
+| U17 | Hide private recovery on normal clients. Require deliberate opt-in for the intended client. Show the automatic hold and exact Keep paused action at 320px with no manual restart button for that job |
+
+## Local release checks
+
+Use `python3 -B -m unittest discover -s tests -p test_publishing.py`, `actionlint .github/workflows/*.yml` and the complete checker. No real account, upload, tag or Git checkout is required by these tests. The simulated registry returns typed errors and models a write whose response is lost. Verify the same digest on every successful retry. Follow [the release rules](RELEASES.md#github-actions-and-docker-hub) before an authorised hosted run.
+
+For a deeper rehearsal, copy the reviewed source to a fresh temporary directory. Apply synthetic candidate VERSION and matching changelog text there only. Repeat D03 for both local images. Use `scripts/stage.py` with that local audit, an unused output path, matching candidate tag text, a synthetic 40-digit revision and a fictional source repository. Check the SHA256SUMS, read back every layer and validate both Compose examples locally without starting a registry. Never pass a fixture to a live writer.
+
+## Source and endurance checks
+
+Run `python3 -B scripts/check.py` with assertions enabled. It requires the seven untagged cases in `internal/beacon/endurance_test.go`, checks the licence and runs the source validation. Run `python3 -B scripts/mounts.py` separately on an isolated Linux system for R09. Follow the [packaging procedure](RELEASES.md#local-source-preparation) for the clean archive rehearsal. Record failures and repeat with identical limits. Synthetic time and emulation do not establish device endurance.
+
+## Phase 12 pre-release audit
+
+Follow the [pre-release audit](PRE-RELEASE.md) and [offline rehearsal](QUALIFICATION.md). Run the live browser case and all 20 views on both widths and both themes in each of the three browser engines. Run the prior workload suites. The offline checks reject optimised Python for assertion-based drivers. Test version length after incrementing, damaged licence bodies and a stale candidate pair. Before an upgrade try the Linux launcher and verify first login, the sample folder scan and sign-out. Repeat D11 with the previous private package. Use D17 on both platform images.
+
+## Phase 11 security and accessibility
+
+The [review procedure](SECURITY-ACCESSIBILITY.md) gives the browser matrix and manual checklist. The standard checker runs U05–U16 and C05–C07, including the Chromium keyboard and focus suite. Run the separate pinned axe-core audit on Chromium, Firefox and WebKit for UI, authentication and release work. The workflow invokes these independently from the ordinary checker. Record manual checks for unresolved contrast and assistive technology.
+
+## Phase 10 hardware and release checks
+
+Follow the [hardware rehearsal](QUALIFICATION.md) for the full operating procedure and required physical tests. The standard checker requires D07–D10 and D12–D13, vets the guest probe, checks all named Python cases and rejects skipped checks. Run H01 and H02 separately with the documented guest inputs. Require D11 with both actual builds for upgrades. Run the D03 archive audit with the same Go version for both architectures. Treat virtual, host and native-device evidence separately.
+
+## Phase 9 workloads and recovery
+
+Use a disposable Linux AMD64 test host with user and mount namespaces enabled for an unprivileged user, rootless Docker, Python 3.10+ and the normal build prerequisites. Allow at least 2 GiB of spare memory for the million-file test. A tmpfs byte limit does not include all kernel memory for inodes and directory entries. Run the heavy suites sequentially. Do not retry with host privileges if a namespace check fails.
+
+```sh
+python3 -B scripts/check.py
+python3 -B scripts/mounts.py
+python3 -B scripts/clients.py
+python3 -B scripts/transfers.py
+python3 -B scripts/transfers.py --sustained
+python3 -B scripts/soak.py
+python3 -B scripts/soak.py --idle
+```
+
+- **Authenticated dashboard and files** · R03 builds a real local service on a random loopback port and uses only temporary state. It creates 1,000,000 empty files in 1,010 folders on a private 64 MiB tmpfs. Cancel one scan, complete the next, refresh the dashboard about ten times per second and monitor both drives. On a separate 8 MiB tmpfs, alternate a replacement drive with an identically named marker and a temporary 7.75 MiB allocation. Observe six incidents including the recovery wait, verify all 18 transitions and the complete scan after restart, then check SQLite integrity read-only. Require at least 500 dashboard reads and 18 distinct healthy samples on the scan volume. A stale report, 95th percentile latency of 500 ms or more, sampled RSS of 128 MiB or more or net growth beyond four file descriptors fails the run. The file generator is outside the measured process.
+- **Sustained downloads** · R04 repeats the longer joint test on each storage layout with the newer pinned pair. Slow the isolated peers and require two minutes of elapsed transfer time, at least a minute between overlapping progress observations and at least 40 controller cycles per layout. Simulate three failed readings during active transfers on the shared drive or the split working drive. Stage two new descriptors on each outage, require both to wait through recovery, cancel them and check the existing clients finish without another command. Verify a damaged archive was repaired and extracted and both payloads match SHA-256. These are sampler failures. Real mount changes are tested separately, without detaching storage from a running writer.
+- **Idle** · The steady test starts a new process with four monitored paths on one unchanged private RAM filesystem. After three seconds of startup, sample its Linux process counters every five seconds for at least 900 seconds. Require CPU below 1% of one core, sampled RSS below 64 MiB, at most four additional open descriptors and zero measured write bytes. The general `python3 -B scripts/idle.py 900` check allows writes on a shared filesystem whose free space can change. Read-call counts refer to process I/O counters, not physical disk access or HDD wakeups.
+- **Replay and allocations** · R06 replays ten days on a simulated clock using a separate bounded state filesystem. R07 replays 240 planner cycles and checks publication, ordering and recovery. R08 uses 8,760 hourly samples over a simulated year and checks retention, reopens and database size. The standard checker also runs ten plans with 2,000 active jobs and 32 waiting items. Require at most 6 MiB allocated per plan, including publication. This excludes the HTTP adapters and browser. For timing comparisons run `go test -run '^$' -bench 'Benchmark(BusyPlan|MountInfo)$' -benchmem -benchtime=2s ./internal/beacon`. Compare the same host, mount namespace and Go toolchain.
+
+## Phase 8 transfer lab
+
+Run the expensive checks in sequence on small hosts. In particular, keep the full Go race suite separate from the Docker build and concurrent lab containers. The normal HTTP regression retains its two-second deadline. Only the initial setup request under Go race instrumentation uses a ten-second test client deadline, because the CPU cost of the same password hash rises substantially. Always run both modes. Keep credentials, authentication work and production deadlines unchanged.
+
+Run `python3 -B scripts/transfers.py` from the project root after the paired restart lab. Use a disposable Linux AMD64 Docker engine with local tmpfs volume support. Allow space for the four pinned client images and concurrent temporary volumes. The driver uses two independent profiles at a time and the same image digests as `scripts/clients.py`. It builds the Go probe with `-tags=transferlab`. Fixture scripts stay out of the application. No host paths, inbound ports or external download services are used. The client images supply Python, sabctools, PAR2 and 7-Zip. Each test namespace has only loopback. A missing prerequisite fails the run.
+
+For each of the four version pairs, run on one shared mount and on distinct working and final mounts. The 6.1 GB tmpfs size is a ceiling. The lab writes small synthetic files plus a temporary 128 MiB allocation to simulate another storage user. It never fills the host. Require all seven cases for each profile.
+
+| Scenario | Required evidence |
+| --- | --- |
+| Partial torrent | A correct existing piece gets credit, the damaged piece does not. The local peer supplies the remaining bytes. Observe progress, one intact final file and a seeding state |
+| Plain NZB | The built-in submission requests processing mode 0. Transfer the payload through the local NNTP feed and verify the checksum independently of native filename changes |
+| Repair and extraction | Serve a real 7z archive with a missing 256 KiB article and 12 PAR2 recovery blocks of 64 KiB. Check the repair history and extracted bytes |
+| Together | Drive both active clients on the same volumes. Trigger a selective hold with the temporary allocation, release it and verify an explicit restart. Start the news feed after torrent progress and require concurrent progress. New submissions to both clients must wait during actual processing |
+| Repair alone | Mode 1 repairs the damaged uncompressed file, with no extraction |
+| Extraction alone | Mode 2 unpacks a complete archive without recovery data |
+| Insufficient parity | Five missing articles exceed 12 recovery blocks. Require native failure and no successful output or extraction |
+
+The harness uses a bounded delay before invoking the real 7-Zip executable so the check can reliably observe the native processing state. Only the lab changes a test job’s native processing mode. It checks every successful final payload against a SHA-256 digest of its generated original. The reported byte counts are sampled increases in allocated space from a per-case baseline. They exclude the pressure allocation and can miss short spikes. Keep the larger production safety margins. These observations cannot establish a compression ratio or guarantee a real volume’s capacity.
+
+## Phase 7 scheduling
+
+The checker requires A15–A22 by test name. After any planner, path or adapter change repeat `python3 -B scripts/clients.py`. It exercises each combination of the two pinned builds per client on a single volume and on separate temporary and final volumes. For each of the eight runs, verify both standalone submissions, a healthy final drive with a critical staging drive in split mode, both client restarts, retained pauses, seeding and no replay. Inspect each native SABnzbd processing mode using the lab-only fixture. Product requests must never change native processing options for an existing job.
+
+Check the dashboard from both mapped drives. Inspect the budget, shortfall and unknown labels and the action history. Exercise aliasing, a crossing of temporary and final paths between clients, and an unavailable path immediately before dispatch. Treat simulated capacity and queue metadata as separate evidence from real transfers, power loss or archives that expand beyond a declared allowance.
+
+## Phase 6 failure and recovery
+
+After storage, connection or command changes, run `python3 -B scripts/mounts.py` and `python3 -B scripts/clients.py` in addition to the complete checker. The former needs Linux with unprivileged user and mount namespaces, util-linux and Go. It mounts temporary RAM filesystems only in a new private namespace. If unavailable, record the gap. Never use a real host drive or escalate to a privileged container. The latter supervises two temporary client processes, stops and starts each in turn, checks the outage and restored pause, and requires a fresh test and save for the changed qBittorrent credential.
+
+The Go suite includes an intentional subprocess exit in the interval between a received request and its response. The parent checks SQLite integrity, pending intent, the unaffected receipt and disarmed state. The disk-full test uses a local page limit. It must never fill a host filesystem. The client fixtures inject a synchronous sampler for manually stepped observations. A13 exercises the actual background sampler. Browser API fixtures cover the restart controls at 320 px alongside the existing live account tests.
+
+## Regression register
+
+IDs are stable. Associate each with a concrete test name or integration script when implemented. An ID in this table alone is not a passing test.
+
+| ID | Scenario and acceptance |
+| --- | --- |
+| D19 | Accept only a reviewed new annotated release on main. Reject unprotected, forced, deleted, moved, mismatched and out-of-order tags |
+| D20 | Check pinned install copy, both verified platform manifests, revision, layer sizes, digest integrity and deterministic compression, bounded unpacking and rejection of truncated or concatenated streams |
+| D21 | Exercise immutable policy, pagination, missing tags, denied reads, interrupted uploads, identical retries, digest conflicts and a competing writer |
+| D22 | Require stable-only promotion using the same index, with verified previous pointer and separate approval. Reject conflicting tag listings |
+| P03 | Keep credentials scoped to protected writer steps. Validate pinned workflow actions, environment switches, no branch or PR writer and no cross-host redirects |
+| N05 | A 503 followed by a missing drive and a second critical incident must send only the new reading on retry |
+| N06 | 5,120 queued updates across 64 drives retain one pending item per drive. Reconnecting invalidates older work |
+| N07 | 2,000 simulated failures with HTTP 429, 503, 403, 500 and lost responses. Require bounded attempts and successful recovery |
+| A30 | Change or remove the other writer’s secret immediately before dispatch. Cancel the action and verify zero client writes. Check both directions across temporary and final paths and allow independent drives |
+| A31 | Race two authenticated cancellations. Exactly one succeeds, the other reports a conflict. Persist no waiting receipt |
+| A32 | Both clients accept a pause then drop the response. Persist uncertainty across restart and never resend automatically |
+| R09 | Repeat critical incidents and recovery for 1,096 days with monthly reopens, bounded history, no duplicate alerts and an intact database |
+| R10 | Run 1,000 pairs of new arrivals. Require fresh stability and at most one action per plan |
+| D18 | Check exact project licence bytes in source and runtime, certificate source and digest, image licence label and component inventory |
+| P02 | Reject unexpected, missing, duplicate and private paths. Verify reproducible archives, read-only CI, pinned actions and issue templates |
+| N04 | Missing drive returns full, including a restart or an interrupted recovery. Alert once for fresh pressure |
+| S10 | Real unmount propagation and replacement. A pinned private bind retains visible capacity but cannot approve a job |
+| S11 | Keep protected device identity across restarts without pinning a transient container mount ID |
+| S12 | Inside the private mount namespace, verify a bounded 8 MiB tmpfs with 64 inodes, trigger real byte and inode exhaustion separately, then check critical holds, blocked starts and recovery delay for both queues |
+| S13 | TestS13LateReader rejects a response that wins the timer race after a simulated suspend |
+| S14 | TestS14MissedRecovery enforces the full recovery period after an overdue check or a clock rollback |
+| S15 | TestS15ConcurrentDashboard publishes a fresh reading during dashboard collection without a false stale state |
+| F05 | Cancel an empty scan and timestamp an interrupted open for the cooldown |
+| F06 | A partial scan preserves the last completed comparison and cannot bypass the retry delay |
+| F07 | Replace the configured root during a scan. The old descriptor cannot establish a complete result |
+| F08 | Correct the clock after a restart. Hide future results, scan immediately, persist a new baseline and apply the usual cooldown. Only compare strictly increasing timestamps |
+| F09 | Require refusal to scan at 5% available space, 2% free inodes and exhaustion. Keep the actual directory identity for F06 and F08, with deterministic available space and inode counts |
+| U11 | Drop the initial dashboard, the read after setup, and a login request. Clear fields, focus retry and fetch actual session state. Require exactly one setup submission |
+| U12 | Disconnect during a rules edit. Keep sign-out available and disable stale navigation. Recover with the correct status, drive reading and draft. Remove the drive and verify the editor closes |
+| U13 | Return an incomplete dashboard during client checks. Discard obsolete job actions, avoid a false storage-only report, preserve master disable and recover the list |
+| U14 | Reach job 101 in both estimates and decisions. Check exact action token, long labels, keyboard focus, page bounds after shrinkage, drive changes and missing demand |
+| U15 | Accept a selection after a normal poll. Refuse a late choice after observed disarm, removed receipt or sign-out and a late read after sign-out. Count intercepted uploads |
+| U16 | At 4,096 exclusions hide unavailable controls. Check the armed and pending states, cancellation and one keyboard-confirmed cleanup request |
+| D14 | Reject null scalar volume settings including mixed case. Preserve null collections and a default rule pointer |
+| D15 | Reject known setup codes on offline password reset. Verify generated, external, retired, old schema-2 and repeat reset cases. Preserve the prior password on rejection |
+| D16 | Reject positional arguments, repeated data paths and mixed maintenance flags without printing a code. Exercise the exact documented reset pipe with spaces and a simulated failure |
+| D17 | Back up the entire stopped named-volume state, reset over stdin, require new login and old password rejection. Restore to a new volume, require the original login and reject the later password |
+| D07 | Refuse a missing, empty, foreign or unversioned database and orphaned key. Preserve the evidence |
+| D08 | Replace the lock file, directory or database with the server open. Prevent a second controller on the original directory and reject further journal writes |
+| D09 | Detect live truncation during an unchanged poll, including a path with spaces, percent characters and Unicode |
+| D10 | Verify the rollback journal, synchronous EXTRA and busy timeout again after reconnecting |
+| D11 | Cold backup, positive upgrade, missed polling window, settings change, restored prior binary and identity rejection |
+| D12 | Lose the lock between polls, request a targeted pause, require zero commands and disarm. Replacing the lock cannot silently clear the fault |
+| D13 | Reject damage to an otherwise unused SQLite page at startup without rewriting the damaged file |
+| H02 | Actual loopback NFSv4 hard mount inside an ARM64 guest. Stop nfsd, retain last good capacity, keep local polling alive, recover through dwell, shut down during a second outage, restart and validate both filesystems |
+| H01 | Abrupt ARM64 virtual guest interruption, ext4 recovery, quota exhaustion, stop on failed writes, restart, persistence and filesystem consistency |
+| D06 | SQLite page limit reached while recording intent. No command, no phantom pending record on restart |
+| A09 | Client disarm, removed or replaced job must invalidate the old hold |
+| A10 | Missing credentials on boot, failed peer on a shared device, independent opt-in, lost mapping and unverified peers |
+| A11 | Restart without file data, duplicate attachment, wrong file, stale cancellation, corrupt state and failed writes |
+| A12 | Abrupt process exit after submission dispatch. No retry or rearming, other waiting items recoverable |
+| A13 | Detach after a poll but before a command. Require another observation and recheck all aliases |
+| A14 | Unknown external writer may point at a different drive. Block new admissions across queues |
+| A15 | Monitor projection keeps all demands on separate pools and adds aliases |
+| A16 | Split example, legacy mappings, marker checks, path validation and per-job allowance limits |
+| A17 | Atomic exact-fit and one-byte shortage, dry run, blocked and unmanaged writers, waiting order, stale, pinned, dwell and shared routes |
+| A18 | Repair and unpack modes, missing allowance, unsupported mode and integer overflow |
+| A19 | Count confirmed bypasses only. Preserve unrelated work, FIFO and expiry of the two-minute preference |
+| A20 | Partial and fast-finishing torrents, full final copy, state, temp preference, mismatched API and malformed sizes |
+| A21 | Unknown demand cannot lose a staging check. Recheck both mounts after journalling and reject overlapping independence |
+| A22 | Device changes and pool merges invalidate a pending stability window |
+| A23 | Offline full payload, partial torrent, NNTP, PAR2, 7z, concurrent transfers, selective hold, post-processing and failed recovery. Separate tagged transfer lab |
+| A24 | Active SABnzbd processing invalidates admission and restart timers across both shared and distinct devices. Require fresh dwell on return |
+| A25 | Bounded additional reads during a new torrent’s initial verification. Preserve cancellation and reject extension for a different hash, a seed or a previous job |
+| A26 | TestA26InFlightPreflight never accepts the result of a check started before the refresh request |
+| A27 | TestA27EmptyPlan keeps waiting items visible and cancellable when the planner has no matching rows |
+| A28 | Save the last exclusion across restart. Keep holds and scheduling intact. Keep an existing pause on a failed exclusion write. Reject stale actions, unverified clients, failed writes and ambiguous state |
+| A29 | Disarm on an unrecordable manual override. Retain paused and seeding identities seen in either queue reading. Verify that a full list with 4,096 live matches cannot be cleared. Abort on missing fields, interruptions and credential rotation. Verify both real clients in every isolated profile |
+| P01 | Check private filenames, staged and committed blobs, credentials, personal contact patterns, image metadata and redacted diagnostics. An unreadable or ambiguous snapshot must fail |
+| P04 | Detect synthetic Docker Hub personal and organisation access tokens in prose, shell, code, filenames and simulated index and commit blobs. Require redacted diagnostics and no output ZIP |
+| P05 | Accept exact reviewed upstream notices only at their original path. Reject extra contacts before the patent supplement, copied exceptions, edited or removed contacts and even whitespace drift |
+| S01 | Valid config, no drives, duplicate IDs, invalid interval and relative or disallowed paths. No implicit root monitoring |
+| S02 | Available vs total free including reserved blocks, empty, zero available, zero capacity, huge values, overflow and percentage rounding. Use integer comparisons at boundaries |
+| S03 | Healthy, exactly warning, exactly critical and nearby values. A missing, replaced, unreadable or timed-out target never turns into a healthy reading |
+| S04 | Inject time. A stale sample shows age and last good reading, never a current green state. A blocked sampler cannot starve the others or spawn unlimited workers |
+| S05 | Page refresh, health checks and repeated API calls use the cached sample. One configured interval gives at most one scheduled check per target. Clean shutdown cancels work |
+| S06 | Missing bind source, fallback directory, read-only monitor, quota, wrong device, two aliases, network mount loss, remount and pinned bind. Report when identity cannot be known |
+| S07 | Warning, critical escalation, jitter near thresholds, stable recovery and restart mid-dwell. No alert storm or early clear |
+| S08 | Edit a single drive, validate units and order on the server, cancel, save, reload and restart. Other rules remain unchanged |
+| S09 | State full, locked, corrupt or read-only. Surface degraded state, bound retries, never allow a new write to an external client with an unreliable journal |
+| U01 | Real rendered page at 320, 390, 768 and 1440 px, keyboard, light/dark, long labels, empty and stale states. Tap Drive rules at 320, 390, 510 and 511 px and verify a touch can start a simulated folder scan. With no services visible, assert no provider names, service requests or hidden credential forms |
+| U02 | Validate authentication, authorisation, setup, session expiry, CSRF, safe display of untrusted labels, and diagnostic redaction. Default health returns no sensitive details |
+| U03 | Require server proof, validate username and password, limit attempts, race two setup requests, preserve schema 1 settings on activation and refuse missing schema 2 accounts. No key-only sign-in, plaintext password storage, post-setup code retrieval or session before commit |
+| U04 | Replace a password only on an existing claimed, stopped instance through local stdin. Refuse weak input, empty state and concurrent operation. Verify a fresh salt, old login rejection, new login and no setup replay |
+| U05 | Verify request markers, origin, fetch metadata, rejection of duplicate headers, cookie scope and logout |
+| U06 | Refuse duplicate or ambiguous JSON keys, invalid raw UTF-8 and a null document. Allow the same keys in separate objects |
+| U07 | Test landmarks, forms, names, errors and repeated controls in the full browser matrix |
+| U08 | Restore keyboard focus during polling, preserve open disclosures and avoid unchanged live announcements. Verify focus reaches form errors and folder sort state is exposed |
+| U09 | Verify normal text, field, history and focus contrast, forced colors and custom spacing at desktop and phone sizes |
+| U10 | Remove private state on expiry, test delayed replies and failed logout, retry after reload and invalidate two views sharing a real cookie |
+| C01 | Add connection, failed login, unexpected response, timeout, invalid certificate, insufficient capability, successful test then save. No settings unlocked for an unverified endpoint |
+| C02 | Editing credentials invalidates verification. No stale asynchronous response re-enables settings. Disable, disconnect, outage and reconnect affect the selected service only |
+| C03 | Test calls do not change queues. Verify no secrets in HTML, logs, URLs in error reports, exports or redirects. Reject unintended destinations |
+| C04 | Read-only library root mapping, missing destination and service isolation. No Radarr or Sonarr writes |
+| C05 | Require direct bounded credentials, reject symlinks, extra hard links, embedded nulls and excess data |
+| C06 | A failed credential read during retest invalidates the earlier verification. Require a new successful test before saving |
+| C07 | Reject credentials inside monitored paths and never wait for a pipe writer |
+| N01 | Two servers share a topic and identical drive labels. Titles, templates, preview, scope and recovery remain distinct |
+| N02 | Retry, timeout, rate limit, invalid token, escalation, cooldown and restart deduplication. Never send an obsolete warning after recovery |
+| N03 | Deliberate test delivery to a fake receiver. Preview makes zero sends. A broken receiver cannot delay disk sampling |
+| F01 | No traversal until requested. Bound depth, root, I/O, workers and memory. Cancel, load spike, denied paths and partial scan leave monitoring alive |
+| F02 | Symlink loop, path swap, nested mount, hard links and sparse files. No directory escape, file-body reads, accidental duplication or writes |
+| F03 | Size sorting, stable drill-down, skipped counts, exclusion, stale and incomplete snapshots. UI labels estimates honestly |
+| F04 | Baseline unavailable, comparison interval, rename, growth, negative change, cancellation, retention and restart. No false 24-hour claim |
+| Q01 | Supported qBittorrent versions, selected bytes, known preallocation, partial, force-start, checking and seeding states. Monitoring makes no mutations |
+| Q02 | SABnzbd incomplete, repair, unpack, extracted destination, post-processing, unknown expansion and global pause. Separate and shared volumes |
+| Q03 | 100 GB shared example, exact fit, one byte over budget, reserve, concurrent client arrivals. Assert no double spending |
+| Q04 | Multi-pool allocation is atomic. No leaked budget after a failed fit. Existing commitments charged once. Unrelated drives continue |
+| Q05 | Unknown demand, stale sample, unsupported action, unverifiable mapping or missing volume. No speculative start. Explain each decision |
+| Q06 | Replay identical input deterministically. Include arrivals five minutes later, completions, restarts, user priority, recovery and an oversized job that still cannot fit |
+| A01 | Manual pause before monitoring, manual intervention during hold, keep-paused override, disconnect and re-add. Never resume unowned work |
+| A02 | Crash before send, after send, after confirmation, duplicate delivery, lost response and stale journal. Reconcile conservatively |
+| A03 | At critical, hold affected active downloads and eligible new arrivals only. Never stop seeders or excluded jobs. Do not pause all |
+| A04 | Confirm recovery dwell, restart resets timer, recheck fit after each admission, pause-only stays paused and loss of capacity cancels the next start |
+| A05 | Simultaneous events, overlapping polls and rule changes. No duplicate command, race, stale action or bypass of master disable |
+| A06 | Real isolated qBittorrent single-job transitions, supported versions and unaffected seeding. No external peers required |
+| A07 | Real isolated SABnzbd per-job transitions and noninterruptible stages. Test with local synthetic data and no outside providers |
+| A08 | Both clients on one pool plus another pool. Restart either client, add jobs during a hold, lose the mount and restore it. Only verified owned work resumes |
+| D01 | Compose validation, temporary read-only targets, non-root, no new privileges, startup with bad config, health, signal shutdown and persistent data permissions |
+| D02 | Upgrade a populated prior state, rollback with backup, interrupted migration, duplicate start and schema mismatch. Preserve settings, incidents and holds |
+| D03 | Release dry run, previous tag, notes, image labels, platform manifests, fresh deployment and upgrade on supported architectures. No publish from PR or dev |
+| D04 | Resolve both Compose examples. Refuse an unset storage path, check read-only bindings, use the actual single-volume command and create and recreate an isolated non-root container with the same fresh named volume. Verify code persistence and absence from logs, then create the administrator, recreate the container, sign in, check live capacity and sign out via a temporary loopback probe |
+| D05 | Require identical README and Docker Hub YAML, correct setup commands, nonempty local screenshots, no secret assignments in the example and a one-line short description. Fail on drift and one byte past either Hub limit |
+| R01 | Idle sampling cost, repeated page refreshes and many drives. Confirm no directory traversal, no content reads and no write amplification |
+| R02 | Large synthetic tree, rate limits, cancellation and repeated scans. No unbounded memory, ignored cancellation or permanent interference with polling |
+| R03 | Real process, concurrent dashboard requests, million-file tree, repeated critical and replacement faults, restart and resource budgets. Longer hardware soaks and network retries remain open |
+| R04 | Both active clients on single and split mounts, injected sampler outages, pending work, recovery and payload integrity |
+| R05 | Exclude expired and future chart points and allow history to progress after a clock correction |
+| R06 | 172,800 samples, 960 incident transitions, daily database restarts, bounded history and SQLite integrity |
+| R07 | Repeated joint plans for 128 active and 32 waiting jobs across six states, plus an allocation budget on the 2,032-job benchmark |
+| R08 | Replay 365 days of changes. Check 13 reopens, 168 hourly points, 200 incidents, no rearming, SQLite integrity and a sampled database size of at most 1 MiB |
+
+## Machine-readable policy examples
+
+[admission.json](../tests/fixtures/admission.json) uses decimal GB for readability. Each pool array is `[free, reserve, outside_buffer, committed_extra]`. A job is `[id, demand_by_pool, expected]` in decision order. `null` means unknown. `fit` consumes simulated budget, `hold` consumes none and `review` cannot be decided safely. `remaining` is the expected final budget per pool. This data assumes opt-in and eligible jobs. It does not confer ownership or authorise a command.
+
+P4c must feed **all** examples to the production Go planner, converting inputs to bytes and comparing decisions plus final budgets. Add one-byte boundaries, order changes and property tests for nonnegative budgets, determinism, aliasing and atomicity. The Python arithmetic check only catches inconsistent example data.
+
+## Evidence and resource budgets
+
+Suggested targets for an initial Linux measurement with four local volumes, 30-second checks, no open browser, no scans and no clients are under 1% of one CPU core on average and under 64 MiB RSS after warm-up. These are engineering targets, not measured claims. Report hardware, OS, architecture, tool versions, sample count, elapsed time, RSS, CPU, filesystem calls and bytes written. Measure at least 15 minutes after warm-up for a baseline. Use short deterministic CI tests to guard the hot path and a longer run for release candidates.
+
+Compare the same workload before and after performance-sensitive changes. Investigate sustained regressions and explain accepted tradeoffs. Check normal, degraded, active-scanning and busy-queue modes separately. Distinguish an emulated run from native hardware. A cross-compile only proves the binary builds.

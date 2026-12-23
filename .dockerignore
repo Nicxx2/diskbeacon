@@ -1,0 +1,11 @@
+**
+!VERSION
+!LICENSE
+!THIRD_PARTY_NOTICES.txt
+!version.go
+!go.mod
+!go.sum
+!cmd/
+!cmd/**
+!internal/
+!internal/**

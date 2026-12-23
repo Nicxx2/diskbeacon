@@ -1,0 +1,32 @@
+services:
+  diskbeacon:
+    image: diskbeacon:local
+    pull_policy: never
+    command:
+      - -single-volume
+      - /storage/data
+      - -server
+      - "${BEACON_SERVER:-Home NAS}"
+      - -drive
+      - "${BEACON_DRIVE:-Data}"
+      - -data
+      - /data/state
+      - -listen
+      - "0.0.0.0:8787"
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - diskbeacon_state:/data
+      - type: bind
+        source: "${BEACON_STORAGE:?Set BEACON_STORAGE to an existing absolute storage path}"
+        target: /storage/data
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+volumes:
+  diskbeacon_state:

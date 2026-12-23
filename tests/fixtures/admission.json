@@ -1,0 +1,64 @@
+[
+  {
+    "id": "Q03-shared-100",
+    "pools": {"data": [100,20,0,0]},
+    "jobs": [
+      ["qb-large", {"data":150}, "hold"],
+      ["sab-small", {"data":30}, "fit"],
+      ["qb-small", {"data":15}, "fit"],
+      ["sab-later", {"data":40}, "hold"],
+      ["qb-later", {"data":5}, "fit"]
+    ],
+    "remaining": {"data":30}
+  },
+  {
+    "id": "Q03-exact-fit",
+    "pools": {"data": [100,20,5,15]},
+    "jobs": [["qb", {"data":60}, "fit"], ["sab", {"data":1}, "hold"]],
+    "remaining": {"data":0}
+  },
+  {
+    "id": "Q04-atomic-unpack",
+    "pools": {"temp": [90,10,0,0], "library": [60,10,0,0]},
+    "jobs": [
+      ["sab-unpack", {"temp":65,"library":55}, "hold"],
+      ["qb-next", {"temp":75}, "fit"],
+      ["sab-next", {"library":45}, "fit"]
+    ],
+    "remaining": {"temp":5,"library":5}
+  },
+  {
+    "id": "Q04-already-committed",
+    "pools": {"a": [100,20,10,60], "b": [200,20,0,0]},
+    "jobs": [["qb", {"a":15}, "hold"], ["sab", {"b":150}, "fit"]],
+    "remaining": {"a":10,"b":30}
+  },
+  {
+    "id": "Q05-unknown",
+    "pools": {"a": [100,20,0,0], "b": [null,20,0,0]},
+    "jobs": [
+      ["qb", {"b":5}, "review"],
+      ["sab", {"a":null}, "review"],
+      ["qb-next", {"a":70}, "fit"]
+    ],
+    "remaining": {"a":10,"b":null}
+  },
+  {
+    "id": "Q05-at-reserve",
+    "pools": {"data": [20,20,0,0]},
+    "jobs": [["new", {"data":1}, "hold"]],
+    "remaining": {"data":0}
+  },
+  {
+    "id": "Q06-recovered-still-too-large",
+    "pools": {"data": [120,20,0,0]},
+    "jobs": [["held-large", {"data":150}, "hold"], ["held-small", {"data":10}, "fit"]],
+    "remaining": {"data":90}
+  },
+  {
+    "id": "Q06-recovered-enough",
+    "pools": {"data": [180,20,0,0]},
+    "jobs": [["held-large", {"data":150}, "fit"]],
+    "remaining": {"data":10}
+  }
+]

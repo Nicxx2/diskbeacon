@@ -1,0 +1,356 @@
+//go:build mountlab
+
+package beacon
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
+)
+
+func TestS10DetachedBind(t *testing.T) {
+	ns, err := os.Readlink("/proc/self/ns/mnt")
+	orig := os.Getenv("ORIGINAL_NAMESPACE")
+	if err != nil || orig == "" || ns == orig || os.Getenv("DISKBEACON_CONTAINER") != "1" {
+		t.Fatal("run with scripts/mounts.py")
+	}
+	check := func(e error) {
+		t.Helper()
+		if e != nil {
+			t.Fatal(e)
+		}
+	}
+	dir := t.TempDir()
+	host, slave, pinned := filepath.Join(dir, "host"), filepath.Join(dir, "reader"), filepath.Join(dir, "pinned")
+	for _, p := range []string{host, slave, pinned} {
+		check(os.Mkdir(p, 0700))
+	}
+	// A dedicated parent and a removable child. Only these temporary paths
+	// are touched, with no propagation out of the private namespace.
+	check(unix.Mount("tmpfs", host, "tmpfs", 0, "size=8m"))
+	defer unix.Unmount(host, unix.MNT_DETACH)
+	child := filepath.Join(host, "disk")
+	check(os.Mkdir(child, 0700))
+	check(unix.Mount("", host, "", unix.MS_SHARED, ""))
+	check(unix.Mount(host, slave, "", unix.MS_BIND|unix.MS_REC, ""))
+	defer unix.Unmount(slave, unix.MNT_DETACH)
+	check(unix.Mount("", slave, "", unix.MS_SLAVE|unix.MS_REC, ""))
+	check(unix.Mount("tmpfs", child, "tmpfs", 0, "size=8m,nr_inodes=64"))
+	check(os.WriteFile(filepath.Join(child, "proof"), nil, 0600))
+	check(unix.Mount(child, pinned, "", unix.MS_BIND, ""))
+	defer unix.Unmount(pinned, unix.MNT_DETACH)
+	check(unix.Mount("", pinned, "", unix.MS_PRIVATE, ""))
+	v := Volume{ID: "test", Name: "fixture", Path: filepath.Join(slave, "disk"), Marker: "proof", RequireMount: true}
+	x := newTarget(v)
+	sample := func(x *target) (View, bool) {
+		t.Helper()
+		r, e := Sample(x.v)
+		now := time.Now()
+		view := x.record(now, r, e)
+		pool := protectedPool{ready: true, free: ^uint64(0)}
+		makePool(&pool, view, 0, now)
+		return view, pool.ready && !pool.unknown
+	}
+	before, ok := sample(x)
+	if !ok {
+		t.Fatal("propagated child not usable", before.State, before.Reason)
+	}
+	t.Run("S12CapacityExhaustion", func(t *testing.T) { exerciseExhaustion(t, child, v) })
+	t.Run("R06Retention", exerciseRetention)
+	t.Run("R08AnnualRetention", exerciseAnnualRetention)
+	t.Run("R09RepeatedRecovery", exerciseRepeatedRecovery)
+	check(unix.Unmount(child, unix.MNT_DETACH))
+	after, ok := sample(x)
+	if ok || after.State != "Unavailable" || !after.Good.Equal(before.Good) {
+		t.Fatal("parent fallback after real unmount")
+	}
+	v.Path = pinned
+	stale, ok := sample(newTarget(v))
+	if stale.Total == 0 {
+		t.Fatal("fixture did not reproduce a pinned reading")
+	}
+	if ok {
+		t.Error("private direct bind can still approve jobs after host unmount")
+	}
+	check(unix.Mount("tmpfs", child, "tmpfs", 0, "size=8m,nr_inodes=64"))
+	check(os.WriteFile(filepath.Join(child, "proof"), nil, 0600))
+	if changed, ok := sample(x); ok || changed.State != "Unavailable" {
+		t.Fatal("replacement approved")
+	}
+	t.Log("verified live propagation, detached bind and replacement with same marker name")
+}
+
+// Exercise ENOSPC separately for blocks and inodes on an 8 MiB RAM
+// filesystem, never the outer filesystem. The sampling side is a slave bind.
+func exerciseExhaustion(t *testing.T, child string, v Volume) {
+	var fs unix.Statfs_t
+	if unix.Statfs(child, &fs) != nil || fs.Type != unix.TMPFS_MAGIC || fs.Blocks*uint64(fs.Bsize) != 8<<20 || fs.Files != 64 {
+		t.Fatal("refusing to exercise an unbounded or unexpected mount")
+	}
+	check := func(e error) {
+		t.Helper()
+		if e != nil {
+			t.Fatal(e)
+		}
+	}
+	rules := Defaults()
+	rules.Dwell = 2
+	v.Rules = &rules
+	now := time.Now()
+	x := newTarget(v)
+	sample := func() View {
+		r, problem := Sample(v)
+		if problem != "" || r.Pinned || r.Total != 8<<20 || r.Inodes != 64 {
+			t.Fatal("invalid fixture", problem)
+		}
+		return x.record(now, r, "")
+	}
+	if sample().State != "Normal" {
+		t.Fatal("expected healthy fixture")
+	}
+	for _, inodes := range []bool{false, true} {
+		var created []string
+		if inodes {
+			// Limit the attempt count even if the kernel reports unexpected capacity.
+			for i := 0; i <= 64; i++ {
+				f, err := os.CreateTemp(child, "inode-")
+				if errors.Is(err, unix.ENOSPC) {
+					break
+				}
+				check(err)
+				created = append(created, f.Name())
+				check(f.Close())
+			}
+		} else {
+			f, err := os.CreateTemp(child, "allocation-")
+			check(err)
+			created = append(created, f.Name())
+			check(unix.Fallocate(int(f.Fd()), 0, 0, 8<<20))
+			if _, err = f.WriteAt([]byte{1}, 8<<20); !errors.Is(err, unix.ENOSPC) {
+				t.Fatal("expected byte exhaustion", err)
+			}
+			check(f.Close())
+		}
+		full := sample()
+		if full.State != "Critical" || (full.FreeInodes == 0) != inodes || (full.Available == 0) == inodes {
+			t.Fatal("missed exhaustion", full.State, full.Available, full.FreeInodes)
+		}
+		g := controller{}
+		sources := []controlSource{}
+		for _, kind := range []string{"qb", "sab"} {
+			s := controlSource{Client: kind, Kind: kind, Mode: "automatic", Drive: full}
+			s.Queue.Jobs = []remoteJob{{ID: kind, Active: true, Eligible: true, Bytes: 1 << 20}}
+			sources = append(sources, s)
+			g.waiting = append(g.waiting, queued(kind, kind, 1<<20))
+		}
+		rows := g.decide(sources, now)
+		if len(rows) != 4 || rows[0].Decision != "Hold" || rows[1].Decision != "Hold" || rows[2].Decision != "Waiting" || rows[3].Decision != "Waiting" || len(g.stable) != 0 {
+			t.Fatal("unsafe exhaustion plan", rows)
+		}
+		for _, name := range created {
+			check(os.Remove(name))
+		}
+		if sample().State != "Recovering" {
+			t.Fatal("bypassed recovery")
+		}
+		now = now.Add(3 * time.Second)
+		if sample().State != "Normal" {
+			t.Fatal("failed to recover")
+		}
+		t.Log(full.Reason, "blocked both queues, then recovered")
+	}
+}
+
+// Ten days on a simulated five-second clock, with a critical incident
+// and lost drive each hour. Keep the write-heavy fixture on its own
+// bounded RAM filesystem, completely separate from monitored trees.
+func exerciseRetention(t *testing.T) {
+	dir := privateStateDisk(t)
+	now := time.Unix(1700000000, 0).UTC()
+	const samples = 10 * 24 * 720
+	alerts := 0
+	for day := range 11 {
+		s, e := openState(dir)
+		if e != nil {
+			t.Fatal(e)
+		}
+		func() {
+			defer s.Close()
+			x := newTarget(testDrive())
+			if err := s.load(x); err != nil {
+				t.Fatal(err)
+			}
+			if day < 10 {
+				for i := range 24 * 720 {
+					r, why := fixtureReading(70+uint64(i/180%2)), ""
+					switch i % 720 {
+					case 3:
+						r = fixtureReading(1)
+					case 4:
+						r, why = Reading{}, "Path missing"
+					}
+					if s.observe(x.record(now, r, why)) != nil {
+						alerts++
+					}
+					now = now.Add(5 * time.Second)
+				}
+			}
+			bad, recent, series := s.snapshot()
+			days := min(10, day+1)
+			h := series["pool"]
+			if bad || len(h) != min(days*96, 672) || len(recent) != min(days*96, 200) || recent[0].State != "Normal" {
+				t.Fatal("retention mismatch", day, bad, len(h), len(recent))
+			}
+			if h[0].Time.Before(now.Add(-7*24*time.Hour)) || !h[len(h)-1].Time.Equal(now.Add(-15*time.Minute)) {
+				t.Fatal("wrong history window")
+			}
+			for i := 1; i < len(h); i++ {
+				if h[i].Time.Sub(h[i-1].Time) != 15*time.Minute {
+					t.Fatal("history gap")
+				}
+			}
+			var count int
+			if s.db.QueryRow("SELECT count(*) FROM events").Scan(&count) != nil || count != len(recent) {
+				t.Fatal("SQLite incident count", count)
+			}
+			var status string
+			if s.db.QueryRow("PRAGMA integrity_check").Scan(&status) != nil || status != "ok" {
+				t.Fatal("damaged state")
+			}
+		}()
+	}
+	file, err := os.Stat(filepath.Join(dir, "diskbeacon.db"))
+	if err != nil || file.Size() > 1<<20 || alerts != 10*24*3 {
+		t.Fatal("unexpected state growth or alerts", err, alerts)
+	}
+	t.Log(samples, "samples", alerts, "alerts, 672 points and 200 incidents after restart, bytes", file.Size())
+}
+
+func privateStateDisk(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := unix.Mount("tmpfs", dir, "tmpfs", 0, "size=8m,nr_inodes=64,mode=0700"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if e := unix.Unmount(dir, unix.MNT_DETACH); e != nil {
+			t.Error(e)
+		}
+	})
+	var fs unix.Statfs_t
+	if unix.Statfs(dir, &fs) != nil || fs.Type != unix.TMPFS_MAGIC || fs.Blocks*uint64(fs.Bsize) != 8<<20 {
+		t.Fatal("unexpected state filesystem")
+	}
+	return dir
+}
+
+// R08 replays a year of hourly changes. Only the timestamps advance.
+func exerciseAnnualRetention(t *testing.T) {
+	dir := privateStateDisk(t)
+	cfg := Config{Server: "fixture", Volumes: []Volume{volume()}}
+	a, err := New(cfg, dir, "", "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if a != nil {
+			a.Close()
+		}
+	}()
+	start := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	var peak int64
+	reopens := 0
+	for h := range 365 * 24 {
+		at := start.Add(time.Duration(h) * time.Hour)
+		v := View{ID: "test", State: "Normal", Good: at, Checked: at, Capacity: Capacity{Available: uint64(45+h%7) * GB, Total: 100 * GB}}
+		if h%24 == 0 {
+			v.State = "Critical"
+			v.Available = GB
+		}
+		a.state.observe(v)
+		if (h+1)%(30*24) != 0 && h != 365*24-1 {
+			continue
+		}
+		a.Close()
+		a, err = New(cfg, dir, "", "test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		reopens++
+		bad, events, hist := a.state.snapshot()
+		points := hist["test"]
+		if bad || len(points) != 168 || len(events) != min(200, 2*((h+1)/24)) || !points[0].Time.Equal(at.Add(-167*time.Hour)) || !points[167].Time.Equal(at) || len(a.guard.mode) != 0 {
+			t.Fatal("wrong state after reopen", h, bad, len(events), len(points))
+		}
+		info, err := os.Stat(filepath.Join(dir, "diskbeacon.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		peak = max(peak, info.Size())
+	}
+	var result string
+	if reopens != 13 || peak > 1<<20 || a.state.db.QueryRow("PRAGMA integrity_check").Scan(&result) != nil || result != "ok" {
+		t.Fatal("annual retention failed", reopens, peak, result)
+	}
+	t.Log("8,760 observations, 13 reopens, 200 incidents, 168 hourly points, peak sampled bytes", peak)
+}
+
+// R09. Three calendar years including leap day. Reopen during pressure
+// each month, then repeat the critical sample before recording recovery.
+func exerciseRepeatedRecovery(t *testing.T) {
+	dir := privateStateDisk(t)
+	cfg := Config{Server: "fixture", Volumes: []Volume{volume()}}
+	a, err := New(cfg, dir, "", "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if a != nil {
+			a.Close()
+		}
+	}()
+	start := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	days, opens := 0, 0
+	for at := start; at.Before(start.AddDate(3, 0, 0)); at = at.AddDate(0, 0, 1) {
+		days++
+		view := View{ID: "test", State: "Critical", Good: at, Checked: at, Capacity: Capacity{Available: GB, Total: 100 * GB}}
+		if a.state.observe(view) == nil {
+			t.Fatal("missing pressure alert", days)
+		}
+		if at.Day() == 1 {
+			a.Close()
+			a, err = New(cfg, dir, "", "test")
+			if err != nil {
+				t.Fatal(err)
+			}
+			opens++
+			if len(a.guard.mode) != 0 {
+				t.Fatal("restart rearmed protection")
+			}
+		}
+		if a.state.observe(view) != nil {
+			t.Fatal("duplicate pressure alert", days)
+		}
+		view.State, view.Available = "Normal", 60*GB
+		view.Good = at.Add(12 * time.Hour)
+		view.Checked = view.Good
+		if a.state.observe(view) == nil || a.state.observe(view) != nil {
+			t.Fatal("recovery deduplication", days)
+		}
+		bad, events, hist := a.state.snapshot()
+		if bad || len(events) != min(200, 2*days) || len(hist["test"]) != min(14, 2*days) {
+			t.Fatal("incorrect retention", days)
+		}
+	}
+	file, err := os.Stat(filepath.Join(dir, "diskbeacon.db"))
+	var result string
+	if err != nil || file.Size() > 1<<20 || days != 1096 || opens != 36 ||
+		a.state.db.QueryRow("PRAGMA integrity_check").Scan(&result) != nil || result != "ok" {
+		t.Fatal("long recovery", days, opens, err, result)
+	}
+	t.Log(days, "days,", opens, "reopens, 2,192 deduplicated alerts, SQLite bytes", file.Size())
+}

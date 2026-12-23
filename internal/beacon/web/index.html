@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DiskBeacon</title>
+    <link rel="icon" href="/icon.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <div id="session" hidden>
+      <a class="skip" href="#content">Skip to content</a>
+      <header>
+        <div class="wrap top">
+          <div class="brand"><img src="/icon.svg" width="36" height="36" alt="" />DiskBeacon</div>
+          <nav id="tabs" aria-label="Main"></nav>
+          <div class="host" id="host"></div>
+          <button id="theme" class="icon" aria-label="Change colour scheme"></button>
+          <button id="logout" class="icon" title="Sign out" aria-label="Sign out"></button>
+        </div>
+      </header>
+      <main class="wrap" id="content" tabindex="-1" aria-labelledby="title">
+        <div id="warnings" role="alert"></div>
+        <div class="spread intro">
+          <h1 id="title"></h1>
+          <span id="status" role="status"></span>
+        </div>
+        <div id="layout">
+          <aside id="rail"></aside>
+          <div id="panel"></div>
+        </div>
+      </main>
+      <footer class="wrap spread"><span id="build"></span><span id="privacy"></span></footer>
+    </div>
+    <main id="entry" hidden>
+      <section id="reconnect" class="card stack" hidden>
+        <h1>Check your connection</h1>
+        <p role="alert">DiskBeacon couldn’t confirm your session. Retry to check whether you’re signed in. If you just created an account, you may need to sign in again.</p>
+        <button id="retry-dashboard" class="primary" type="button">Retry dashboard</button>
+        <button id="end-session" type="button">Sign out</button>
+      </section>
+      <section id="signout" class="card stack" hidden>
+        <h1>Signing out</h1>
+        <p id="signout-message" role="alert"></p>
+        <button id="retry-logout" class="primary" type="button" hidden>Retry sign out</button>
+      </section>
+      <form id="login" class="card" method="post">
+        <div class="brand"><img src="/icon.svg" width="40" height="40" alt="" />DiskBeacon</div>
+        <div>
+          <h1 id="auth-title">Sign in</h1>
+          <p id="auth-hint"></p>
+        </div>
+        <div class="setup-only" hidden>
+          <label
+            >Setup code<input
+              id="code"
+              name="key"
+              type="password"
+              maxlength="64"
+              required
+              autocomplete="one-time-code"
+          /></label>
+          <details id="code-help">
+            <summary>Where do I find my code?</summary>
+            On the server, run this from your Compose directory
+            <code>docker compose exec diskbeacon /diskbeacon -data /data/state -setup-code</code>
+            For a native install or custom configuration, use <strong>admin.key</strong> in your private state
+            directory or your configured code file.
+          </details>
+        </div>
+        <label
+          >Username<input
+            name="username"
+            aria-label="Username"
+            aria-describedby="name-hint"
+            maxlength="64"
+            required
+            autocapitalize="none"
+            spellcheck="false"
+            autocomplete="username"
+          />
+          <small id="name-hint" class="setup-only" hidden
+            >Start with a letter or number. You can also use . _ and -</small
+          >
+        </label>
+        <label
+          >Password<input
+            name="password"
+            aria-label="Password"
+            aria-describedby="pass-hint"
+            type="password"
+            required
+            autocomplete="current-password"
+          />
+          <small id="pass-hint" class="setup-only" hidden
+            >Use 12 to 128 characters. Save it in your password manager.</small
+          >
+        </label>
+        <label class="setup-only" hidden
+          >Confirm password<input name="repeat" type="password" required autocomplete="new-password"
+        /></label>
+        <div role="alert" id="auth-error"></div>
+        <button class="primary">Sign in</button>
+      </form>
+    </main>
+    <div id="notice" role="status" hidden></div>
+    <noscript>Enable JavaScript for the local DiskBeacon dashboard.</noscript>
+  </body>
+</html>

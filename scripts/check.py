@@ -1,0 +1,247 @@
+"""Run from the root with Python 3.10+. Requires Go, a C compiler and Playwright with Chromium."""
+from pathlib import Path
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+
+if not __debug__:
+    raise RuntimeError("Run all checks with assertions enabled")
+
+ROOT = Path(__file__).resolve().parents[1]
+IGNORE = {".git", "node_modules", "vendor", ".venv", "dist", "__pycache__"}
+REQUIRED = (
+    "compose.hub.yaml", ".github/workflows/release.yml", "scripts/publish.py",
+    "scripts/registry.py", "scripts/stage.py", "tests/test_publishing.py",
+    "LICENSE", "CONTRIBUTING.md", "SECURITY.md", ".gitattributes", "scripts/source.py",
+    "scripts/source-files.txt", "tests/test_source.py", "internal/beacon/endurance_test.go",
+    ".github/ISSUE_TEMPLATE/bug_report.md", ".github/ISSUE_TEMPLATE/feature_request.md",
+    "internal/beacon/longevity_test.go",
+    "internal/beacon/protection.go", "internal/beacon/private_recovery.go", "internal/beacon/private_recovery_test.go",
+    "internal/beacon/prerelease_test.go", "docs/PRE-RELEASE.md",
+    "internal/beacon/input.go", "internal/beacon/security_test.go", "tests/accessibility.py",
+    "docs/SECURITY-ACCESSIBILITY.md",
+    "docs/QUALIFICATION.md", "scripts/artifacts.py", "scripts/upgrade.py", "scripts/guest.py", "tests/testdata/diskguest.go",
+    "internal/beacon/qualification_test.go", "tests/test_artifacts.py", "THIRD_PARTY_NOTICES.txt",
+    "scripts/soak.py", "scripts/idle.py", "internal/beacon/resilience_test.go",
+    "scripts/transfers.py", "tests/transfer_fixture.py", "internal/beacon/transferlab_test.go",
+    "internal/beacon/budgets.go", "internal/beacon/scheduling_test.go", "protection.split.example.json",
+    "scripts/mounts.py", "internal/beacon/mountlab_test.go", "internal/beacon/recovery_test.go",
+    "scripts/privacy.py", "tests/test_privacy.py", ".gitignore",
+    "README.md", "AGENTS.md", "ROADMAP.md", "SPEC.md", "DESIGN.md",
+    "docs/CLOUD.md", "docs/TESTING.md", "docs/RELEASES.md", "docs/SPACE-POLICY.md",
+    "docs/GUIDE.md", "docs/EVIDENCE.md", "DOCKERHUB.md", "dockerhub-short.txt", "tests/test_docs.py",
+    "compose.config.yaml", ".env.example", "internal/beacon/account.go", "docs/preview.html", "VERSION", "CHANGELOG.md",
+    ".github/workflows/ci.yml", ".github/pull_request_template.md",
+    "tests/fixtures/admission.json", "tests/test_release.py", "tests/test_fixtures.py",
+    "scripts/release.py", "scripts/docs.py", "scripts/clients.py", "internal/beacon/clientlab_test.go", "docs/PROTECTION.md", "go.mod", "go.sum", "version.go", "cmd/diskbeacon/main.go",
+    "internal/beacon/web/app.js", "internal/beacon/web/index.html", "internal/beacon/web/style.css",
+    "tests/browser.py", "tests/testdata/containerprobe.go", "scripts/container.py", "Dockerfile", "compose.yaml", "diskbeacon.example.json", "protection.example.json",
+)
+
+
+def run(*args, capture=False):
+    print("+", *args, flush=True)
+    return subprocess.run(args, cwd=ROOT, text=True, check=True,
+                          stdout=subprocess.PIPE if capture else None).stdout
+
+
+def isolated(*args, capture=False):
+    # A34 measures kernel TCP accepts for the whole network namespace.
+    # Refuse to touch loopback until the child proves it left the runner.
+    parent = Path("/proc/self/ns/net").readlink()
+    setup = ('current=$(readlink /proc/self/ns/net); test -n "$current"; '
+             'test "$current" != "$0"; ip link set lo up; exec "$@"')
+    return run("unshare", "--user", "--map-root-user", "--net", "sh", "-ec",
+               setup, str(parent), *args, capture=capture)
+
+
+def check_files():
+    for name in REQUIRED:
+        path = ROOT / name
+        if not path.is_file() or not path.stat().st_size:
+            raise ValueError(f"missing or empty file {name}")
+        if path.suffix == ".md":
+            for link in re.findall(r"\[[^\]]+\]\(([^)]+)\)", path.read_text(encoding="utf-8")):
+                if link.startswith(("https://", "http://", "#", "mailto:")):
+                    continue
+                target = (path.parent / link.split("#")[0]).resolve()
+                if not target.is_relative_to(ROOT) or not target.exists():
+                    raise ValueError(f"broken local link in {name}: {link}")
+
+
+def check_go():
+    sources = sorted(str(p.relative_to(ROOT)) for p in ROOT.rglob("*.go")
+                     if not (set(p.relative_to(ROOT).parts) & IGNORE))
+    module = (ROOT / "go.mod").is_file()
+    if not module or not any(name.endswith("_test.go") for name in sources):
+        raise ValueError("Go implementation requires root go.mod and Go tests")
+    run("go", "version")
+    for start in range(0, len(sources), 100):
+        changes = run("gofmt", "-l", *sources[start:start+100], capture=True)
+        if changes.strip():
+            raise ValueError("format these Go files:\n" + changes)
+    run("go", "mod", "verify")
+    run("go", "mod", "tidy", "-diff")
+    run("go", "vet", "./...")
+    required = {
+        "TestF08ClockCorrection", "TestF08ComparisonOrder", "TestF09CriticalScanAdmission", "TestA28ExclusionLimit",
+        "TestA28UnavailableQueue", "TestA29ManualOverflow", "TestA29RetainInactive", "TestA29CleanupEvidence",
+        "TestN05RecurringIncident", "TestN06BacklogAndApproval", "TestN07ExtendedOutage",
+        "TestA30SharedApproval", "TestA31ConcurrentTabs", "TestA32LostCommandReply",
+        "TestA33RecoveryOptIn", "TestA34PrivateCycle", "TestA35AccessEvidence", "TestA36RecoveryBudget",
+        "TestR10RepeatedArrivals",
+        "TestD14NullConfiguration", "TestD15ResetRejectsSetupCode", "TestD15LegacyRecovery",
+        "TestU05RequestBoundary", "TestU06StrictInput", "TestC05CredentialFiles",
+        "TestC06RetestRevokesApproval", "TestC07CredentialSeparation",
+        "TestD07LostDatabase", "TestD08DetachedState", "TestD09LiveTruncate", "TestD10DurableCommit", "TestD12DetachedCommand", "TestD13DamagedPage",
+        "TestS13LateReader", "TestS14MissedRecovery", "TestS15ConcurrentDashboard", "TestA26InFlightPreflight", "TestA27EmptyPlan",
+        "TestF05InterruptedScan", "TestF06ScanBaseline", "TestF07RootReplacement",
+        "TestR05Retention", "TestR07QueueChurn",
+        "TestA15ProjectionKeepsEveryDrive",
+        "TestA16SplitConfig",
+        "TestA17SplitReservations",
+        "TestA18ProcessingLimits",
+        "TestA19FairAdmissions",
+        "TestA20SplitTorrent",
+        "TestA21EveryMountRequired",
+        "TestA22ChangedRouteRestartsDwell", "TestA24ProcessingRecovery", "TestA25DelayedInitialCheck",
+        "TestN04DriveReturnsFull", "TestA09ClientDisarmDropsHold", "TestA09MissingJobDropsHold",
+        "TestA10MissingCredentialOnStartup", "TestA10SeparatePools", "TestA11WaitingRecovery",
+        "TestA11QueueStorageFailure", "TestA11MalformedReceipt", "TestA12CrashAtDispatch",
+        "TestS11MarkedRestart", "TestS11MountRecreation", "TestA13DetachBetweenPollAndCommand",
+        "TestD06SQLiteFull", "TestA14UnknownDestination",
+        "TestA05HTTPControl", "TestA01ManualOverride", "TestA05Mapping",
+        "TestA08DryRunStillSpendsBytes", "TestA01A03A05Shared", "TestA04StableAdmissions", "TestQ02ProtectionSizes", "FuzzDescriptors",
+        "TestA02AmbiguousRestart", "TestA01A05Reconcile", "TestA07SABBoundaries", "TestA02IntentOnly",
+        "TestS01Config", "TestS02Capacity", "TestS03Boundaries", "TestS04Blocked",
+        "TestU03ClaimUpgradeRestart", "TestU03InvalidAndFailedSetup", "TestU03SetupLimit", "TestU03CodeDuringInitialWrite", "TestU04OfflineRecovery",
+        "TestS05U02HTTP", "TestS06Identity", "TestS07Dwell", "TestS08D02Restart",
+        "TestD02RejectNewOrFailedMigration", "TestS09ReadOnly", "TestR01Unchanged",
+        "TestC01C02C03N01N03", "TestC01RejectRedirectAndHTML", "TestReadOnly",
+        "TestR02LargeDirectory", "TestF01F02F03", "TestF04Comparable", "TestQ01Q02ReadOnly", "FuzzBudget",
+        "TestQ03Q04Q05Q06AllExamples", "TestActiveWritersFirst",
+        "TestLocalHostAndSessionExpiry", "TestN02NoRepeatedAlerts", "TestStateCannotFollowMonitoredSymlink", "TestN02RetryOnlyWhileCurrent",
+    }
+    required.update("TestA34PrivateCycle/" + case for case in (
+        "unchanged", "dashboard", "untracked", "second", "external-at-preflight",
+        "keep", "keep-write-failure", "gap", "clock", "restart", "lost", "revoked", "mode", "force",
+    ))
+    check_go_suites(required)
+    check_allocations()
+    with tempfile.TemporaryDirectory() as output:
+        exe = str(Path(output) / "diskbeacon")
+        run("go", "build", "-buildvcs=false", "-trimpath", "-o", exe, "./cmd/diskbeacon")
+        if run(exe, "-version", capture=True).strip() != (ROOT / "VERSION").read_text().strip():
+            raise ValueError("binary version drift")
+
+
+def check_go_suites(required):
+    # Each run must independently prove that the required cases passed.
+    for mode in ("-cover", "-race"):
+        log = isolated("go", "test", "-json", "-count=1", mode, "./...", capture=True)
+        passed = set()
+        empty = set()
+        for line in log.splitlines():
+            record = json.loads(line)
+            # Without coverage Go reports a package-level skip for these two
+            # testless packages. Require the go tool's own matching diagnostic.
+            package = record.get("Package")
+            if (mode == "-race" and package in ("diskbeacon", "diskbeacon/cmd/diskbeacon")
+                    and record["Action"] == "output" and "Test" not in record
+                    and " ".join(record["Output"].split()) == f"? {package} [no test files]"):
+                empty.add(package)
+            if record["Action"] == "skip":
+                if "Test" not in record and package in empty:
+                    empty.remove(package)
+                    continue
+                raise ValueError(f"{mode} skipped test or package: {record}")
+            if record["Action"] == "pass" and record.get("Test"):
+                passed.add(record["Test"])
+            if "coverage:" in record.get("Output", ""):
+                print(record["Output"].strip())
+        if required - passed:
+            raise ValueError(f"{mode} missing passing scenarios: {sorted(required - passed)}")
+        print(f"{mode} verified {len(required)} required Go results")
+
+
+def check_allocations():
+    # Bound allocated bytes per plan on a fixed queue. Elapsed time is
+    # diagnostic only because CI and dedicated machines have different CPUs.
+    log = run("go", "test", "-run=^$", "-bench=^BenchmarkBusyPlan$", "-benchmem",
+              "-benchtime=10x", "-count=1", "./internal/beacon", capture=True)
+    print(log, end="")
+    results = re.findall(r"^BenchmarkBusyPlan(?:-\d+)?\s+10\s+.*?\s(\d+) B/op", log, re.M)
+    if len(results) != 1 or int(results[0]) > 6 << 20:
+        raise ValueError("Missing or excessive 2,032-job planner allocation result (6 MiB limit)")
+
+
+def check_python():
+    sys.path.insert(0, str(ROOT))
+    tests = unittest.defaultTestLoader.discover(str(ROOT / "tests"))
+    required = {
+        "test_limit_counts_utf8_bytes", "test_drift_or_ambiguous_yaml",
+        "test_build_and_setup", "test_optimized_checks_refused", "test_reset_instructions",
+        "test_unique_examples", "test_example_arithmetic", "test_private_paths_and_literals",
+        "test_examples_and_attribution", "test_diagnostics_never_echo_content_or_filenames",
+        "test_exact_notice_contacts", "test_docker_tokens", "test_private_blob_rejection",
+        "test_private_source_never_archived", "test_isolated_test_network", "test_required_isolated_results",
+        "test_empty_go_packages",
+        "test_image_metadata_and_unknown_binary", "test_working_copy_does_not_follow_links",
+        "test_index_and_commit_use_object_contents", "test_development", "test_stable_and_candidate",
+        "test_precedence_is_numeric", "test_invalid_versions", "test_bad_tags_and_rollback",
+        "test_changelog_mismatch_empty_duplicate_or_wrong_order", "test_future_development_after_release",
+        "test_extra_version_lines_rejected", "test_patch_minor_major_boundaries",
+        "test_previous_matches_changelog", "test_release_chronology", "test_docker_version_length",
+        "test_blob_integrity", "test_platform_label_and_runtime", "test_notice_text",
+        "test_stale_executable", "test_suggestion_length",
+        "test_exact_source", "test_unreviewed_or_unsafe_source", "test_verification_workflow",
+        "test_project_licence", "test_nested_private_files", "test_compressed_layers",
+        "test_release_sequence", "test_lost_reply_and_partial", "test_forbidden_promotion",
+        "test_concurrent_publication", "test_artifact_tampering", "test_stable_upgrade",
+        "test_release_context", "test_release_workflow", "test_registry_protocol",
+        "test_registry_history", "test_release_installation", "test_wire_rehearsal",
+        "test_staged_bytes", "test_conflicting_latest_listing", "test_reject_broken_approval",
+    }
+
+    class Result(unittest.TextTestResult):
+        def addSuccess(self, test):
+            super().addSuccess(test)
+            required.discard(test.id().split(".")[-1])
+
+    result = unittest.TextTestRunner(verbosity=2, resultclass=Result).run(tests)
+    if not result.wasSuccessful() or result.skipped or result.expectedFailures or required:
+        raise ValueError(f"Python failures, skips or missing passing scenarios: {sorted(required)}")
+
+
+def main():
+    run(sys.executable, "-B", "scripts/privacy.py")
+    run(sys.executable, "-B", "scripts/source.py")
+    check_files()
+    run(sys.executable, "-B", "scripts/release.py")
+    run(sys.executable, "-B", "scripts/docs.py")
+    check_python()
+    run("go", "vet", "tests/testdata/diskguest.go")
+    check_go()
+    run(sys.executable, "-B", "tests/browser.py")
+    audit = run(sys.executable, "-B", "tests/accessibility.py", capture=True)
+    print(audit, end="")
+    for theme in ("light", "dark"):
+        for width in (320, 1280):
+            if audit.count(f"{theme} {width} 20 views ") != 1:
+                raise ValueError(f"Missing accessibility run for {theme} at {width}px")
+    if "Accessibility and session checks passed" not in audit:
+        raise ValueError("Missing accessibility result")
+    print("Applicable local checks passed. Consult docs/TESTING.md for additional gates.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        if getattr(error, "stdout", None):
+            print(error.stdout, file=sys.stderr)
+        print(f"Check failed: {error}", file=sys.stderr)
+        sys.exit(1)

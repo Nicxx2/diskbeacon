@@ -1,0 +1,58 @@
+{
+  "Server": "Home NAS",
+  "Volumes": [
+    {
+      "ID": "data",
+      "Name": "Downloads",
+      "Path": "/storage/data",
+      "RequireMount": true,
+      "Marker": "archive-identity-7",
+      "Rules": {
+        "Unit": "%",
+        "Critical": 5,
+        "Warning": 10,
+        "Recovery": 12,
+        "Dwell": 300,
+        "Interval": 10
+      }
+    },
+    {
+      "ID": "work",
+      "Name": "Staging",
+      "Path": "/storage/work",
+      "RequireMount": true,
+      "Marker": "staging-identity-9",
+      "Rules": {
+        "Unit": "%",
+        "Critical": 5,
+        "Warning": 10,
+        "Recovery": 12,
+        "Dwell": 300,
+        "Interval": 10
+      }
+    }
+  ],
+  "Providers": [
+    {
+      "Kind": "qb",
+      "URL": "https://torrent.example.invalid",
+      "Username": "operator",
+      "SecretFile": "/run/secrets/qb",
+      "Volume": "data",
+      "Prefix": "/downloads",
+      "BufferGB": 8,
+      "TempVolume": "work",
+      "TempPrefix": "/stage"
+    },
+    {
+      "Kind": "sab",
+      "URL": "https://news.example.invalid",
+      "SecretFile": "/run/secrets/sab",
+      "Volume": "data",
+      "Prefix": "/downloads",
+      "BufferGB": 8,
+      "TempVolume": "work",
+      "TempPrefix": "/stage"
+    }
+  ]
+}

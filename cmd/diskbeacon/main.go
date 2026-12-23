@@ -1,0 +1,150 @@
+package main
+
+import (
+	"context"
+	"diskbeacon"
+	"diskbeacon/internal/beacon"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+)
+
+func main() {
+	conf := flag.String("config", "", "configuration file (defaults to diskbeacon.json)")
+	single := flag.String("single-volume", "", "monitor just this absolute mount point instead of reading a configuration file")
+	server := flag.String("server", "Home NAS", "server label for single-volume mode")
+	drive := flag.String("drive", "Data", "drive label for single-volume mode")
+	addr := flag.String("listen", "127.0.0.1:8787", "HTTP listen address")
+	dir, explicitDir := "data", false
+	flag.Func("data", "private local state directory (default data)", func(value string) error {
+		if explicitDir || strings.TrimSpace(value) == "" {
+			return fmt.Errorf("provide one nonempty state directory")
+		}
+		dir, explicitDir = value, true
+		return nil
+	})
+	key := flag.String("key-file", "", "pre-provisioned first-run code file")
+	resetPassword := flag.Bool("reset-password-stdin", false, "replace the existing password from a private pipe with the server stopped")
+	showCode := flag.Bool("setup-code", false, "print the initial code from the private data directory")
+	ro := flag.Bool("read-only", false, "local read-only dashboard without accounts, database or integrations")
+	version := flag.Bool("version", false, "print build version")
+	health := flag.Bool("health", false, "check local container liveness")
+	flag.Parse()
+	// Do not print a code or update a different administrator after flag
+	// parsing stopped at an accidental positional argument.
+	if flag.NArg() != 0 {
+		log.Fatal("unexpected positional argument, use -help for supported flags")
+	}
+	if (*version || *health) && flag.NFlag() != 1 {
+		log.Fatal("use -version or -health alone")
+	}
+	if *resetPassword || *showCode {
+		commands := flag.NFlag()
+		if explicitDir {
+			commands--
+		}
+		if commands != 1 {
+			log.Fatal("use only -data and one maintenance command")
+		}
+	}
+	if *version {
+		fmt.Println(diskbeacon.Version())
+		return
+	}
+	if *resetPassword {
+		info, e := os.Stdin.Stat()
+		if e != nil || info.Mode()&os.ModeCharDevice != 0 {
+			log.Fatal("use a private pipe and an existing -data directory with DiskBeacon stopped")
+		}
+		// Up to 128 four-byte code points plus one line ending. Never echo input.
+		b, e := io.ReadAll(io.LimitReader(os.Stdin, 515))
+		if e != nil || len(b) > 514 {
+			log.Fatal("invalid password input")
+		}
+		pass := strings.TrimSuffix(strings.TrimSuffix(string(b), "\n"), "\r")
+		_, e = beacon.ResetPassword(dir, pass)
+		if e != nil {
+			log.Fatal(e)
+		}
+		fmt.Println("Password updated. Restart DiskBeacon to sign in.")
+		return
+	}
+	if *showCode {
+		code, e := beacon.SetupCode(dir)
+		if e != nil {
+			log.Fatal(e)
+		}
+		fmt.Println(code)
+		return
+	}
+	if *health {
+		c := http.Client{Timeout: 2 * time.Second}
+		r, e := c.Get("http://127.0.0.1:8787/healthz")
+		if e != nil || r.StatusCode != 200 {
+			os.Exit(1)
+		}
+		r.Body.Close()
+		return
+	}
+	host, _, e := net.SplitHostPort(*addr)
+	if e != nil || net.ParseIP(host) == nil {
+		log.Fatal("use a literal listen IP and port")
+	}
+	if *ro {
+		if !net.ParseIP(host).IsLoopback() {
+			log.Fatal("read-only mode requires loopback")
+		}
+		dir = ""
+	}
+	var c beacon.Config
+	if *single != "" {
+		if *conf != "" {
+			log.Fatal("choose either -config or -single-volume")
+		}
+		c = beacon.Config{Server: *server, Volumes: []beacon.Volume{{ID: "data", Name: *drive, Path: *single, RequireMount: true}}}
+	} else {
+		if *conf == "" {
+			*conf = "diskbeacon.json"
+		}
+		c, e = beacon.ReadConfig(*conf)
+		if e != nil {
+			log.Fatal(e)
+		}
+	}
+	a, e := beacon.New(c, dir, *key, diskbeacon.Version())
+	if e != nil {
+		log.Fatal(e)
+	}
+	ln, e := net.Listen("tcp", *addr)
+	if e != nil {
+		a.Close()
+		log.Fatal(e)
+	}
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	srv := http.Server{Handler: a, ReadHeaderTimeout: 4 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 25 * time.Second, IdleTimeout: 45 * time.Second, MaxHeaderBytes: 32768}
+	a.TrackPrivateAccess(&srv)
+	a.Start()
+	log.Printf("DiskBeacon %s listening on %s", diskbeacon.Version(), ln.Addr())
+	done := make(chan error, 1)
+	go func() { done <- srv.Serve(ln) }()
+	select {
+	case <-ctx.Done():
+		shutdown, end := context.WithTimeout(context.Background(), 5*time.Second)
+		defer end()
+		if srv.Shutdown(shutdown) != nil {
+			srv.Close()
+		}
+	case err := <-done:
+		log.Printf("HTTP server stopped: %v", err)
+	}
+	a.Close()
+}

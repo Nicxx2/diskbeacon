@@ -1,0 +1,12 @@
+{
+  "Server": "Home NAS",
+  "Volumes": [
+    {
+      "ID": "data",
+      "Name": "Data",
+      "Path": "/storage/data",
+      "RequireMount": true,
+      "Rules": {"Unit": "%", "Critical": 5, "Warning": 10, "Recovery": 12, "Dwell": 300, "Interval": 30}
+    }
+  ]
+}

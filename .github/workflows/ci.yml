@@ -1,0 +1,121 @@
+name: DiskBeacon CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+    outputs:
+      bundle:
+        value: ${{ jobs.verify.outputs.bundle }}
+      index:
+        value: ${{ jobs.verify.outputs.index }}
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: diskbeacon-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  verify:
+    name: Verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    outputs:
+      index: ${{ steps.stage.outputs.index }}
+      bundle: ${{ steps.stage.outputs.bundle }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Browser prerequisites
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install playwright==1.62.0
+          .venv/bin/python -m playwright install --with-deps chromium firefox webkit
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - name: Run project checks
+        run: |
+          python3 -B scripts/check.py
+          python3 -B scripts/source.py --output "$RUNNER_TEMP/DiskBeacon-source.zip"
+      - name: Verify the interface across browser engines
+        run: |
+          set -euo pipefail
+          npm pack axe-core@4.10.3 --ignore-scripts --silent --pack-destination "$RUNNER_TEMP"
+          tar -xOf "$RUNNER_TEMP/axe-core-4.10.3.tgz" package/axe.min.js > "$RUNNER_TEMP/axe.min.js"
+          for engine in chromium firefox webkit; do
+            python3 -B tests/accessibility.py --browser "$engine" --axe "$RUNNER_TEMP/axe.min.js"
+          done
+
+      - name: Validate pushed Git tag against VERSION and release notes
+        if: github.ref_type == 'tag'
+        run: python3 scripts/release.py --tag "$GITHUB_REF_NAME"
+
+      - name: Safety and architecture gates
+        run: |
+          go test ./internal/beacon -run '^$' -fuzz FuzzBudget -fuzztime=10s
+          go test ./internal/beacon -run '^$' -fuzz FuzzDescriptors -fuzztime=10s
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+          "$(go env GOPATH)/bin/govulncheck" ./...
+          go vet -tags='transferlab,clientlab,mountlab' ./...
+          CGO_ENABLED=0 GOARCH=arm64 go build -o "$RUNNER_TEMP/guest-probe" tests/testdata/diskguest.go
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOARCH="$arch" go build -buildvcs=false -trimpath -ldflags="-s -w" -o "$RUNNER_TEMP/diskbeacon-linux-$arch" ./cmd/diskbeacon
+          done
+      - name: Verify Linux mount loss inside private namespaces
+        run: python3 -B scripts/mounts.py
+      - name: Offline paired client lab
+        run: python3 -B scripts/clients.py
+      - name: Synthetic transfers, PAR2 and 7-Zip in isolated containers
+        run: python3 -B scripts/transfers.py
+      - name: Sustained paired transfers during sampler outages
+        run: python3 -B scripts/transfers.py --sustained
+      - name: Million-file scan and recovery under load
+        run: python3 -B scripts/soak.py
+      - name: Verify idle budget on unchanged temporary storage
+        run: python3 -B scripts/soak.py --idle
+      - name: Isolated container smoke
+        run: |
+          BEACON_STORAGE=/storage docker compose config -q
+          BEACON_STORAGE=/storage docker compose -f compose.config.yaml config -q
+          BEACON_STORAGE=/storage DISKBEACON_VERSION=1.2.3 docker compose -f compose.hub.yaml config -q
+          if BEACON_STORAGE=/storage DISKBEACON_VERSION= docker compose -f compose.hub.yaml config -q 2>/dev/null; then
+            echo "Missing Hub version must fail"
+            exit 1
+          fi
+          for arch in amd64 arm64; do
+            docker build --provenance=false --sbom=false --build-arg "SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)" --platform "linux/$arch" --label "org.opencontainers.image.version=$(cat VERSION)" -t "diskbeacon:local-$arch" .
+            docker image save "diskbeacon:local-$arch" -o "$RUNNER_TEMP/$arch.tar"
+          done
+          python3 -B scripts/container.py diskbeacon:local-amd64
+          python3 -B scripts/artifacts.py --amd64 "$RUNNER_TEMP/amd64.tar" --arm64 "$RUNNER_TEMP/arm64.tar" --binaries "$RUNNER_TEMP" --output "$RUNNER_TEMP/audit"
+          (cd "$RUNNER_TEMP/audit" && sha256sum --check SHA256SUMS)
+      - name: Prepare the verified tag artifact
+        id: stage
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          index=$(python3 -B scripts/stage.py "$RUNNER_TEMP/audit" "$RUNNER_TEMP/verified" \
+            --tag "$GITHUB_REF_NAME" --revision "$GITHUB_SHA" --repository "$GITHUB_REPOSITORY")
+          (cd "$RUNNER_TEMP/verified" && sha256sum --check SHA256SUMS)
+          echo "index=$index" >> "$GITHUB_OUTPUT"
+          echo "bundle=diskbeacon-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          echo "Verified release index $index for $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the exact verified files for retries
+        if: steps.stage.outputs.bundle != ''
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ steps.stage.outputs.bundle }}
+          path: ${{ runner.temp }}/verified
+          retention-days: 30
+          if-no-files-found: error
+          compression-level: 0

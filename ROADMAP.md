@@ -1,0 +1,147 @@
+# Roadmap
+
+## Development status
+
+This is an isolated development build. The original checklist below describes the full requirements. An open box can contain working code with remaining acceptance checks. See [the evidence log](docs/EVIDENCE.md) and [current feature scope](README.md). No phase completion implies a public release or authority to write to a remote service.
+
+| Phase | Current capability | Open gate |
+| --- | --- | --- |
+| P1a | Live Linux readings, cached access, inode pressure, labelled unverified capacity, sample config and embedded UI | Resource, writer and mount verification on target hardware |
+| P1b | Non-root image and Compose, identity, marker and timeout checks, isolated AMD64 smoke | Host remount, independent quota and ARM64 runtime evidence |
+| P1c | One-time setup, password sessions and offline recovery, SQLite schema, persistent rules, recovery dwell and incident history | Prior-release upgrade, restore and state-full testing on representative systems |
+| P2 | Config-approved endpoints, ntfy health, deliberate test and save, incident delivery and retry | Custom templates, routing, reminders and multi-server receiving tests |
+| P3 | Cancellable top-level allocated-size scans, comparable folder deltas, capacity chart | Exclusions, drill-down, physical storage benchmarks and idle scheduling |
+| P4 | Pinned offline clients, shared planning, eight policy fixtures and dry-run decisions | Additional versions, native quota verification and measured processing peaks |
+| P5 | Opt-in individual holds, automatic staged submissions and confirmed manual restarts | Native pause provenance, cross-host ownership and sustained hardware testing |
+| Phase 6 | Recovery receipts, per-drive isolation, incident fixes, real process restarts and private mount-loss lab | Target NAS, power loss and long-running faults |
+| Phase 7 | Joint admission across temporary and final drives, per-job processing allowances, bounded queue preference and four version pairs | Physical archive growth, device quotas and native ARM64 runtime evidence |
+| Phase 8 | Offline payload transfers, PAR2 repair, 7z extraction, shared pressure and bounded exhaustion | Physical devices, larger transfers, network loss and sustained resource measurements |
+| Phase 9 | Sustained queue tests, independent volume recovery, scan continuity and bounded history | Native ARM64, physical drives, slow networks and multi-hour measurements |
+| Phase 10 | Verified local images, emulated ARM64 guest, abrupt shutdown, quotas and backup rehearsal | Physical device evidence and final release review |
+| Phase 11 | Local security, sessions and automated accessibility checks | Independent review and assistive devices |
+| Phase 12 | Pre-release audit, build matching and recovery drills | Public release approval |
+| Phase 13 | Apache 2.0, contribution guidance and reproducible source inventory | Private reporting setup before publication |
+| Phase 14 | Alert backlog, shared writer validation and multi-year recovery simulations | Physical storage and longer real-time measurements |
+| Phase 15 | Local Docker Hub preparation, digest checks and simulated publishing | Hosted checks, approval gates, registry confirmation and separate publication decisions |
+| Deferred | Optional library integrations and external releases | Keep independent of core protection |
+
+The paired offline lab passed separate and shared control checks on AMD64. Automatic starts apply to pending files supplied through DiskBeacon. Normal client holds require individual confirmation because the clients expose no reliable pause owner. The [private option](docs/PROTECTION.md#private-automatic-recovery) has a narrower, exclusive deployment contract. Phase 6 covers the reliability and recovery work requested after the original plan. Real client restarts and Linux unmounts were exercised separately. The in-flight crash test uses a local receiver. Phase 7 extends scheduling across both paths. Check the [supported layouts](docs/PROTECTION.md) before arming.
+
+## P1 · Useful without integrations
+
+- [ ] **P1a · Read-only dashboard. Start here.** Build a small Go service on Linux. Accept a server label and allowlisted volume IDs, names and read-only paths from validated configuration. Sample available capacity via an injectable filesystem reader and clock. Cache observations, expose a minimal redacted health route and render an embedded responsive overview with selection, last check, thresholds and honest error states. Supply a local quick start and tests for S01–S05, U01 and R01. Add Go CI and run the complete checker. No database or service settings needed yet.
+- [ ] **P1b · Container and mount reliability.** Add a non-root multi-stage image and Compose example, with read-only targets and explicit mount validation. Document real container visibility, identity limits and troubleshooting. Test missing paths, aliases, host remount behaviour and restart with fixtures and an isolated runner. Cover S06 and D01. Build both architectures and report runtime evidence separately.
+- [ ] **P1c · Persistent rules.** Secure setup and authentication before edits. Add SQLite, schema migrations, per-drive rules, recovery dwell and a bounded local incident history. Handle disk-full and read-only state safely. Cover S07–S09, U02 and D02. Provide upgrade, backup and restore instructions.
+
+**Milestone** · A storage-only user can deploy, read the dashboard on a phone, set limits, observe a warning and see recovery after restart. Consider a first preview only after isolated deployment checks.
+
+## P2 · Optional connections and ntfy
+
+- [ ] **P2a** · Connection picker, scoped validation, test/verify/save lifecycle, secret handling and disconnect. First real provider is ntfy. Cover C01–C03 with an isolated endpoint.
+- [ ] **P2b** · Custom server identity, templates, preview, deliberate test send, event routing, deduplication, quiet reminders, recovery and delivery status. Prove N01–N03 across two instances sharing one topic. No media-client references on either dashboard.
+
+## P3 · Understand growth
+
+- [ ] **P3a** · Cancellable metadata-only scans, largest folders, bounded drill-down, partial results and exclusions. Cover F01–F03. Preserve cheap normal checks during a scan.
+- [ ] **P3b** · Comparable snapshots, growth over time, retention and optional idle scheduling. Cover F04 and R02. Publish measured costs and known accuracy limits.
+
+## P4 · Predict before controlling
+
+- [ ] **P4a** · Version-aware read-only qBittorrent adapter, path mapping, state and demand estimates. Verify Q01 with isolated clients.
+- [ ] **P4b** · Read-only SABnzbd adapter, staged space model and shared volume identity. Verify Q02.
+- [ ] **P4c** · Deterministic combined planner and dry-run explanations. Consume every [policy example](tests/fixtures/admission.json) in real Go tests. Cover Q03–Q06 with no mutation capability. Show the difference between observed and planned work.
+
+## P5 · Selective control
+
+- [ ] **P5a** · Durable action journal, concurrency, manual override and restart reconciliation. Test with simulated faults first. Cover A01–A05.
+- [ ] **P5b** · qBittorrent opt-in holds followed by opt-in owned resumes. Prove A06 against supported disposable clients. Verify seeding, forced jobs, new arrivals and loss of ownership.
+- [ ] **P5c** · SABnzbd per-job protection and combined testing across both clients. Prove A07–A08, including unsupported stages, competing jobs and recovery after restart. Keep uncertain capabilities disabled.
+
+## Phase 6 · Reliability and recovery
+
+- [x] Reproduce the missing-return alert, invalid retained holds, private bind hazard, loss of a configured client, stale admission and full state store. Require regression coverage.
+- [x] Keep queue receipts separate from permissions. Test ambiguous delivery across abrupt process exit, recovery of other items and cancellation.
+- [x] Verify client restarts and distinct, shared and unknown devices in the isolated labs. See [the limits](docs/EVIDENCE.md).
+- [ ] Qualify on physical NAS and ARM64, including a network filesystem and power-loss faults. Keep the release gate open.
+
+## Phase 7 · Intelligent download protection
+
+- [x] Reserve working and output space together. Recheck each pool and include every alias in read-only estimates. Cover split paths, shared storage, late mount loss and changed mappings in A15–A22.
+- [x] Add conservative planning for trusted SABnzbd processing estimates. Keep unbounded writers and active processing outside automatic starts. Limit how long later jobs defer an older fit.
+- [x] Run each pinned client separately and together in each supported pairing and layout. Cover per-job holds, restarts, retained pauses and an active seeder.
+- [ ] Measure full synthetic transfers and archive processing on physical storage, including peak usage and concurrent quota pressure. Continue to require separate approval for deployment.
+
+## Phase 8 · Transfer integrity and processing
+
+- [x] Reproduce post-processing evidence gaps and delayed verification. Preserve A01–A22 and add A24–A25 with the normal checker.
+- [x] Trigger real ENOSPC for both bytes and inodes on an isolated small RAM disk. Check joint holds, blocked starts and recovery in S12.
+- [x] Verify A23 across all eight pinned version and layout combinations. See [Phase 8 evidence](docs/EVIDENCE.md#phase-8--transfer-integrity-repair-and-extraction). Require file integrity, overlapping progress, isolated repair and extraction, an unrecoverable sample and no premature admission.
+- [ ] Qualify sustained transfers, repair peaks, slow storage, user quotas and network interruptions on representative hardware. Keep this release gate open.
+
+## Phase 9 · Workload and recovery checks
+
+- [x] Reject late and already-running samples at preflight. Cover clock changes and concurrent dashboard reads. Preserve cancellation and completed folder comparisons.
+- [x] Rehearse ten days of capacity changes and incident churn with daily restarts. Check bounded retention, SQLite integrity and unchanged readings.
+- [x] Measure and bound a joint decision with 2,032 jobs. Keep the route calculation local to one decision.
+- [x] Verify sustained real transfers during injected outages and repeat the earlier eight-profile matrix. Run the million-file workload and 15-minute steady check. See [the evidence log](docs/EVIDENCE.md#phase-9--sustained-workloads-and-storage-recovery).
+- [ ] Qualify sustained writes, sleep and wake, actual network disconnection, power loss and quota behaviour on representative hardware. Keep this release gate open.
+
+## Phase 10 · Hardware and release rehearsal
+
+- [x] Reproduce incomplete local state and lock replacement. Require durable commits after reconnect, fail closed on detected state loss and preserve the existing schema.
+- [x] Exercise abrupt guest interruption, writer and state quota failures, a loopback NFSv4 server outage, clean recovery and filesystem checks in emulated ARM64 Linux. See the [rehearsal procedure](docs/QUALIFICATION.md).
+- [x] Compare both private Docker images to the compiled binaries. Exercise setup, storage and recreated login natively on AMD64 and under emulation on ARM64. Rehearse a private upgrade and rollback on each architecture.
+- [ ] Native ARM64 and physical NAS qualification, actual network disconnection, power-loss behaviour, sleeping media, multi-hour workloads and vendor container storage remain open.
+- [ ] Independent security and accessibility reviews, distribution rights, released-version upgrade, signed provenance and separate publication decisions remain open.
+
+## Phase 11 · Security and accessibility
+
+- [x] Reproduce and correct credential read, provider retest, input ambiguity and browser session problems. Keep earlier protection and recovery cases mandatory.
+- [x] Review setup, login, storage, rules, both clients and uncertain sign-out. Verify landmarks, color contrast, keyboard focus, reflow and a second signed-in tab. See [the review](docs/SECURITY-ACCESSIBILITY.md).
+- [x] Check Chromium, Firefox and WebKit with local fixtures and a verified accessibility library. Keep production independent of test tools.
+- [ ] Independent security assessment, real screen-reader sessions and physical device checks remain open. See [the evidence log](docs/EVIDENCE.md).
+
+## Phase 12 · Final pre-release audit
+
+- [x] Reproduce and correct first-run retry, configuration, maintenance command and reset issues. Exercise real first login and the previous private version. See [the audit](docs/PRE-RELEASE.md).
+- [x] Require complete dependency texts, notices in Docker, the reviewed certificate bundle and fresh-build comparisons. Add a stopped Docker recovery rehearsal and validate the printed reset instructions.
+- [x] Verify offline recovery during edits, partial connection checks, long queues and sign-out while choosing a file. Keep U12–U15 in the local checker.
+- [x] Handle backwards scan timestamps and full exclusion lists. Require F08, A28–A29, U16 and the R08 simulated year in their respective checks.
+- [ ] Public readiness remains on hold for the [remaining release gates](docs/EVIDENCE.md#remaining-release-gates). No repository creation, release or image promotion is implied.
+
+## Phase 13 · Source preparation
+
+- [x] Apply Apache 2.0, preserve dependency notices and add contribution and private reporting guidance. Verify D18 and P02, including altered licences, unreviewed files and repeatable packaging.
+- [ ] Before an authorised public launch, verify contributor rights and the private reporting channel. Recheck the actual outgoing history and author metadata.
+
+## Phase 14 · Endurance and recovery
+
+- [x] Reproduce stale notification retries and last-moment shared credential changes. Exercise reconnects, simultaneous tabs, lost replies and repeated arrivals. Require N05–N07, A30–A32 and R10 in the full checker.
+- [x] Add simulated three-year recovery to the isolated mount lab. Track R09 and [verification results](docs/EVIDENCE.md#source-preparation-and-endurance). Keep hardware claims separate.
+- [ ] Measure native ARM64 and target NAS behaviour under physical storage faults before claiming support.
+
+## Phase 15 · Local Docker Hub preparation
+
+- [x] Prepare protected workflows for nicxx2/diskbeacon. Keep a working local installation and generate version-pinned release copy. Cover D19–D22 and P03 in the checker.
+- [ ] After separate permission, verify the hosted runner, public source identity, protected environments and live immutable tag policy. Verify any approved release and review stable promotion separately. See [the release procedure](docs/RELEASES.md#github-actions-and-docker-hub).
+
+## Phase 16 · Private automatic recovery
+
+- [x] Add an explicit per-client option for exclusive headless installations. Keep Auto queue and Pause only on manual recovery for normal client connections. Require a live, session-only hold, no outside access and fresh multi-drive evidence. Preserve Keep paused and Disable all.
+- [ ] Qualify the isolated deployment under sustained real incoming traffic on physical Linux hardware. Shared native access remains unsupported while armed. Neither pinned API offers a conditional restart.
+
+## Local source review
+
+- [x] Reject Docker Hub token leaks and unreviewed changes to dependency contacts. Isolate recovery checks from other services on the runner. See [P04, P05 and A34](docs/TESTING.md).
+- [ ] Verify the hosted runner can create the required private namespaces once repository setup is authorised.
+
+## Deferred integrations and release readiness
+
+- [ ] **Optional adapters** · Optional read-only Radarr and Sonarr root-folder mapping and missing-destination notices. Cover C04. Keep this independent of core protection.
+- [ ] **Release review** · Review operating costs, API compatibility, migrations, failure recovery, accessibility, public docs, licences, multi-platform images and release rehearsal. Cover D03, R03 and the [release checklist](docs/RELEASES.md). Run applicable release checks before **each** release, including early previews.
+
+Later ideas for separate review include a multi-server view, growth forecasts and routing suggestions. No automatic deletion or movement of files. Do not let future ideas delay a useful storage monitor.
+
+## Completion log
+
+For each completed slice append its local build, commands, results, verified platforms, outstanding limitations and next open item. Include a PR or commit only if one exists. Keep the checklist honest. An implementation with outstanding mandatory evidence remains open with a brief progress note.

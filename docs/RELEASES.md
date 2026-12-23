@@ -1,0 +1,123 @@
+# Releases and rollback
+
+## Development convention
+
+`VERSION` is the sole source of the application version. Feed it into builds, the UI, version endpoint and image labels. Include the commit ID separately. Keep changes under `## [Unreleased]` in [CHANGELOG.md](../CHANGELOG.md) while work continues. Do not tag every merge or set a public release number for an unfinished phase.
+
+| State | VERSION | Git tag | Docker Hub tag | latest |
+| --- | --- | --- | --- | --- |
+| Work in progress | 0.1.0-dev | None | None by default | Never |
+| Release candidate | 0.1.0-rc.1 | v0.1.0-rc.1 | 0.1.0-rc.1 | Never |
+| First approved non-prerelease | 0.1.0 | v0.1.0 | 0.1.0 | Only after explicit promotion |
+| Compatible fix | 0.1.1 | v0.1.1 | 0.1.1 | Same policy |
+| Compatible feature | 0.2.0 | v0.2.0 | 0.2.0 | Same policy |
+
+These examples are unpublished. Use the approved public image namespace only after the owner has confirmed it. Use exactly one lowercase `v` for Git, none for images or VERSION. Use numeric versions without leading zeros. Project prereleases use `-rc.N` starting at 1. No build suffixes. Keep a single forward-moving release line initially.
+
+Use patch for compatible fixes and minor for features. Before 1.0, advance the minor for a breaking change and flag required migration prominently. From 1.0, increment major for incompatible API, configuration, defaults or data changes. Reset lower components. Document compatibility for Compose, environment variables, API responses, stored state and automation policies.
+
+## Local source preparation
+
+Check Docker Hub credentials in prose, paths and examples as well as environment files. The email allowance for dependency notices is bound to the exact reviewed bytes. On any change, compare every notice and contact with the pinned upstream files, review any additional material and then update `REVIEWED_NOTICES` in `scripts/privacy.py` by hand. Recheck P04, P05 and D03. Verify the archive from a fresh extraction with `python3 -B scripts/check.py` and compare a second build with the original using `cmp`. Neither the archive nor a successful local check authorises publication.
+
+DiskBeacon’s original code uses the [Apache License 2.0](../LICENSE). Preserve copyright and licence notices, identify modified files on redistribution as required, retain [dependency notices](../THIRD_PARTY_NOTICES.txt) and verify access to corresponding certificate sources. Verify the runtime licence, SBOM, certificate digest and image labels with D03 and D18. Before public intake, configure and test the private reporting channel described in [SECURITY.md](../SECURITY.md).
+
+Run the full checker from a reviewed working copy. Verify every change to `scripts/source-files.txt` manually. Then run `python3 -B scripts/source.py --output ../DiskBeacon-source.zip` with a fresh destination. Using the pinned Go toolchain and modules, the script verifies third-party notices, compares the exact source inventory, scans the bytes it archives and refuses an existing output. Extract into a clean directory, compare contents, repeat the checker and record the SHA-256. Do not import binaries, review HTML exports, generated reports, local data or a private working directory. This step makes no commits and uploads nothing.
+
+## Privacy before any push
+
+Run these checks privately on the exact candidate. Keep scanner reports local and redacted. Repeat after any change. An unresolved finding, an unavailable required check or unexpected history blocks publication. Separate owner approval is required for each external action.
+
+1. **Select files deliberately.** Run `python3 -B scripts/privacy.py` on the working copy. Review hidden files and `git status --short --untracked-files=all` locally. Use explicit paths when authorised to stage. Check `git diff --cached --name-status` and `git diff --cached` privately, then run `python3 -B scripts/privacy.py --staged` on the index. Check ignore rules, tracked secrets and unexpected binaries. The local script checks common patterns and image metadata. It cannot recognise arbitrary people, inspect pixels or cover Git history.
+2. **Check the outgoing history.** Confirm the intended public repository and exact refs. Review every reachable outgoing commit from the last verified public base, including merges and files added then deleted. For the first push, review the entire ancestry. Verify author, committer, tagger, email, signature, messages, trailers, branch and tag names. Review public attribution with the owner when unclear. Use `python3 -B scripts/privacy.py --commit FULL_COMMIT_ID` for each outgoing commit tree. Require a separate local history scan with a trusted, current secret scanner such as Gitleaks. For example, use `gitleaks git --redact=100 --log-opts="--all" .` with complete local history and ensure the exact candidate commits are covered. Review scanner exclusions. Review tag objects and any LFS payloads separately. No partial or shallow history sign-off.
+3. **Inspect supporting material.** Read rendered docs, example configurations, URL parameters, test fixtures, CI logs and release notes. Visually inspect every screenshot, including browser chrome, notifications and path labels. Check image metadata, archive contents, binary build paths, Docker build context, layers, labels, SBOM and provenance before sharing. Only use synthetic credentials, hosts, storage and jobs. Retain legally required notices.
+4. **Resolve before sharing.** Remove sensitive material from all outgoing versions, including history, with the appropriate permission. A later deletion or ignore rule leaves earlier commits readable. Treat an already exposed secret as compromised. Alert the owner privately, arrange rotation and coordinate cleanup. Record only the reviewed revision, scope, redacted outcome and any open blockers. Verify that the approved refs still point to those exact revisions before pushing.
+
+## Local rehearsal
+
+Read [the Phase 12 audit](PRE-RELEASE.md). Verify D14–D17 and U11–U16. Require a reproducible build against the current source as well as consistent image labels and version output. Keep full licence texts in the image and beside distributed binaries. Check the [backup and recovery instructions](GUIDE.md#backup-and-recovery) with the actual installation method. Never promote a build with missing evidence.
+
+Use `python3 -B scripts/release.py --suggest candidate` on a development build. Use `--suggest final` to see the base release, or `--suggest patch`, `feature` or `breaking` on a stable version. Suggestions are read-only. They never alter VERSION or grant publication authority. After a candidate, prepare the next candidate or final with a higher rank. Preserve the same development version between unreleased phases.
+
+Use the [local rehearsal procedures](QUALIFICATION.md) to check a stopped backup, native and emulated binaries, two image archives and the local OCI index. Run metadata fixtures with `python3 -B -m unittest discover -s tests -p test_release.py`. A supplied previous tag must match the immediately preceding changelog entry. Each newer version must be dated on or after the one it follows. Docker version strings must fit 128 characters. The checker cannot detect an omitted remote release.
+
+Before any publication, review dependency licences, produce checksums, an SBOM and provenance, verify the registry’s immutable version-tag settings and compare the multi-platform index digest promoted to latest. Never mark a cross-compiled binary as native runtime evidence.
+
+Review the [security and accessibility findings](SECURITY-ACCESSIBILITY.md) on the candidate build. Require the three-engine suite, direct file and session tests, independent security review and hands-on assistive technology results. Keep credentials and test-only browser dependencies outside the release. Retain all [hardware gates](QUALIFICATION.md).
+
+## Prepare a release PR
+
+1. Confirm scope and proposed number. Fetch and inspect the actual remote tags and registry versions. Check pending releases and the last known good digest. Never reuse or move a released version.
+2. Set VERSION and add a section immediately below Unreleased. Format it as `## [0.1.0] - YYYY-MM-DD` using the real release date and at least one bullet. Include changes, known limits, breaking changes, security impact and migration or rollback steps. Retain all prior version sections in descending order. Remove the initial “No application release” notice on first release.
+3. Run `python3 scripts/check.py`. In a release checkout, validate the proposed metadata, for example `python3 scripts/release.py --tag v0.1.1 --previous v0.1.0`. Omit `--previous` for the first release. A development VERSION must fail tag validation. The read-only CI workflow also checks the name of a pushed tag against that checkout. It can flag a bad tag after creation. It cannot prevent its creation or delete it. Run the preflight before tagging. The checker validates local text and the provided ordering only. It never reads remote state, creates tags or pushes.
+4. Require passing CI, review, fresh-install and previous-release upgrade checks. Build candidate images without publishing. Check health, non-root permissions, read-only targets and migration safety. Exercise Linux AMD64 and ARM64, marking each native, emulated or build-only. Record limitations. Seek actual runtime evidence for each supported architecture.
+5. Check the exact release commit, source version, changelog, binary output, labels and manifests for consistency. Identify the previous image digest, state backup and a tested recovery path.
+
+## Publication is a separate operation
+
+Only publish when the owner explicitly requests that release. A preparation request is not publication approval. Use an annotated, preferably signed Git tag on the reviewed main commit. Protect release tags and environment credentials. The release workflow must verify the exact tag, commit, main ancestry, CI status, version, previous history and absence of conflicting remote versions before writing. Serialize releases. Never publish from PRs, branch pushes or a development version.
+
+Use minimally scoped registry access in a protected release job. Build once per platform, verify both candidates and publish one multi-platform index. Record immutable digests. Verify a fresh pull of the exact version and both platform entries. Create accurate release notes. Promote `latest` only to the same verified index digest of the newest approved non-prerelease, never for a candidate, older rerun, failed platform or partial release. Do not rebuild on promotion. A partial failure requires inspection of existing digests and recovery of the original release, never overwriting an existing version with different bytes.
+
+After release, start the next development version in a separate reviewed change. Do not rewrite published changelog sections to describe later fixes.
+
+## GitHub Actions and Docker Hub
+
+The [verification workflow](../.github/workflows/ci.yml) and [release workflow](../.github/workflows/release.yml) are prepared locally. **Publishing is disabled by default.** The reserved target is [nicxx2/diskbeacon](https://hub.docker.com/r/nicxx2/diskbeacon). An empty repository, a successful test or a tag in an unconfigured project does not enable writes.
+
+| Event | Behaviour |
+| --- | --- |
+| Pull request, push to main or manual CI check | Run checks with read-only repository access. No registry credentials |
+| Tag push | Run the same checks against the tag. Validate the version and prepare a versioned bundle |
+| Approved, protected new release tag with publishing enabled | Check the exact commit, release history and registry policy, publish the verified version and pull both platforms |
+| Approved stable promotion with the separate option enabled | Point `latest` to the verified stable index by digest, then read both tags back |
+| Release candidate, failed check, unprotected tag, forced move or deletion | Never promote. Only an eligible candidate can publish its own version |
+
+### One-time setup after owner approval
+
+1. Complete [the privacy review](#privacy-before-any-push) before any repository import. Use the reviewed source ZIP. Review the final tag commit, workflow pins, release rights, changelog, security contact and hardware support. Configure an independent reviewer for changes to workflows, packaging, release scripts and credentials.
+2. Protect `main` and the `v*` tag namespace. Permit only designated release maintainers to create annotated tags on reviewed main history. Block tag changes and deletion. Keep a single publishing workflow and a single registry writer. Restrict changes to Actions settings and the release environments. The GitHub protected-ref flag alone cannot establish that the rules are strong enough.
+3. In Docker Hub, verify **Specific tags are immutable** on the public image repository. Require this single [RE2 rule](https://docs.docker.com/docker-hub/repos/manage/hub-images/immutable-tags/). All-tags immutability would also freeze `latest`.
+
+```text
+^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$
+```
+
+4. Create two protected GitHub environments named `dockerhub-version` and `dockerhub-latest`. Restrict both to protected release tags and require a reviewer for each operation. Prevent self-review and bypass where available. Confirm that these controls work before enabling writes. If the required approval controls are unavailable, leave the corresponding switch unset.
+5. Give each environment its own **environment secret** named `DOCKERHUB_TOKEN` for the `nicxx2` account. Use expiring Docker Hub personal access tokens with the smallest available read and write permissions, no delete access. A personal token may reach other repositories in the account. Never place tokens in chat, workflows, repository variables, Compose or source. PR verification needs no Docker Hub secret. Rotate credentials separately.
+6. Only once publishing is authorised, configure these **repository variables**. Keep the toggles absent until their individual checks and approvals are complete.
+
+| Variable | Value | Effect |
+| --- | --- | --- |
+| `DISKBEACON_RELEASE_REPOSITORY` | Exact GitHub `owner/repository`, including case | Binds jobs to the approved source |
+| `DISKBEACON_RELEASE_TARGET` | `nicxx2/diskbeacon` | Enables the version job together with the source binding and environment approval |
+| `DISKBEACON_PROMOTE_STABLE` | `approved` | Allows a separate approval for stable promotion. Leave unset for candidates and the first rehearsal |
+
+### Before and after a release
+
+- First run the hosted checks without credentials. Verify the runner supports isolated subordinate user and mount namespaces, Docker, the expected OCI export and the fixed client versions. An unavailable test blocks release. Keep all isolation checks intact.
+- Use `python3 -B scripts/release.py --suggest candidate` locally. Set VERSION and the actual release notes by review. Use one protected, annotated Git tag such as `v0.1.0-rc.1` for the corresponding Docker tag `0.1.0-rc.1`. Never push a tag as a test. Authorise one version at a time. GitHub concurrency can replace pending runs. The shared release group does not cancel an active write.
+- Review the verified artifact in the tag run before approval. It contains the OCI layout, checksums, CycloneDX inventory and version-specific installation copy. The index records the source commit and version. This is digest verification. Independent signed provenance remains a separate release requirement.
+- Only a push creating a new protected tag can reach a writer. Actions verifies the exact commit, annotated tag and main ancestry on a full checkout. The latest previous Git and registry versions must agree with the release notes. The protected job checks [Docker Hub repository metadata](https://docs.docker.com/reference/api/hub/latest/operations/GetRepository/) and the [immutable settings](https://docs.docker.com/reference/api/hub/latest/schemas/immutable_tags_settings/) before writing. Missing permissions, unexpected rules or inconsistent tag information stop publication.
+- Both platforms are built and verified once. Only content-addressed blobs and platform manifests precede the versioned index. After publishing, both architectures must pull from the public index by digest. Never promote a partial release, candidate or older delayed run. Before approving `latest`, record the old digest and review the new one. The registry offers no cross-system transaction. Prevent other writers, including manual edits to `latest`.
+- After confirming the exact stable tag, check the rendered `README.md`, `DOCKERHUB.md`, short description, screenshots and `compose.yaml` in the artifact. Verify the links, use the copyable instructions on a disposable install and review the Hub rendering. Descriptions and release notes are separate manual publication steps. No description update can rebuild or retag an image.
+
+### Interrupted uploads and retries
+
+Stop and inspect the protected run, exact commit and registry digests before retrying. Keep the original artifact, checksums and verified digest privately beyond the 30-day artifact window. Prefer rerunning only failed jobs in the same run. A new build can have a different digest.
+
+| Finding | Safe action |
+| --- | --- |
+| No version exists and both registry reads confirm absence | Retry with the verified bytes. Existing content-addressed blobs can be reused |
+| Version already has the verified digest | Verify the two platform manifests and pull again. Skip the version write |
+| Policy, identity, network or digest check failed | Stop and investigate. A denied or ambiguous lookup is never permission to publish |
+| Version differs, artifact expired or original digest is lost | Never overwrite the tag. Recover the reviewed artifact or prepare a new version |
+| Stable promotion interrupted | Check the previous and current digests. A matching `latest` is a no-op. A newer release, unknown pointer or conflicting lookup blocks promotion |
+
+Disable future publishing by removing the target variable and suspending approvals. Revoke compromised credentials. Already dispatched registry writes can still finish.
+
+## Recovery
+
+Disable automation, preserve the current journal and back up application state before changes. Pin the last known good image by digest. Restore a compatible state backup if schema downgrade is unsafe. Verify the dashboard, configuration, mount identities and all outstanding holds in monitor-only mode before returning to automation. Avoid replaying an old journal into live clients. Issue a new patch release for a corrective build.
+
+Reference material · [Semantic Versioning](https://semver.org/) · [Docker multi-platform builds](https://docs.docker.com/build/building/multi-platform/) · [GitHub Actions security guidance](https://docs.github.com/en/actions/reference/security/secure-use).

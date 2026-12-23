@@ -1,0 +1,104 @@
+# Changelog
+
+## [Unreleased]
+
+- Separate **Auto queue** from experimental **Auto pause & resume** for isolated, exclusively controlled headless clients. Added session-only recovery checks, per-job overrides and regression coverage for repeated manual pauses. Existing configurations stay manual for native restarts. See [the setup and limitations](docs/PROTECTION.md#private-automatic-recovery).
+
+### Added
+
+- Optional [Docker Hub Compose template](compose.hub.yaml) for nicxx2/diskbeacon. The local quick start still builds from source.
+- Disabled-by-default tag publishing with separate stable promotion, verified two-platform image artifacts, release-specific installation copy and simulated registry tests. No release has been published by this change.
+
+- Apache License 2.0 for DiskBeacon, contribution and private reporting guides, issue templates and a reproducible source-only archive check. The local image includes the licence and the inventory records it.
+- Regression tests for long alert outages, concurrent tabs, lost replies, repeated arrivals on shared drives and three simulated years of restarts and recovery.
+
+- An explicit **Clear unmatched exclusions** action when the list is full and protection is off. DiskBeacon checks each saved queue twice before updating local records. The test suite now replays a year of hourly storage changes and 13 application reopens.
+
+- Page through download estimates and protection decisions in groups of 100. The dashboard keeps your place during updates and moves back if the queue shrinks.
+
+- Phase 12 [pre-release audit](docs/PRE-RELEASE.md), private Docker backup and restore instructions and a fresh-build comparison for both Linux architectures. The image now includes third-party notices and the offline inventory records primary licence identifiers.
+
+- Phase 11 security and accessibility review with browser checks for Chromium, Firefox and WebKit. New regressions cover credential paths, approval expiry, request validation, sign-out across tabs, keyboard focus and contrast.
+
+- Phase 10 private hardware rehearsal with ARM64 guest interruption, ext4 quota limits on two virtual disks, NFSv4 outage and recovery, process suspension, previous-build upgrade and backup rollback. New checks compare both local Docker images with their standalone Linux binaries and create a local OCI layout and component inventory.
+
+- Phase 9 tests cover a million-file scan during repeated storage faults, sustained paired downloads during lost readings, a 15-minute idle budget, ten simulated days of SQLite history and a busy-queue allocation check.
+- Phase 8 offline transfer lab with a local BitTorrent peer, synthetic NNTP articles, real PAR2 recovery and 7-Zip extraction. Test partial files, competing writes, concurrent progress, cancelled waiting items and damage beyond repair.
+- A processing notice explains why a client can be waiting when its download queue is empty.
+
+- Phase 7 plans temporary and final drives together for qBittorrent and SABnzbd. See the [split profile](protection.split.example.json). Drive-level budgets identify the shortfall. After three confirmed bypasses an older job can receive two minutes of priority on a busy drive.
+- Optional per-job repair and unpack estimates for trusted SABnzbd queues. Added pinned qBittorrent 5.1.4 and SABnzbd 4.5.5 lab profiles and all mixed-version pairs.
+- Phase 6 recovery receipts, explicit reattachment, verified independent drive controls and Docker mount checks. See [the protection upgrade guide](docs/PROTECTION.md) before enabling commands. Direct Docker binds stay observation-only.
+- Restart checks using both isolated clients, abrupt process exit, SQLite page exhaustion and Linux mount detachment in private namespaces.
+- Local privacy checks and a mandatory review of outgoing files, Git history, identities and release artefacts before public sharing.
+- Opt-in protection for qBittorrent 5.0.4 and SABnzbd 4.5.3 together or separately. Shared capacity planning, dry run, individual holds, exclusions and master disable.
+- Automatic admission for trusted pending descriptors, individual confirmed restarts, bounded SQLite action history and manual review after ambiguous commands.
+- Paired offline client tests with synthetic jobs and a real seeder, descriptor fuzzing and a browser demonstration.
+- First-run setup with local proof, a single administrator, salted password verification and a stopped-server recovery command.
+- One-drive Docker and Portainer setup with a private named volume, optional display names and a single required storage path.
+- Screenshot gallery, administration guide and Docker Hub drafts. Automated checks compare Compose examples and enforce both description limits.
+- Linux storage dashboard with embedded local assets, responsive light and dark themes, inode checks, reserve accounting, last-good readings, identity and timeout controls.
+- Private administrator sessions, loopback-only stateless mode, per-volume rules, SQLite incidents and bounded capacity history.
+- On-demand metadata analysis with cancellation, partial results and comparable folder changes.
+- Optional ntfy alerts and experimental read-only client estimates. Client commands are off by default.
+- Local Docker build, Compose example, private trial launcher and an offline review page generator.
+- Regression checks for storage safety, HTTP sessions, UI behaviour, the admission planner, release numbering and state recovery.
+
+### Changed
+
+- Reject scalar JSON nulls in startup configuration. Omit unused properties or supply explicit values. Use only one maintenance operation and one state directory per invocation. New accounts retain a one-way fingerprint of their random setup code to prevent its reuse during recovery. Schema 2 stays compatible. Read the [upgrade notes](docs/GUIDE.md#upgrading-an-earlier-install) before switching builds.
+
+- [Check existing credentials before upgrading](docs/GUIDE.md#upgrading-an-earlier-install). Setup and provider files must be direct regular files outside monitored paths. Configuration and request objects require distinct fields. Browser origins must match the HTTP listener.
+
+- Calculate each client route once per decision, size result lists for active jobs and reuse the mount escape decoder. Keep fresh storage checks on every command.
+- The earlier login key now works only for initial account creation. Setup upgrades SQLite to schema 2. Back up state before upgrading and keep the original mounts using [compose.config.yaml](compose.config.yaml). See [upgrade and rollback instructions](docs/GUIDE.md#upgrading-an-earlier-install).
+
+### Fixed
+
+- Keep scan baseline tests independent of runner free space. Verify that critical byte or inode readings still block scans.
+- Block Docker Hub personal and organisation tokens in public source and reject changes to the reviewed third-party notices pending a fresh attribution review.
+- Run private recovery tests on isolated loopback in both coverage and race checks. Unrelated traffic on the runner can no longer invalidate these checks. The application still withholds automatic recovery on unexplained access.
+
+- Replace pending ntfy notifications per drive and invalidate older retries when a new incident arrives or the saved connection changes.
+- Cancel a pending command if another client sharing temporary or final storage loses its approved credentials before dispatch.
+- Reject nested private paths in the source checks and provide the matching Debian security archive link and checksum for the certificate source.
+
+- A backwards clock adjustment could block folder scans for hours. Hide results dated in the future, accept a fresh scan and compare only strictly increasing timestamps. Keep the usual five-second cooldown.
+- Hide **Exclude** and **Keep paused** when all 4,096 exclusions are used. A stale click now explains the limit. A manual restart that cannot be recorded disarms protection without sending a command. Never remove an exclusion automatically.
+
+- Keep the dashboard locked while disconnected. Refresh status and drive readings around an open form. Close the rules editor if the selected drive disappears so another drive cannot receive the draft.
+- Refresh queue decisions during incomplete connection checks. Keep **Disable all** available for active modes and show jobs with unknown space requirements on their configured drives.
+- Discard unfinished file choices on sign-out, connection loss, observed disarm or receipt removal. A delayed file read can no longer submit after sign-out.
+
+- Recover an interrupted first sign-in with a read-only dashboard retry. Preserve spaces in the offline reset example, refuse known setup codes as reset passwords and prevent ambiguous commands from disclosing a code or modifying an account.
+- Require complete third-party texts and the reviewed CA bundle in both images. Reject stale binaries, oversized proposed version tags and disabled test assertions. Check that the README and Docker Hub build instructions supply the version label.
+
+- A failed connection retest could leave a previous approval usable. A linked or special file could redirect or stall a credential read. Retests now clear previous approval first. Local reads are bounded.
+- Sign-out hides private data immediately and reports an unconfirmed reply with a retry. Late dashboard results cannot restore a signed-out view. The HTTP-only cookie is scoped to the API.
+- Keyboard focus survives dashboard refreshes. Setup and login expose a main landmark. Buttons identify the relevant client or job. Folder sorting, status announcements, field borders, critical text and chart contrast are clearer.
+
+- The keyboard shortcut to skip navigation now appears only when the dashboard is available. Setup and sign-in no longer offer an unreachable destination.
+- On narrow phones the decorative background could intercept taps on Scan folders and Drive rules. Both controls now receive taps directly.
+
+- A virtual machine could lose an acknowledged settings change on abrupt shutdown. SQLite now syncs the journal directory on commit. Reopened connections retain the durability and timeout settings.
+- A missing or empty database alongside existing state could reopen first-run setup. Startup now checks integrity and refuses incomplete installations. Replacing the lock file no longer admits a second process. State replacement or truncation stops further writes once observed.
+- The release rehearsal rejects a mismatched supplied predecessor, dates out of order and version strings that exceed the Docker tag length.
+
+- A preflight request could accept an older read still in flight. DiskBeacon now waits for a check started after the request. Delayed responses cannot replace good data after a timeout. A stale gap or backward clock jump requires a fresh recovery wait. A sample received during dashboard refresh no longer appears stale.
+- Interrupted folder scans keep the last completed comparison. Check for replacement of the root before accepting a result, honour cancellation and apply the retry delay to failed opens.
+- Keep expired and future capacity points off the dashboard. Resume history after a clock correction.
+- Separate the instrumented setup request from the two-second normal HTTP test budget. Keep the same password work, API assertions and production limits.
+
+- A positive SABnzbd processing count now blocks admissions and restarts even if the visible history appears complete. Incomplete evidence blocks commands. Recovery timing restarts after processing.
+- Allow a bounded extra read-back period when a newly submitted torrent checks existing data. Confirmation still requires the correct job and a verified state. No mutation is retried.
+
+- Read-only estimates retain secondary destinations and add demands on a shared filesystem. Unknown job sizes keep every mount check. Storage route changes invalidate earlier recovery waits. The offline client test now waits for an observed seeder before admission checks.
+
+- A missing drive returning critically full could suppress its alert. Losing a saved credential at startup could omit a writer from the shared budget.
+- Invalidate old holds, block unverified destinations and require new samples before a live command.
+- Count paused SABnzbd slots using the matched count, reserve the full possible copy of a partial NZB and charge live peers for work that a dry run can only simulate pausing.
+- A code request during the first SQLite write now waits up to two seconds for the lock on each read.
+- Suppressed duplicate incident notifications during recovery jitter.
+- Refused indirect state paths that could place writable files inside a monitored directory.
+
+No public application release has been made.

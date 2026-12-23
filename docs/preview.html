@@ -1,0 +1,626 @@
+<!doctype html>
+<html lang="en-GB"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>DiskBeacon · Dashboard design reference</title>
+<style>
+:root {color-scheme:light dark}
+body{margin:0;background:light-dark(#edf2f6,#08101b);font:14px/1.5 system-ui,sans-serif}
+main{width:min(1160px,96%);margin:clamp(12px,4vw,48px) auto}
+header,footer{max-width:68ch;color:light-dark(#526579,#b7c8db);margin:1rem 4px}
+header b{color:light-dark(#143a39,#65f1cf)}
+h1{font-size:clamp(22px,3vw,34px);line-height:1.15;letter-spacing:-.04em;margin:.4em 0;color:light-dark(#162534,#edf5fa)}
+*,*::before,*::after{box-sizing:border-box}
+button,select,summary,input[type=range],input[type=checkbox]{cursor:pointer}
+i[data-icon]{font-style:normal;display:inline-grid;place-items:center;min-width:12px;line-height:1;font-weight:650;font-size:16px}
+:focus-visible{outline:2px solid #4693e5;outline-offset:2px}
+.dp-qrow{padding-block:7px;border-top:1px solid var(--dp-border)}
+#q-limit{accent-color:var(--dp-accent);width:45%}
+#q-results{margin-top:12px}
+#diskbeacon-core details.dp-panel{display:block}
+#diskbeacon-core details.dp-panel summary{display:list-item}
+@container(max-width:410px){
+ #diskbeacon-core .dp-demo,#diskbeacon-core .dp-tabs [data-icon]{display:none}
+}
+
+#diskbeacon-core{
+ --dp-bg:light-dark(#f2f5f8,#0c131d);--dp-paper:light-dark(#fff,#151f2c);--dp-ink:light-dark(#162534,#edf5fa);--dp-sub:light-dark(#596b7d,#a4b5c8);--dp-border:light-dark(#dce4ec,#2a3848);--dp-accent:light-dark(#00796c,#51e2c6);--dp-highlight:light-dark(#ebfbf6,#143a39);--dp-good:light-dark(#08785b,#59deb4);--dp-orange:light-dark(#ac4808,#ffba75);--dp-bad:light-dark(#b43d2d,#ff9385);--dp-soft:light-dark(#f6f8fa,#1d2b3b);--dp-track:light-dark(#e3eaf0,#334252);--dp-hero:light-dark(#112538,#142637);--dp-pearl:light-dark(#f8fcff,#f7fcff);--dp-sea:light-dark(#65f1cf,#6df4d4);--dp-dim:light-dark(#b9cad8,#becfdf);--dp-alert:light-dark(#ffab8e,#ffa98b);--dp-blue:light-dark(#377be9,#639aff);--dp-mint:light-dark(#0bb99f,#27cdb1);--dp-violet:light-dark(#9371e5,#a88ef2);--dp-sand:light-dark(#efa64a,#f6b960);
+ container-type:inline-size;display:block;width:100%;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Arial,sans-serif;letter-spacing:-.013em;font-variant-numeric:tabular-nums;color:var(--dp-ink);text-align:left;
+}
+#diskbeacon-core *{box-sizing:border-box;min-width:0}
+#diskbeacon-core button,#diskbeacon-core select,#diskbeacon-core input{font:inherit;letter-spacing:inherit;color:inherit;margin:0}
+#diskbeacon-core button{background:none;border:0;padding:0;text-align:inherit;appearance:none}
+#diskbeacon-core button:not(:disabled):active{transform:translateY(1px)}
+#diskbeacon-core .dp-wrap{border:1px solid var(--dp-border);border-radius:18px;background:var(--dp-bg);overflow:clip;isolation:isolate}
+#diskbeacon-core .dp-top{display:flex;align-items:center;padding:0 23px;min-height:68px;gap:24px;background:var(--dp-paper);border-bottom:1px solid var(--dp-border)}
+#diskbeacon-core .dp-row{display:flex;align-items:center;gap:8px}
+#diskbeacon-core .dp-apart{display:flex;align-items:center;justify-content:space-between;gap:9px}
+#diskbeacon-core .dp-brand{font-weight:750;font-size:21px;letter-spacing:-.055em;gap:9px}
+#diskbeacon-core .dp-logo{width:33px;height:33px;display:grid;place-items:center;flex:none;border-radius:10px;background:linear-gradient(145deg,var(--dp-sea),var(--dp-mint));color:var(--dp-hero)}
+#diskbeacon-core .dp-logo [data-icon]{transform:scale(1.25);stroke-width:2.2}
+#diskbeacon-core .dp-demo{font-size:10px;letter-spacing:.07em;color:var(--dp-sub);font-weight:680;line-height:1;padding:5px 6px;border-radius:5px;background:var(--dp-soft);border:1px solid var(--dp-border)}
+#diskbeacon-core .dp-tabs{display:flex;align-self:stretch;gap:24px;margin-left:10px}
+#diskbeacon-core .dp-tabs button{font-size:13px;font-weight:580;position:relative;display:flex;align-items:center;justify-content:center;gap:7px;min-height:47px;color:var(--dp-sub)}
+#diskbeacon-core .dp-tabs button[aria-current],#diskbeacon-core .dp-tabs button:hover{color:var(--dp-accent)}
+#diskbeacon-core .dp-tabs button[aria-current]:after{content:"";position:absolute;inset:auto 0 -1px;height:3px;background:var(--dp-accent);border-radius:3px 3px 0 0}
+#diskbeacon-core .dp-pick{border:1px solid var(--dp-border);border-radius:9px;display:flex;align-items:center;position:relative;font-size:13px;font-weight:600;background:var(--dp-paper);min-height:38px;flex-shrink:0}
+#diskbeacon-core .dp-pick .dp-pickicon{position:absolute;left:11px;color:var(--dp-sub);pointer-events:none}
+#diskbeacon-core .dp-pick .dp-down{position:absolute;right:9px;pointer-events:none}
+#diskbeacon-core .dp-pick select{appearance:none;display:block;border:none;background:transparent;border-radius:8px;padding:8px 31px 8px 35px;width:100%;min-height:37px}
+#diskbeacon-core .dp-pick option{background:var(--dp-paper);color:var(--dp-ink)}
+#diskbeacon-core .dp-host{margin-left:auto}
+#diskbeacon-core .dp-host .dp-pickicon{color:var(--dp-accent)}
+#diskbeacon-core .dp-layout{padding:21px;display:grid;grid-template-columns: minmax(214px,28%) minmax(0,1fr);align-items:start;gap:18px}
+#diskbeacon-core .dp-panel{background:var(--dp-paper);border:1px solid var(--dp-border);border-radius:15px;box-shadow:0 2px 4px light-dark(rgb(35 55 74 / 2.5%),rgb(3 5 10 / 6%))}
+#diskbeacon-core .dp-rail,#diskbeacon-core .dp-main{display:grid;gap:16px}
+#diskbeacon-core .dp-railhead{padding:17px 17px 10px;font-size:16px;font-weight:675;letter-spacing:-.035em}
+#diskbeacon-core .dp-count{background:var(--dp-soft);color:var(--dp-sub);border-radius:6px;min-width:23px;font-size:12px;line-height:22px;text-align:center;font-weight:600}
+#diskbeacon-core .dp-drives{padding:0 9px 10px;display:grid;gap:5px}
+#diskbeacon-core .dp-drive{padding:13px 10px;border:1px solid transparent;border-radius:11px;display:grid;gap:10px;width:100%}
+#diskbeacon-core .dp-drive:not([aria-pressed=true]):hover,#diskbeacon-core .dp-folder:hover{background:var(--dp-soft)}
+#diskbeacon-core .dp-drive[aria-pressed=true]{background:var(--dp-highlight);border-color:color-mix(in srgb,var(--dp-mint) 62%,var(--dp-paper))}
+#diskbeacon-core .dp-drive[aria-pressed=true] .dp-dname{color:var(--dp-accent)}
+#diskbeacon-core .dp-dname{font-size:14px;font-weight:630;letter-spacing:-.025em}
+#diskbeacon-core .dp-statusdot{display:inline-block;width:7px;height:7px;flex:none;border-radius:50%;background:var(--dp-mint)}
+#diskbeacon-core .dp-devicecap{color:var(--dp-sub);font-size:12px;gap:2px;letter-spacing:-.01em}
+#diskbeacon-core .dp-devicecap strong{font-weight:620;color:var(--dp-ink)}
+#diskbeacon-core .dp-track{height:6px;overflow:hidden;background:var(--dp-track);border-radius:9px}
+#diskbeacon-core .dp-track span{height:100%;display:block;border-radius:9px}
+#diskbeacon-core .dp-monitor{padding:17px;display:grid;gap:12px}
+#diskbeacon-core .dp-monitorhead{font-size:14px;font-weight:650;color:var(--dp-good)}
+#diskbeacon-core .dp-meta{font-size:12px;color:var(--dp-sub);line-height:1.55;letter-spacing:0}
+#diskbeacon-core .dp-monitor .dp-apart{font-size:12px;color:var(--dp-sub)}
+#diskbeacon-core .dp-monitor strong{font-weight:590;color:var(--dp-ink)}
+#diskbeacon-core .dp-usage{border-top:1px solid var(--dp-border);padding-top:12px;display:grid;grid-template-columns:1fr 1fr}
+#diskbeacon-core .dp-usage b{font-size:17px;display:block;margin-top:3px;font-weight:630;letter-spacing:-.035em}
+#diskbeacon-core .dp-usage>div+div{padding-left:12px;border-left:1px solid var(--dp-border)}
+#diskbeacon-core .dp-mobilepick,#diskbeacon-core .dp-mobilefoot{display:none}
+#diskbeacon-core .dp-hero{position:relative;display:grid;grid-template-columns:38% 1fr;align-items:center;gap:12px;overflow:hidden;padding:24px 23px 24px 12px;border-radius:16px;background:radial-gradient(ellipse at 12% 18%,light-dark(#20445a,#1f4355) 0%,transparent 64%),var(--dp-hero);color:var(--dp-pearl);border:1px solid light-dark(#172f42,#314960)}
+#diskbeacon-core .dp-hero:before{content:"";position:absolute;inset:0;background-image:radial-gradient(circle, rgb(182 237 255 / 13%) .85px,transparent 1px);background-size:12px 12px;mask-image:linear-gradient(90deg,black,transparent 57%);pointer-events:none}
+#diskbeacon-core .dp-gauge{display:grid;align-content:center;justify-items:center;position:relative;max-width:215px;width:100%;margin:auto;aspect-ratio:1/1}
+#diskbeacon-core .dp-gauge .dp-dial{position:absolute;inset:0;width:100%;height:100%;display:block}
+#diskbeacon-core .dp-reading{display:grid;justify-items:center;gap:1px;transform:translateY(3px);z-index:1}
+#diskbeacon-core .dp-bignum{font-weight:660;font-size:clamp(29px,4.4cqw,46px);line-height:1.08;letter-spacing:-.06em}
+#diskbeacon-core .dp-unit{font-size:.46em;margin-left:4px;letter-spacing:-.03em}
+#diskbeacon-core .dp-gaugelabel{font-size:12px;color:var(--dp-dim);margin-top:4px;letter-spacing:0}
+#diskbeacon-core .dp-percent{position:absolute;bottom:6%;font-size:12px;font-weight:590;letter-spacing:.005em;color:var(--dp-pearl)}
+#diskbeacon-core .dp-hero-info{display:grid;gap:13px;position:relative}
+#diskbeacon-core .dp-condition{font-size:11px;letter-spacing:.075em;line-height:1.1;font-weight:670;text-transform:uppercase;display:flex;align-items:center;gap:7px}
+#diskbeacon-core .dp-name{font-size:clamp(20px,2.7cqw,28px);font-weight:640;letter-spacing:-.045em;line-height:1.2;margin:7px 0 4px}
+#diskbeacon-core .dp-path{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;color:var(--dp-dim);overflow-wrap:anywhere;letter-spacing:0}
+#diskbeacon-core .dp-actionstate{border-top:1px solid rgb(217 236 249 / 16%);padding-top:13px;display:grid;gap:4px}
+#diskbeacon-core .dp-actiontitle{font-size:15px;font-weight:615;gap:7px;line-height:1.3}
+#diskbeacon-core .dp-actioncopy{color:var(--dp-dim);font-size:13px;line-height:1.45}
+#diskbeacon-core .dp-actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+#diskbeacon-core .dp-command{padding:10px 14px;min-height:38px;display:inline-flex;align-items:center;justify-content:center;gap:7px;line-height:1.2;font-size:13px;font-weight:620;border-radius:9px;letter-spacing:-.01em;background:var(--dp-accent);color:var(--dp-paper)}
+#diskbeacon-core .dp-command:hover{filter:brightness(.93)}
+#diskbeacon-core .dp-hero .dp-command{color:var(--dp-hero);background:var(--dp-sea)}
+#diskbeacon-core .dp-hero .dp-alt{color:var(--dp-pearl);background:rgb(220 242 255 / 8%);box-shadow:inset 0 0 0 1px rgb(230 246 255 / 19%)}
+#diskbeacon-core .dp-hero .dp-alt:hover{background:rgb(220 242 255 / 16%)}
+#diskbeacon-core .dp-breakdown{padding:18px 20px 10px}
+#diskbeacon-core .dp-heading{font-size:17px;letter-spacing:-.035em;font-weight:670;line-height:1.32}
+#diskbeacon-core .dp-bar{display:flex;gap:3px;height:15px;overflow:hidden;border-radius:5px;margin:17px 0 13px}
+#diskbeacon-core .dp-bar span{min-width:1px}
+#diskbeacon-core .dp-cols{display:grid;grid-template-columns:minmax(0,1fr) 24% 26% 14px;align-items:center;gap:4px}
+#diskbeacon-core .dp-tablehead{font-size:12px;color:var(--dp-sub);font-weight:500;min-height:32px}
+#diskbeacon-core .dp-tablehead button{font-size:12px;display:flex;align-items:center;justify-content:flex-end;gap:3px;min-height:32px}
+#diskbeacon-core .dp-tablehead button[aria-pressed=true]{color:var(--dp-accent);font-weight:610}
+#diskbeacon-core .dp-folder{padding:11px 0;width:100%;border-top:1px solid var(--dp-border);font-size:13px;min-height:45px}
+#diskbeacon-core .dp-folder .dp-row{font-weight:565}
+#diskbeacon-core .dp-folder .dp-row span:last-child{overflow-wrap:anywhere}
+#diskbeacon-core .dp-folder>span:nth-child(2),#diskbeacon-core .dp-folder>span:nth-child(3){text-align:right;font-size:13px}
+#diskbeacon-core .dp-folder>span:nth-child(3){color:var(--dp-sub)}
+#diskbeacon-core .dp-folder .dp-bigchange{color:var(--dp-orange)!important;font-weight:610}
+#diskbeacon-core .dp-folder>span:last-child{display:flex;justify-content:flex-end;color:var(--dp-sub)}
+#diskbeacon-core .dp-marker{height:10px;width:10px;flex:none;border-radius:3px}
+#diskbeacon-core .dp-details{background:var(--dp-soft);padding:11px 12px;border-radius:9px;margin:0 0 9px;display:grid;gap:5px;font-size:13px}
+#diskbeacon-core .dp-details .dp-path{color:var(--dp-sub);margin-bottom:4px}
+#diskbeacon-core .dp-link{display:inline-flex;align-items:center;gap:6px;color:var(--dp-accent);font-size:13px;font-weight:605;min-height:35px}
+#diskbeacon-core .dp-link:hover{text-decoration:underline}
+#diskbeacon-core .dp-config{padding:20px;display:grid;gap:18px}
+#diskbeacon-core .dp-configtitle{font-size:20px;letter-spacing:-.04em;font-weight:670}
+#diskbeacon-core .dp-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#diskbeacon-core .dp-label{display:grid;gap:6px;color:var(--dp-sub);font-size:13px;font-weight:520}
+#diskbeacon-core .dp-label input,#diskbeacon-core .dp-label select{display:block;width:100%;color:var(--dp-ink);font-weight:530;font-size:14px;background:var(--dp-paper);border:1px solid var(--dp-border);border-radius:8px;padding:10px;min-height:41px}
+#diskbeacon-core .dp-option{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:43px;border-bottom:1px solid var(--dp-border);font-size:13px}
+#diskbeacon-core .dp-option input{width:18px;height:18px;accent-color:var(--dp-accent);flex:none}
+#diskbeacon-core .dp-note{padding:13px 15px;border-radius:11px;background:var(--dp-highlight);color:var(--dp-accent);font-size:13px;line-height:1.55}
+#diskbeacon-core .dp-ntfy{background:var(--dp-soft);padding:17px;border-radius:15px;display:grid;gap:8px;overflow-wrap:anywhere}
+#diskbeacon-core .dp-ntfytitle{font-weight:630;letter-spacing:-.02em;font-size:15px}
+#diskbeacon-core .dp-err{color:var(--dp-bad);font-size:13px}
+#diskbeacon-core .dp-err:empty{display:none}
+#diskbeacon-core .dp-sronly{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
+@container(max-width:850px){
+ #diskbeacon-core .dp-layout{gap:12px;padding:14px;grid-template-columns:209px 1fr}
+ #diskbeacon-core .dp-top{gap:16px;padding:0 16px}
+ #diskbeacon-core .dp-tabs{gap:18px;margin:0}
+ #diskbeacon-core .dp-hero{gap:8px;padding:20px 14px 20px 8px}
+ #diskbeacon-core .dp-drive{padding:12px 8px}
+ #diskbeacon-core .dp-hero .dp-command{font-size:12px;padding:10px 11px}
+ #diskbeacon-core .dp-hero-info{gap:11px}
+ #diskbeacon-core .dp-dname{font-size:13px}
+ #diskbeacon-core .dp-pick{font-size:12px}
+ #diskbeacon-core .dp-rail,#diskbeacon-core .dp-main{gap:12px}
+ #diskbeacon-core .dp-name{font-size:21px}
+}
+@container(max-width:710px){
+ #diskbeacon-core .dp-top{flex-wrap:wrap;gap:2px 6px;padding:10px 14px 0;justify-content:space-between}
+ #diskbeacon-core .dp-tabs{order:3;justify-content:space-between;width:100%;padding:0 3px}
+ #diskbeacon-core .dp-layout{grid-template-columns:minmax(0,1fr);padding:12px;gap:12px}
+ #diskbeacon-core .dp-mobilepick{display:flex}
+ #diskbeacon-core .dp-rail{display:none}
+ #diskbeacon-core .dp-mobilefoot{display:flex;font-size:12px;color:var(--dp-sub);justify-content:space-between;gap:6px;flex-wrap:wrap;padding:1px 3px 2px}
+ #diskbeacon-core .dp-mobilepick .dp-pick{width:100%;font-size:14px}
+ #diskbeacon-core .dp-bignum{font-size:34px}
+ #diskbeacon-core .dp-hero{padding:18px 16px 18px 9px;gap:10px;grid-template-columns:36% 1fr}
+ #diskbeacon-core .dp-demo{font-size:9px;padding:4px}
+ #diskbeacon-core .dp-brand{font-size:18px;gap:6px}
+ #diskbeacon-core .dp-logo{width:28px;height:28px;border-radius:8px}
+ #diskbeacon-core .dp-pick select{min-height:39px}
+}
+@container(max-width:495px){
+ #diskbeacon-core .dp-hero{grid-template-columns:minmax(0,1fr);padding:15px 16px;gap:12px}
+ #diskbeacon-core .dp-hero-info{display:contents}
+ #diskbeacon-core .dp-hero-info>div:first-child{grid-row:1;text-align:center}
+ #diskbeacon-core .dp-hero-info .dp-condition{justify-content:center}
+ #diskbeacon-core .dp-hero-info .dp-name{font-size:21px;margin:5px 0 0}
+ #diskbeacon-core .dp-hero .dp-path{display:none}
+ #diskbeacon-core .dp-gauge{width:165px;margin:-6px auto -4px}
+ #diskbeacon-core .dp-bignum{font-size:36px}
+ #diskbeacon-core .dp-actionstate{justify-items:center;text-align:center;padding-top:12px}
+ #diskbeacon-core .dp-actions{justify-content:center}
+ #diskbeacon-core .dp-hero:before{mask-image:linear-gradient(180deg,black,transparent 83%)}
+ #diskbeacon-core .dp-breakdown,#diskbeacon-core .dp-config{padding:15px 13px}
+ #diskbeacon-core .dp-breakdown{padding-bottom:5px}
+ #diskbeacon-core .dp-breakdown .dp-apart:first-child{align-items:flex-start;flex-direction:column;gap:3px}
+ #diskbeacon-core .dp-cols{grid-template-columns:minmax(0,1fr) 22% 25% 12px;gap:3px}
+ #diskbeacon-core .dp-folder>span:nth-child(2),#diskbeacon-core .dp-folder>span:nth-child(3){font-size:12px}
+ #diskbeacon-core .dp-folder .dp-row{gap:7px;font-size:12px}
+ #diskbeacon-core .dp-tabs{gap:8px}
+ #diskbeacon-core .dp-tabs button{font-size:12px;gap:5px}
+ #diskbeacon-core .dp-pick.dp-host{width:46%;font-size:12px}
+ #diskbeacon-core .dp-pick.dp-host select{padding:8px 21px 8px 10px}
+ #diskbeacon-core .dp-pick.dp-host .dp-pickicon{display:none}
+ #diskbeacon-core .dp-host .dp-down{right:6px}
+ #diskbeacon-core .dp-mobilepick .dp-pick{font-size:13px}
+ #diskbeacon-core .dp-tablehead button{font-size:11.5px}
+ #diskbeacon-core .dp-usage{grid-template-columns:1fr 1fr}
+}
+@container(max-width:360px){
+ #diskbeacon-core .dp-layout{padding:9px}
+ #diskbeacon-core .dp-top{padding:9px 10px 0}
+ #diskbeacon-core .dp-brand{font-size:16px}
+ #diskbeacon-core .dp-logo{width:24px;height:24px}
+ #diskbeacon-core .dp-hero{padding:15px 11px}
+ #diskbeacon-core .dp-gauge{width:145px}
+ #diskbeacon-core .dp-bignum{font-size:30px}
+ #diskbeacon-core .dp-heading{font-size:16px}
+ #diskbeacon-core .dp-tabs button{gap:4px}
+ #diskbeacon-core .dp-fields{grid-template-columns:1fr}
+ #diskbeacon-core .dp-mobilepick .dp-pick{font-size:12px}
+ #diskbeacon-core .dp-folder .dp-row{gap:5px}
+ #diskbeacon-core .dp-command{padding:9px 10px}
+}
+@media (pointer:coarse){
+ #diskbeacon-core .dp-pick select,#diskbeacon-core .dp-command,#diskbeacon-core .dp-tablehead button,#diskbeacon-core .dp-link,#diskbeacon-core .dp-option{min-height:44px}
+ #diskbeacon-core .dp-label input,#diskbeacon-core .dp-label select{font-size:16px;min-height:44px}
+}
+#diskbeacon-core .dp-pair{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
+#diskbeacon-core .dp-ruleblock{display:grid;gap:12px}
+#diskbeacon-core .dp-appitem{display:flex;align-items:center;width:100%;gap:12px;padding:13px 0;font-size:14px;border-bottom:1px solid var(--dp-border);min-height:54px}
+#diskbeacon-core .dp-appitem:hover .dp-apptitle{color:var(--dp-accent)}
+#diskbeacon-core .dp-apptitle{font-weight:620;letter-spacing:-.02em}
+#diskbeacon-core .dp-apptext{display:grid;flex-grow:1;gap:3px;overflow-wrap:anywhere}
+#diskbeacon-core .dp-appglyph{border-radius:11px;width:36px;height:36px;flex:none;background:var(--dp-highlight);color:var(--dp-accent);display:grid;place-items:center}
+#diskbeacon-core .dp-ok{color:var(--dp-good);font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#diskbeacon-core .dp-quiet{font-size:13px;color:var(--dp-sub);line-height:1.55}
+#diskbeacon-core .dp-bad{color:var(--dp-bad)}
+#diskbeacon-core .dp-section{border-top:1px solid var(--dp-border);padding-top:16px;display:grid;gap:12px}
+#diskbeacon-core .dp-inset{display:grid;gap:12px;padding:16px;border-radius:12px;background:var(--dp-soft)}
+#diskbeacon-core .dp-faint{background:var(--dp-soft);color:var(--dp-ink);box-shadow:inset 0 0 0 1px var(--dp-border)}
+#diskbeacon-core .dp-config .dp-actions{gap:15px}
+#diskbeacon-core .dp-autoextra[hidden]{display:none}
+#diskbeacon-core .dp-monitor .dp-usage{margin:0}
+#diskbeacon-core .dp-host [data-icon],#diskbeacon-core .dp-pick [data-icon]{pointer-events:none}
+#diskbeacon-core .dp-hint{display:flex;line-height:1.5;gap:8px;align-items:center;font-size:13px;color:var(--dp-good)}
+#diskbeacon-core .dp-done{color:var(--dp-accent);text-align:left;overflow-wrap:anywhere}
+#diskbeacon-core .dp-pickicon,#diskbeacon-core .dp-down{display:grid;place-items:center}
+#diskbeacon-core .dp-main{grid-template-columns:minmax(0,1fr)}
+#diskbeacon-core .dp-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#diskbeacon-core .dp-columns .dp-appitem{padding:10px;border:1px solid var(--dp-border);border-radius:12px;min-height:60px;gap:8px}
+#diskbeacon-core .dp-columns .dp-appitem:hover{border-color:var(--dp-accent)}
+#diskbeacon-core .dp-demo{font-size:11px}
+@container(max-width:540px){
+ #diskbeacon-core .dp-columns{grid-template-columns:1fr}
+ #diskbeacon-core .dp-config .dp-inset{padding:12px}
+ #diskbeacon-core .dp-config .dp-actions{gap:10px}
+ #diskbeacon-core .dp-appitem{gap:8px}
+ #diskbeacon-core .dp-hero .dp-actions{gap:7px}
+}
+@container(max-width:360px){
+ #diskbeacon-core .dp-tabs button{font-size:12px;gap:4px}
+ #diskbeacon-core .dp-tabs{gap:5px}
+ #diskbeacon-core .dp-host{max-width:43%}
+ #diskbeacon-core .dp-demo{letter-spacing:.02em}
+ #diskbeacon-core .dp-brand{gap:5px}
+}
+
+</style>
+</head><body><main>
+<header><b>DiskBeacon / Design reference</b><h1>Storage at a glance</h1>
+All readings are simulated. Try changing the selected drive or inspecting folder growth. Nothing connects to your system.</header>
+<div id="diskbeacon-core" lang="en-GB">
+
+<div class="dp-wrap">
+ <div class="dp-top">
+  <div class="dp-row dp-brand"><span class="dp-logo"><i data-icon="layers" aria-hidden="true"></i></span>DiskBeacon<span class="dp-demo">DEMO</span></div>
+  <nav class="dp-tabs" aria-label="DiskBeacon">
+   <button type="button" class="cursor-interaction" data-view="overview" aria-current="page"><i data-icon="layout-dashboard" aria-hidden="true"></i>Overview</button>
+   <button type="button" class="cursor-interaction" data-view="protection"><i data-icon="sliders-horizontal" aria-hidden="true"></i>Rules</button>
+   <button type="button" class="cursor-interaction" data-view="connections"><i data-icon="plug" aria-hidden="true"></i>Connections</button>
+  </nav>
+  <label class="dp-pick dp-host">
+   <span class="dp-pickicon"><i data-icon="server" aria-hidden="true"></i></span>
+   <select class="cursor-interaction" id="dp-server" aria-label="Server">
+    <option value="0">Home NAS</option><option value="1">Backup NAS</option><option value="2">Edge VPS</option>
+   </select>
+   <span class="dp-down"><i data-icon="chevron-down" aria-hidden="true"></i></span>
+  </label>
+ </div>
+ <div class="dp-layout">
+  <div id="dp-side" class="dp-rail"></div>
+  <div class="dp-mobilepick"><label class="dp-pick">
+   <span class="dp-pickicon"><i data-icon="hard-drive" aria-hidden="true"></i></span>
+   <select id="dp-drive-select" class="cursor-interaction" aria-label="Drive"></select>
+   <span class="dp-down"><i data-icon="chevron-down" aria-hidden="true"></i></span>
+  </label></div>
+  <div class="dp-main" id="dp-content"></div>
+  <div class="dp-mobilefoot" id="dp-foot"></div>
+ </div>
+</div>
+<div role="status" aria-live="polite" class="dp-sronly" id="dp-state"></div>
+<script>
+(()=>{
+ const root=document.getElementById('diskbeacon-core');
+ const q=s=>root.querySelector(s);
+ const ic=name=>`<i data-icon="${name}" aria-hidden="true"></i>`;
+ const esc=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+ const group=(name,size,delta,sub)=>({name,size,delta,sub});
+ const make=(name,path,cap,groups,warning=50,pause=20,resume=60,demo=false)=>({name,path,cap,groups,demo,restored:false,rule:{warning,pause,resume,delay:5,interval:30,scan:'manual',mount:true,recovery:true}});
+ const servers=[
+ {name:'Home NAS',prefix:'HOME',cpu:'0.06%',ram:28,topic:'storage-demo',drives:[
+ make('Data NVMe','/srv/data',1000,[
+ group('Photos',482,16,[['Library',324],['Imports',158]]),
+ group('Documents',302,0,[['Archive',206],['Projects',96]]),
+ group('Backups',166,124,[['System images',108],['Daily backups',58]]),
+ group('Temporary',36,32,[['Exports',31],['Cache',5]])],100,20,120,true),
+ make('Media NVMe','/srv/media',2000,[group('Movies',812,16,[['4K',524],['HD',288]]),group('TV shows',437,12,[['Series',326],['Documentaries',111]]),group('Music',84,0,[['Albums',76],['Singles',8]]),group('Other',22,1,[['Subtitles',2],['Artwork',20]])],200,50,100),
+ make('System SSD','/',250,[group('Docker',52,8,[['Images',29],['Volumes',18],['Logs',5]]),group('System',31,0,[['Packages',22],['Other',9]]),group('Thumbnails',14,2,[['Artwork',9],['Cache',5]]),group('Logs',5,1,[['System logs',3],['Other',2]])],25,10,30)]},
+ {name:'Backup NAS',prefix:'BACKUP',cpu:'0.04%',ram:24,topic:'storage-demo',drives:[
+ make('System SSD','/',215,[group('Docker',169,42,[['Container logs',92],['Volumes',52],['Images',25]]),group('System',16,0,[['Packages',11],['Other',5]]),group('Logs',7,1,[['Journal',5],['Other',2]]),group('Other',5,0,[['Home',4],['Cache',1]])],30,10,40),
+ make('Media NVMe','/srv/media',500,[group('Movies',160,4,[['HD',120],['4K',40]]),group('TV shows',85,7,[['Series',65],['Kids',20]]),group('Backups',26,1,[['Daily',20],['Weekly',6]]),group('Other',9,0,[['Audio',5],['Photos',4]])],60,20,80)]},
+ {name:'Edge VPS',prefix:'VPS',cpu:'0.03%',ram:21,topic:'storage-demo',drives:[
+ make('VPS storage','/',100,[group('Docker',27,2,[['Images',15],['Volumes',12]]),group('System',12,0,[['Packages',9],['Other',3]]),group('Snapshots',9,3,[['Events',6],['Exports',3]]),group('Logs',4,1,[['Services',3],['Other',1]])],15,5,20)]}
+ ];
+ let host=0,index=0,view='overview',expanded=-1,sort='size',message='';
+ let selected=()=>servers[host].drives[index];
+ const cap=n=>n>=1000&&n%1000===0?(n/1000)+' TB':n+' GB';
+ const groups=d=>d.restored?[group('Photos',310,-156,[['Library',152],['Imports',158]]),...d.groups.slice(1)]:d.groups;
+ const free=d=>d.cap-groups(d).reduce((s,g)=>s+g.size,0);
+ const percent=d=>Number(((1-free(d)/d.cap)*100).toFixed(1));
+ const severity=d=>free(d)<=d.rule.pause?'critical':free(d)<=d.rule.warning?'warning':'healthy';
+ const apps={
+   ntfy:{label:'ntfy',symbol:'bell',hint:'Phone notifications',port:8082,kind:'notify'},
+   qb:{label:'qBittorrent',symbol:'arrow-down-to-line',hint:'Torrent downloads',port:8080,kind:'transfer'},
+   sab:{label:'SABnzbd',symbol:'download-cloud',hint:'Usenet downloads',port:8081,kind:'transfer'},
+   rad:{label:'Radarr',symbol:'film',hint:'Movie folders',port:7878,kind:'library'},
+   son:{label:'Sonarr',symbol:'tv',hint:'TV folders',port:8989,kind:'library'}
+ };
+ for(const s of servers)s.links={};
+ let stage='list',app='',check='',endpoint='ok',notice='';
+ const reset=()=>{stage='list';app='';check='';endpoint='ok';notice=''};
+ const active=(d,key)=>servers[host].links[key]?.drive===servers[host].drives.indexOf(d);
+ const targets=d=>['qb','sab'].filter(k=>active(d,k));
+ const jobs=d=>targets(d).reduce((n,k)=>n+(servers[host].links[k].mode==='watch'?0:k==='qb'?6:3),0);
+
+ const dataTitle=d=>groups(d).reduce((a,b)=>a.delta>b.delta?a:b);
+ const activity=d=>{
+   const n=jobs(d),s=servers[host],r=d.rule;
+   const paused=targets(d).filter(k=>s.links[k].mode!=='watch');
+   const auto=paused.filter(k=>s.links[k].mode==='auto');
+   const seed=active(d,'qb')?'142 torrents still seeding':'SABnzbd · Active queue only';
+   const count=auto.reduce((n,k)=>n+(k==='qb'?6:3),0);
+   if(n && d.restored && severity(d)!=='critical' && free(d)>=r.resume && count){
+    return ['circle-play',count+' downloads resumed',seed,(n>count?(n-count)+' waiting for manual resume':'At least '+r.resume+' GB for '+r.delay+' min')];
+   }
+   if(n && (severity(d)==='critical'||d.restored))return ['circle-pause',n+' downloads paused',seed,auto.length?'Auto-resume at '+r.resume+' GB for '+r.delay+' min':'Manual resume only'];
+   if(n)return ['shield-check','Download protection on',seed,'Pause at or below '+r.pause+' GB'];
+   const g=dataTitle(d);
+   return ['trending-up',g.name+' grew by '+g.delta+' GB','Largest increase in the last 24 hours',severity(d)==='critical'?(r.pause-free(d))+' GB below the critical limit':severity(d)==='warning'?(r.warning-free(d))+' GB below the warning limit':'Warning below '+r.warning+' GB'];
+ };
+ const desc=activity;
+ const paint=()=>{
+   const symbol={layers:'◉','layout-dashboard':'▦','sliders-horizontal':'≡',plug:'⊕',server:'▤',
+     'hard-drive':'▰','chevron-down':'⌄','chevron-up':'⌃','chevron-right':'›',leaf:'◇',
+     'circle-alert':'!','circle-check':'✓','triangle-alert':'!', 'trending-up':'↗','arrow-right':'→',
+     'circle-pause':'Ⅱ','circle-play':'▷','shield-check':'✓',check:'✓',play:'▷','rotate-ccw':'↶',
+     'folder-open':'▱',plus:'＋',bell:'♢','bell-ring':'♢','arrow-down-to-line':'↓','download-cloud':'⇣',
+     film:'▧',tv:'▣',unplug:'×','arrow-down-wide-narrow':'↓','arrow-down':'↓','chevrons-up-down':'↕','arrow-up-down':'↕'};
+   root.querySelectorAll('[data-icon]').forEach(el=>{el.textContent=symbol[el.dataset.icon]||'·'});
+ };
+ const inks=['blue','violet','mint','sand'];
+ const icons={critical:'circle-alert',warning:'triangle-alert',healthy:'circle-check'};
+ const tone={critical:'bad',warning:'orange',healthy:'good'};
+ const stateName={critical:'Low space',warning:'Warning',healthy:'Healthy'};
+ const button=(act,txt,icon,cls='dp-command')=>`<button type="button" class="${cls} cursor-interaction" data-do="${act}">${icon?ic(icon):''}${txt}</button>`;
+ const linksFor=d=>Object.keys(servers[host].links).filter(k=>k==='ntfy'||active(d,k));
+ const linkText=(s,k)=>{
+   const a=s.links[k];if(k==='ntfy')return s.prefix+' · '+s.topic;
+   return s.drives[a.drive].name+' · '+(apps[k].kind==='library'?(a.track?'Folder alerts':'Read only'):a.mode==='auto'?'Auto-resume':a.mode==='manual'?'Auto-pause':'Monitor only');
+ };
+ function connectedRow(key){
+  const s=servers[host],meta=apps[key];
+  return `<button type="button" class="dp-appitem cursor-interaction" data-edit="${key}">
+   <span class="dp-appglyph">${ic(meta.symbol)}</span><span class="dp-apptext"><span class="dp-apptitle">${meta.label}</span><span class="dp-meta">${esc(linkText(s,key))}</span></span><span class="dp-statusdot"></span>${ic('chevron-right')}</button>`;
+ }
+ function quickActions(d){
+   return `<div class="dp-actions">${jobs(d)&&d.demo?button('simulate',d.restored?'Replay low space':'Simulate recovery',d.restored?'rotate-ccw':'play'):button('growth','Inspect growth','folder-open')}
+   <button type="button" class="dp-command dp-alt cursor-interaction" data-view="protection">${ic('sliders-horizontal')}Drive rules</button></div>`;
+ }
+
+ function rail(){
+  const s=servers[host],d=selected(),r=d.rule;
+  q('#dp-side').innerHTML=`<section class="dp-panel"><div class="dp-apart dp-railhead">Drives<span class="dp-count">${s.drives.length}</span></div>
+  <div class="dp-drives">${s.drives.map((v,i)=>{
+   const sev=severity(v),color=sev==='critical'?'#ff785f':sev==='warning'?'var(--dp-sand)':'var(--dp-mint)';
+   return `<button type="button" class="dp-drive cursor-interaction" aria-pressed="${i===index}" data-drive="${i}">
+    <span class="dp-apart"><span class="dp-row dp-dname">${ic('hard-drive')}${v.name}</span><span class="dp-statusdot" style="background:${color}" aria-label="${stateName[sev]}" role="img"></span></span>
+    <span class="dp-track"><span style="width:${percent(v)}%;background:${color}"></span></span>
+    <span class="dp-apart dp-devicecap"><strong style="color:var(--dp-${tone[sev]})">${cap(free(v))} free</strong><span>of ${cap(v.cap)}</span></span>
+   </button>`}).join('')}</div></section>
+  <section class="dp-panel dp-monitor"><div class="dp-row dp-monitorhead">${ic('leaf')}Low impact</div>
+  <div class="dp-apart"><span>Space checks</span><strong>Every ${r.interval}s</strong></div>
+  <div class="dp-apart"><span>Folder scans</span><strong>${r.scan==='idle'?'When idle':'On demand'}</strong></div>
+  <div class="dp-usage"><div><span class="dp-meta">Monitor CPU</span><b>${s.cpu}</b></div><div><span class="dp-meta">Memory</span><b>${s.ram} MB</b></div></div></section>`;
+  q('#dp-drive-select').innerHTML=s.drives.map((v,i)=>`<option value="${i}" ${index===i?'selected':''}>${v.name} · ${cap(free(v))} free</option>`).join('');
+  q('#dp-drive-select').disabled=s.drives.length===1;
+  q('.dp-mobilepick').style.display=s.drives.length===1?'none':'';
+  q('#dp-foot').innerHTML=`<span class="dp-row">${ic('leaf')}Low impact</span><span>${s.cpu} CPU · ${s.ram} MB RAM</span>`;
+ }
+ function dial(d){
+  const used=percent(d),n=76;
+  const ticks=Array.from({length:n},(_,i)=>{
+   const fill=Math.min(1,Math.max(0,used/100*n-i));
+   const part=i/n;
+   const shade=part<.62?'color-mix(in srgb,var(--dp-sea) '+(40+part*95)+'%,#2d80bf)':part<.80?'color-mix(in srgb,#ffce6b '+(part-.62)*530+'%,var(--dp-sea))':'color-mix(in srgb,#ff694f '+(part-.8)*500+'%,#ffce6b)';
+   return `<g transform="rotate(${-141+282*i/(n-1)} 110 110)"><rect x="108.15" y="7" width="3.7" height="19" rx="1.85" fill="rgb(172 219 235 / 17%)"/><rect x="108.15" y="7" width="3.7" height="19" rx="1.85" fill="${shade}" opacity="${fill}"/></g>`;
+  }).join('');
+  return `<div class="dp-gauge"><svg role="img" aria-label="${used}% used, ${cap(free(d))} free of ${cap(d.cap)}" viewBox="0 0 220 220" class="dp-dial">${ticks}</svg>
+  <div class="dp-reading"><div class="dp-bignum">${free(d)}<span class="dp-unit">GB</span></div><div class="dp-gaugelabel">free of ${cap(d.cap)}</div></div>
+  <span class="dp-percent">${used}% used</span></div>`;
+ }
+ function overview(){
+  const d=selected(),sev=severity(d),[symbol,title,line1,line2]=desc(d);
+  return `<section class="dp-hero">${dial(d)}
+    <div class="dp-hero-info">
+     <div><div class="dp-condition" style="color:var(--dp-${sev==='healthy'?'sea':'alert'})">${ic(icons[sev])}${stateName[sev]}</div>
+     <div class="dp-name">${d.name}</div>
+     <div class="dp-path">${d.path}</div></div>
+     <div class="dp-actionstate"><div class="dp-row dp-actiontitle">${ic(symbol)}${title}</div>
+     <div class="dp-actioncopy">${line1}<br>${line2}</div></div>
+     ${quickActions(d)}
+    </div>
+   </section>
+   ${targets(d).length?sampleQueue():''}
+   <section id="dp-folders"  class="dp-panel dp-breakdown">${folders()}</section>
+   ${linksFor(d).length?`<section class="dp-panel dp-breakdown"><div class="dp-heading">Connected services</div>${linksFor(d).map(connectedRow).join('')}</section>`:''}`;
+ }
+ function budget(amount) {
+    let room=Math.max(0,amount-20);
+    const jobs=[150,30,15,40,5].map((need,i)=>{
+      const fit=need<=room;
+      if(fit)room-=need;
+      return `<div class="dp-apart dp-qrow"><span>Job ${i+1} · ${need} GB</span><strong style="color:var(--dp-${fit?'good':'orange'})">${fit?'Fits':'Hold'}</strong></div>`;
+    });
+    return jobs.join('')+`<div class="dp-meta">${room} GB left for more work · 20 GB reserve</div>`;
+ }
+ function sampleQueue(){
+    return `<details class="dp-panel dp-breakdown"><summary class="dp-heading">Try a capacity example</summary>
+      <p class="dp-quiet">Separate simulation with five jobs in order. Change free space to see what fits.</p>
+      <label class="dp-apart">Free space <b id="q-amount">100 GB</b>
+      <input id="q-limit" aria-label="Example free space in GB" type="range" min="0" max="300" step="5" value="100"></label>
+      <div id="q-results" aria-live="polite">${budget(100)}</div></details>`;
+ }
+ function folders(){
+  const d=selected(),data=groups(d).map((g,i)=>({...g,i})).sort((a,b)=>b[sort]-a[sort]);
+  const change=n=>n===0?'0 GB':(n>0?'+':'−')+Math.abs(n)+' GB';
+  const column=(key,label)=>`<button type="button" data-sort="${key}" class="cursor-interaction" aria-pressed="${key===sort}" aria-label="Sort by ${key==='size'?'size':'growth in 24 hours'}">${label}${ic(key===sort?'arrow-down':'arrow-up-down')}</button>`;
+  return `<div class="dp-apart"><div class="dp-heading">What’s using space?</div><span class="dp-meta">${d.cap-free(d)} GB used · ${d.restored?'Just scanned':'Scanned 8 min ago'}</span></div>
+   <div role="img" aria-label="Used space by folder" class="dp-bar">${data.map(g=>`<span style="flex:${g.size};background:var(--dp-${inks[g.i]})"></span>`).join('')}</div>
+   <div class="dp-cols dp-tablehead"><span>Folder</span>${column('size','Size')}${column('delta','24h')}<span></span></div>
+   ${data.map(g=>{
+    const active=g.i===expanded;
+    return `<button type="button" class="dp-cols dp-folder cursor-interaction" aria-expanded="${active}" data-folder="${g.i}">
+     <span class="dp-row"><span class="dp-marker" style="background:var(--dp-${inks[g.i]})"></span><span>${g.name}</span></span>
+     <span>${g.size} GB</span><span class="${g.delta>=30?'dp-bigchange':''}">${change(g.delta)}</span><span>${ic(active?'chevron-down':'chevron-right')}</span>
+    </button>${active?`<div class="dp-details"><div class="dp-path">${g.name==='Docker'?'/var/lib/docker':(d.path==='/'?'':d.path)+'/'+g.name.toLowerCase().replaceAll(' ','-')}</div>
+    ${g.sub.map(([a,b])=>`<div class="dp-apart"><span>${a}</span><strong>${b} GB</strong></div>`).join('')}</div>`:''}`;
+   }).join('')}`;
+ }
+ const err=()=>'<div class="dp-err" id="dp-error" role="alert"></div>';
+ const selector=(id,label,pairs,chosen)=>`<label class="dp-label">${label}<select class="cursor-interaction" id="dp-${id}">${pairs.map(([v,t])=>`<option value="${v}" ${String(chosen)===String(v)?'selected':''}>${t}</option>`).join('')}</select></label>`;
+ const field=(id,label,r,cap)=>`<label class="dp-label">${label}<input type="number" id="dp-${id}" inputmode="numeric" min="1" max="${id==='delay'?60:cap}" step="1" value="${r[id]}"></label>`;
+ const goBack=()=>button('cancel','Cancel','','dp-link');
+ const modeOpts=[['watch','Monitor only'],['manual','Pause and wait for manual resume'],['auto','Pause and resume automatically']];
+ function protection(){
+  const s=servers[host],d=selected(),r=d.rule;
+  const connected=linksFor(d);
+  return `<section class="dp-panel dp-config">
+  <div><div class="dp-configtitle">Drive rules</div><div class="dp-meta">${s.name} · ${d.name} · ${free(d)} GB free</div></div>
+  <div class="dp-ruleblock"><div class="dp-heading">Free space alerts</div>
+  <div class="dp-fields">${field('warning','Warn at or below (GB)',r,d.cap)}${field('pause','Critical at or below (GB)',r,d.cap)}</div>
+  <label class="dp-option cursor-interaction">Warn if the drive goes missing<input type="checkbox" class="cursor-interaction" id="dp-mount" ${r.mount?'checked':''}></label>
+  <label class="dp-option cursor-interaction">Show a recovery notice<input type="checkbox" class="cursor-interaction" id="dp-recovery" ${r.recovery?'checked':''}></label></div>
+  <div class="dp-ruleblock"><div class="dp-heading">Monitoring</div>
+  <div class="dp-fields">${selector('interval','Free space checks',[[15,'Every 15 seconds'],[30,'Every 30 seconds'],[60,'Every minute'],[300,'Every 5 minutes']],r.interval)}
+  ${selector('scan','Folder scans',[['idle','When idle'],['manual','On demand']],r.scan)}</div></div>
+  ${err()}<div class="dp-actions">${button('save','Save rules','check')}${goBack()}</div>
+  ${connected.length?`<div class="dp-section"><div class="dp-heading">Connected services</div><div>${connected.map(connectedRow).join('')}</div></div>`:''}
+  </section>`;
+ }
+ function connections(){
+  const s=servers[host],saved=Object.keys(s.links),available=Object.keys(apps).filter(k=>!s.links[k]),meta=apps[app];
+  if(stage==='list')return `<section class="dp-panel dp-config">
+   <div><div class="dp-configtitle">Connections</div><div class="dp-meta">${s.name}</div></div>
+   ${notice?`<div class="dp-hint" role="status">${ic('circle-check')}${esc(notice)}</div>`:''}
+   ${saved.length?`<div>${saved.map(connectedRow).join('')}</div>`:`<div class="dp-inset"><div class="dp-row dp-monitorhead">${ic('hard-drive')}Storage only</div><div class="dp-quiet">Drive checks and local alerts work on their own.</div></div>`}
+   <div class="dp-actions">${available.length?button('add','Add connection','plus'):''}${button('home','Overview','arrow-right','dp-link')}</div>
+  </section>`;
+  if(stage==='picker')return `<section class="dp-panel dp-config"><div><div class="dp-configtitle">Add connection</div><div class="dp-meta">Choose a service for ${s.name}</div></div>
+   <div class="dp-columns">${available.map(key=>`<button type="button" class="dp-appitem cursor-interaction" data-pick="${key}">
+    <span class="dp-appglyph">${ic(apps[key].symbol)}</span><span class="dp-apptext"><span class="dp-apptitle">${apps[key].label}</span><span class="dp-meta">${apps[key].hint}</span></span>${ic('chevron-right')}</button>`).join('')}</div>
+   <div>${goBack()}</div></section>`;
+  const good=check==='passed',existing=!!s.links[app];
+  return `<section class="dp-panel dp-config">
+   <div class="dp-pair"><div class="dp-row"><span class="dp-appglyph">${ic(meta.symbol)}</span><div><div class="dp-configtitle">${meta.label}</div><div class="dp-meta">${s.name}</div></div></div>${button('cancel','Back','arrow-left','dp-link')}</div>
+   <div class="dp-ruleblock">
+   ${selector('address','Demo address',[['ok','demo.local:'+meta.port],['offline','offline.local:'+meta.port]],endpoint)}
+   <span class="dp-meta">Simulated check · No real credentials or network requests</span>
+   <div class="dp-pair">${button('test',good?'Retest connection':'Test connection','plug',good?'dp-command dp-faint':'dp-command')}
+    ${good?`<span class="dp-ok" role="status">${ic('circle-check')}Connection verified</span>`:''}</div>
+   ${check==='failed'?`<div role="alert" class="dp-err">Server unreachable. Choose the online demo address and retry.</div>`:''}
+   </div>
+   ${good?setup(meta,s.links[app]):''}
+   ${existing?`<div class="dp-section"><div>${button('remove','Disconnect '+meta.label,'unplug','dp-link dp-bad')}</div></div>`:''}
+  </section>`;
+ }
+ function setup(meta,item){
+  const s=servers[host],dIndex=item?.drive??index,d=s.drives[dIndex],r=d.rule;
+  let fields='';
+  if(meta.kind==='notify'){
+   fields=`<div class="dp-fields">
+   <label class="dp-label">Server prefix<input id="dp-prefix" maxlength="24" autocomplete="off" value="${esc(s.prefix)}"></label>
+   <label class="dp-label">Topic<input id="dp-topic" maxlength="48" autocomplete="off" value="${esc(s.topic)}"></label></div>
+   <div class="dp-ntfy" id="dp-sample" aria-live="polite"></div>`;
+  }else{
+   fields=selector('target','Drive',s.drives.map((v,i)=>[i,v.name+' · '+v.path]),dIndex);
+   if(meta.kind==='transfer'){
+    fields+=selector('mode','When the drive reaches its critical limit',modeOpts,item?.mode??'watch')+
+     `<div class="dp-quiet" id="dp-policy"></div><div class="dp-fields dp-autoextra" id="dp-auto" hidden>${field('resume','Resume at (GB)',r,d.cap)}${field('delay','Stay clear for (min)',r,d.cap)}</div>`;
+   }else{
+    fields+=`<label class="dp-label">Library folder<input id="dp-directory" maxlength="90" value="${esc(item?.path??(d.path==='/'?'':d.path)+(app==='rad'?'/movies':'/tv'))}"></label>
+     <label class="dp-option cursor-interaction">Warn if the folder becomes unavailable<input class="cursor-interaction" id="dp-track" type="checkbox" ${item?.track?'checked':''}></label>`;
+   }
+  }
+  return `<div class="dp-section"><div class="dp-heading">${meta.kind==='notify'?'Phone alerts':meta.kind==='transfer'?'Download protection':'Library monitoring'}</div>
+   ${fields}${err()}<div class="dp-actions">${button('link',item?'Save changes':'Save connection','check')}${goBack()}</div></div>`;
+ }
+ function preview(){
+  const s=servers[host],d=selected(),sev=severity(d);
+  q('#dp-sample').innerHTML=`<div class="dp-apart dp-meta"><span class="dp-row">${ic('bell-ring')}ntfy · ${esc(q('#dp-topic').value.trim()||s.topic)}</span><span>Preview</span></div>
+    <div class="dp-ntfytitle">${esc(q('#dp-prefix').value.trim()||s.name)} — ${sev==='healthy'?(d.restored?'Recovered':'Storage status'):sev==='critical'?'Low space':'Storage warning'}</div>
+    <div>${d.name} · ${free(d)} GB free of ${cap(d.cap)}</div><div>${desc(d)[1]}. ${jobs(d)?desc(d)[2]+'.':''}</div>`;
+ }
+ function target(change=false){
+  if(!q('#dp-target'))return;
+  const d=servers[host].drives[+q('#dp-target').value],r=d.rule;
+  if(q('#dp-directory')){
+    if(change)q('#dp-directory').value=(d.path==='/'?'':d.path)+(app==='rad'?'/movies':'/tv');
+    return;
+  }
+  const m=q('#dp-mode').value;
+  q('#dp-auto').hidden=m!=='auto';
+  q('#dp-policy').textContent=m==='watch'?'Read only. Downloads continue normally.':'Pause at or below '+r.pause+' GB. '+(app==='qb'?'Seeding continues. ':'')+(m==='auto'?'Only jobs paused by DiskBeacon will resume.':'Resume jobs manually.');
+  if(change){q('#dp-resume').max=d.cap;q('#dp-resume').value=r.resume;q('#dp-delay').value=r.delay}
+ }
+ function render(){
+  root.querySelectorAll('.dp-tabs button').forEach(el=>{if(el.dataset.view===view)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current')});
+  rail();
+  q('#dp-content').innerHTML=view==='connections'?connections():view==='protection'?protection():overview();
+  if(q('#dp-sample'))preview();
+  target();
+  q('#dp-state').textContent=message||[servers[host].name,selected().name,view,free(selected())+' GB free',desc(selected())[1]].join(', ');
+  message='';
+  paint();
+ }
+ root.addEventListener('change',ev=>{
+   if(ev.target.id==='dp-server'){host=Number(ev.target.value);index=0;expanded=-1;reset();render()}
+   else if(ev.target.id==='dp-drive-select'){index=Number(ev.target.value);expanded=-1;reset();render()}
+   else if(ev.target.id==='dp-mode'||ev.target.id==='dp-target')target(ev.target.id==='dp-target');
+   else if(ev.target.id==='dp-address'){endpoint=ev.target.value;check='';render();q('#dp-address').focus({preventScroll:true})}
+ });
+ root.addEventListener('input',ev=>{
+   if(ev.target.id==='q-limit'){
+     q('#q-amount').textContent=ev.target.value+' GB';
+     q('#q-results').innerHTML=budget(Number(ev.target.value));
+   }
+   if(['dp-prefix','dp-topic'].includes(ev.target.id))preview()});
+ const fail=t=>{q('#dp-error').textContent=t};
+ const readNum=id=>Number(q('#dp-'+id).value);
+ const valid=(...ids)=>ids.every(id=>q('#dp-'+id).value&&q('#dp-'+id).checkValidity());
+ root.addEventListener('click',ev=>{
+  const b=ev.target.closest('button');
+  if(!b)return;
+  const k=b.dataset,d=selected(),s=servers[host];let focus='';
+  if(k.drive!==undefined){index=Number(k.drive);expanded=-1;reset();focus='[data-drive="'+index+'"]'}
+  else if(k.view||k.do==='home'){view=k.view||'overview';reset();expanded=-1;focus='.dp-tabs [data-view="'+view+'"]'}
+  else if(k.folder!==undefined||k.sort||k.do==='growth'){
+   if(k.do==='growth'){sort='delta';expanded=groups(d).indexOf(dataTitle(d));if(expanded<0)expanded=groups(d).findIndex(g=>g.name===dataTitle(d).name)}
+   else if(k.sort)sort=k.sort;
+   else expanded=expanded===+k.folder?-1:+k.folder;
+   q('#dp-folders').innerHTML=folders();paint();
+   const el=q(k.sort?'[data-sort="'+sort+'"]':'[data-folder="'+(k.do==='growth'?expanded:k.folder)+'"]');
+   el.focus({preventScroll:true});
+   if(k.do==='growth')el.scrollIntoView?.({block:'nearest'});
+   return;
+  }
+  else if(k.do==='simulate'){d.restored=!d.restored;focus='[data-do="simulate"]';message=(d.restored?'Recovery simulated. ':'Low space simulated. ')+free(d)+' GB free. '+desc(d)[1]}
+  else if(k.do==='cancel'){reset();if(view!=='connections')view='overview';focus='.dp-tabs [data-view="'+view+'"]'}
+  else if(k.do==='save'){
+   const r={...d.rule};
+   if(!valid('warning','pause'))return fail('Choose amounts between 1 and '+d.cap+' GB.');
+   r.warning=readNum('warning');r.pause=readNum('pause');r.scan=q('#dp-scan').value;r.interval=readNum('interval');
+   r.mount=q('#dp-mount').checked;r.recovery=q('#dp-recovery').checked;
+   if(r.warning<=r.pause)return fail('Set the warning above the critical limit.');
+   if(targets(d).some(key=>s.links[key].mode==='auto')&&r.resume<=r.warning)return fail('The warning must be below the resume level of '+r.resume+' GB.');
+   d.rule=r;view='overview';message='Rules applied to '+d.name;focus='.dp-tabs [data-view="overview"]';
+  }
+  else if(k.do==='add'){stage='picker';notice='';focus='[data-pick]'}
+  else if(k.pick||k.edit){reset();view='connections';app=k.pick||k.edit;stage='setup';check=k.edit?'passed':'';focus='#dp-address'}
+  else if(k.do==='test'){
+   const ok=endpoint==='ok';
+   check=ok?'passed':'failed';message=apps[app].label+(ok?' verified. Settings available.':' unavailable.');focus=ok?(app==='ntfy'?'#dp-prefix':'#dp-target'):'#dp-address';
+  }
+  else if(k.do==='remove'){const label=apps[app].label;delete s.links[app];reset();notice='Connection removed.';message=notice;focus='[data-do="add"]'}
+  else if(k.do==='link'&&check==='passed'){
+   const entry={};const label=apps[app].label;
+   if(app==='ntfy'){
+    const prefix=q('#dp-prefix').value.trim(),topic=q('#dp-topic').value.trim();
+    if(!prefix||!topic)return fail('Enter a server prefix and a topic.');
+    s.prefix=prefix;s.topic=topic;
+   }else{
+    entry.drive=readNum('target');const v=s.drives[entry.drive];
+    if(apps[app].kind==='transfer'){
+     entry.mode=q('#dp-mode').value;
+     if(entry.mode==='auto'){
+      if(!valid('resume','delay')||readNum('resume')<=v.rule.warning||readNum('resume')>=v.cap)return fail('Use a resume level above '+v.rule.warning+' GB and below '+v.cap+' GB, with a delay of 1–60 minutes.');
+      v.rule.resume=readNum('resume');v.rule.delay=readNum('delay');
+     }
+    }else{
+     entry.path=q('#dp-directory').value.trim();entry.track=q('#dp-track').checked;
+     if(!entry.path.startsWith('/'))return fail('Choose a folder starting with /.');
+    }
+    index=entry.drive;
+   }
+   s.links[app]=entry;reset();notice=label+' connected to '+s.name+'.';message=notice;focus='[data-do="home"]';
+  }
+  else return;
+  render();if(focus)q(focus)?.focus({preventScroll:true});
+ });
+ render();
+})();
+</script>
+</div>
+
+<footer>Offline prototype · Changes reset when you reload. The app will show only features that have been implemented and verified.</footer>
+</main></body></html>
