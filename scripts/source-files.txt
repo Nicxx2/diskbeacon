@@ -37,6 +37,9 @@ docs/SECURITY-ACCESSIBILITY.md
 docs/SPACE-POLICY.md
 docs/TESTING.md
 docs/preview.html
+docs/releases/0.1.0/compose.one-drive.yaml
+docs/releases/0.1.0/compose.two-drives.yaml
+docs/releases/0.1.0/sbom.cdx.json
 docs/screenshots/folders.png
 docs/screenshots/overview.png
 docs/screenshots/phone.png
