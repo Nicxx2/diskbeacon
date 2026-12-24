@@ -2,8 +2,20 @@
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-24
+
+### DiskBeacon for Linux
+
+- Monitor available space, inodes and folder growth. Add ntfy alerts independently of download clients. The one-drive Docker configuration is read-only for monitored storage.
+- qBittorrent and SABnzbd controls remain optional and experimental. Keep client safeguards enabled and start with a dry run. [Automatic recovery](docs/PROTECTION.md#private-automatic-recovery) requires dedicated clients and exclusive control.
+- **Upgrade from 0.1.0-rc.1** with the same project, account, configuration, state volume and schema 2 database. No migration or password reset is required. Disable protection and back up the stopped service first. Sign in again after restarting, verify mounts and queues, then review holds before rearming.
+- **Rollback** uses the original version and an independent restore of the [matching stopped backup](docs/GUIDE.md#backup-and-recovery). Do not point an older build at live state.
+- **Qualification limits** include emulated ARM64, pending physical NAS and Portainer testing, independent security and hands-on accessibility reviews, and signed build provenance. Keep the dashboard on loopback or use a trusted tunnel. See [hardware testing](docs/QUALIFICATION.md) and [security and accessibility](docs/SECURITY-ACCESSIBILITY.md).
+
+### Installation and release tooling
+
 - Start with a published Docker image in Compose, Portainer and both quick starts. Set only the storage path. The local build instructions moved to the setup guide.
-- Distinguish Docker Hub sign-in, registry authentication, policy checks and upload failures in release logs. Keep server text and credentials private. This affects future release tooling only.
+- Distinguish Docker Hub sign-in, registry authentication, policy checks and upload failures in release logs. Keep server text and credentials private.
 - Correct the Docker Hub organization login instructions and catch personal tokens with the known prefix before contacting Docker.
 - Check public AMD64 and ARM64 pulls on separate runners. Both must match the verified index, platform and version before stable promotion.
 

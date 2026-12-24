@@ -2,6 +2,16 @@
 
 The original checkpoints used Linux AMD64 with Go 1.26.12, Python 3.12 and Chromium through Playwright 1.62.0. Client tests used isolated simulations or disposable real clients with synthetic data. Application details in [README](../README.md) and test IDs in [TESTING](TESTING.md).
 
+## 0.1.0 release scope
+
+The initial stable version covers the storage dashboard and existing optional connections. The application code is unchanged from 0.1.0-rc.1 apart from its embedded version. Controls are experimental, disabled on startup and require separate opt-in. The simple Docker bind is for observation only. The public installation example stays on a confirmed image until both platform pulls succeed.
+
+**Local preparation, 24 December 2026** · The previous AMD64 and ARM64 binaries matched the published RC1 artifact. D11 passed on native Linux AMD64 and emulated ARM64 with a populated schema 2 database, saved rules and a scan. The checks included restart, independent backup restoration using RC1, marker replacement and SQLite integrity. AMD64 also exercised process suspension. Both new binaries reported `0.1.0`. The authenticated dashboard and footer matched. The screenshot with a visible version was captured again using synthetic readings. The local checker passed 71 Python tests and all 138 required Go results in both coverage and race runs. The private mount lab passed.
+
+**Components** · Go vulnerability checks on both executables returned no findings. The Debian certificate source matched the hash in the notices. The pinned Go builder still contained Expat 2.5.0-1+deb12u5. Debian's Bookworm advisory data identifies 2.5.0-1+deb12u6 as the fix. The final image uses a separate scratch stage. D03 verified the file list and exact CGO-disabled binaries for both local images. Neither runtime image includes Expat. Recheck the upstream builder before subsequent builds.
+
+**Open qualification work** · Native ARM64, physical NAS and power-loss tests, Portainer validation, independent security review, hands-on assistive technology testing and signed provenance remain open for this release. The published digest and checksums identify bytes. They do not establish an independent signature or hardware qualification. The [original checklist](PRE-RELEASE.md#release-decision) still applies to future reviews. Keep production storage read-only and use client-native space safeguards.
+
 ## Candidate verification
 
 **D04–D05 · Public Docker quick start** · Pulled `nicxx2/diskbeacon:0.1.0-rc.1` on Linux AMD64 and checked its index against the original release artifact. Used the matching YAML from both pages with Docker Compose v2.40.3 in a new project. An unset storage path failed validation. With only `BEACON_STORAGE` set to a temporary directory containing a space, the pull, health check, setup-code command and loopback dashboard passed. The storage bind stayed read-only. Removed the test project and its disposable state.

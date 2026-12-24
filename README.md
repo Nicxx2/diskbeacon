@@ -191,10 +191,10 @@ You can use ntfy even if all you run is a backup server. [Add a configuration fi
 
 ## ✨ What’s new
 
-**Trying DiskBeacon for the first time?** Start with storage alone. Add ntfy for alerts, or connect a download client to preview which jobs fit. On shared storage, an unidentified queue entry now blocks new starts and restarts for both clients until the queue is complete and capacity is stable again. [Read the candidate notes](CHANGELOG.md).
+**Trying DiskBeacon for the first time?** Start with storage alone. Add ntfy for alerts, or connect a download client to preview which jobs fit. On shared storage, an unidentified queue entry now blocks new starts and restarts for both clients until the queue is complete and capacity is stable again. [Read the release notes](CHANGELOG.md).
 
 <details>
-<summary><strong>More changes in this candidate</strong></summary>
+<summary><strong>More changes in the 0.1 series</strong></summary>
 
 A drive warning can change while your ntfy server is offline. DiskBeacon now keeps the latest pending alert for each drive. If a download client’s credentials change, DiskBeacon checks the other clients sharing that storage again before sending a command.
 
@@ -202,7 +202,7 @@ Corrected the clock on your NAS? You can scan again without waiting for the old 
 
 Lost contact while editing drive rules? DiskBeacon marks the readings offline and keeps your draft for that drive. Large queues now have **Previous jobs** and **Next jobs** so you can reach every decision.
 
-An interrupted sign-in now has a retry button. The [backup and recovery guide](docs/GUIDE.md#backup-and-recovery) covers restoring a stopped Docker backup into a separate volume. The [pre-release audit](docs/PRE-RELEASE.md) explains who can safely test this build and which checks remain.
+An interrupted sign-in now has a retry button. The [backup and recovery guide](docs/GUIDE.md#backup-and-recovery) covers restoring a stopped Docker backup into a separate volume. See [qualification limits](docs/EVIDENCE.md#010-release-scope) before enabling controls on a NAS.
 
 </details>
 

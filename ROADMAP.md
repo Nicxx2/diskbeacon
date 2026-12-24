@@ -107,7 +107,7 @@ The paired offline lab passed separate and shared control checks on AMD64. Autom
 - [x] Require complete dependency texts, notices in Docker, the reviewed certificate bundle and fresh-build comparisons. Add a stopped Docker recovery rehearsal and validate the printed reset instructions.
 - [x] Verify offline recovery during edits, partial connection checks, long queues and sign-out while choosing a file. Keep U12–U15 in the local checker.
 - [x] Handle backwards scan timestamps and full exclusion lists. Require F08, A28–A29, U16 and the R08 simulated year in their respective checks.
-- [ ] Public readiness remains on hold for the [remaining release gates](docs/EVIDENCE.md#remaining-release-gates). No repository creation, release or image promotion is implied.
+- [ ] Continue the [remaining qualification work](docs/EVIDENCE.md#remaining-release-gates). Track hardware and independent reviews separately from automated release results.
 
 ## Phase 13 · Source preparation
 
@@ -140,7 +140,7 @@ The paired offline lab passed separate and shared control checks on AMD64. Autom
 
 - [x] Prepare `0.1.0-rc.1` locally against the audited development source. Keep schema 2 and monitor-only defaults. Verify the dashboard version, upgrade path, recovery and release installation material. See [candidate evidence](docs/EVIDENCE.md#candidate-verification).
 - [x] Test fast and full CI routing locally, including tag-only artifact preparation. See [D24](docs/TESTING.md). Check hosted results separately for each event.
-- [ ] Confirm the separate public pull jobs on a future authorized release. The RC1 post-publication job failed after the upload, as recorded in [D27](docs/EVIDENCE.md#candidate-verification). Complete the [open release checks](docs/PRE-RELEASE.md#release-decision) before stable distribution.
+- [ ] Confirm the separate public pull jobs on a future authorized release. The RC1 post-publication job failed after the upload, as recorded in [D27](docs/EVIDENCE.md#candidate-verification). See the [0.1.0 release scope](docs/EVIDENCE.md#010-release-scope) and [open checks](docs/PRE-RELEASE.md#release-decision).
 
 ## Deferred integrations and release readiness
 

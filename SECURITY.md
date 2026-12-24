@@ -1,6 +1,6 @@
 # Reporting a security issue
 
-DiskBeacon is in pre-release testing. There is no supported stable release yet. Use [GitHub’s private vulnerability reporting form](https://github.com/Nicxx2/diskbeacon/security/advisories/new) for confidential reports.
+Report issues against the exact DiskBeacon image version or source revision you use. Include the image digest if available. Use [GitHub’s private vulnerability reporting form](https://github.com/Nicxx2/diskbeacon/security/advisories/new) for confidential reports.
 
 ## Report privately
 
