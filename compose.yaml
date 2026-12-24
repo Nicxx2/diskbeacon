@@ -1,7 +1,7 @@
 services:
   diskbeacon:
-    image: diskbeacon:local
-    pull_policy: never
+    image: nicxx2/diskbeacon:0.1.0-rc.1
+    pull_policy: missing
     command:
       - -single-volume
       - /storage/data

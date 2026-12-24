@@ -9,6 +9,7 @@ else:
     import release
     from registry import IMAGE
 
+REPOSITORY = "Nicxx2/diskbeacon"
 PIN = "${DISKBEACON_VERSION:?Set DISKBEACON_VERSION to a published version}"
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,13 +35,52 @@ def check_compose(markdown, template):
 
 
 def hub_template(root):
-    local = (root / "compose.yaml").read_text()
-    expected = local.replace("image: diskbeacon:local", "image: " + IMAGE + ":" + PIN).replace(
-        "pull_policy: never", "pull_policy: missing")
-    if (expected.count(IMAGE+":"+PIN) != 1 or expected.count("pull_policy: missing") != 1
-            or (root/"compose.hub.yaml").read_text() != expected):
-        raise ValueError("Hub template drift. Only the image and pull policy may change")
-    return expected
+    template = (root/"compose.hub.yaml").read_text()
+    if template.count("    image: " + IMAGE + ":" + PIN + "\n") != 1 or template.count("    pull_policy: missing\n") != 1:
+        raise ValueError("Hub template requires a version and pull_policy: missing")
+    return template
+
+
+def banner(version):
+    label = "Release candidate" if "-rc." in version else "Release"
+    return f"> **{label} {version}**"
+
+
+def public_install(root):
+    """The public pin stays on the last verified image during release preparation."""
+    yaml = (root/"compose.yaml").read_text()
+    tags = re.findall(r"^    image: " + re.escape(IMAGE) + r":(\S+)$", yaml, re.M)
+    if len(tags) != 1:
+        raise ValueError("Pin a single DiskBeacon image")
+    version = release.tag_version("v"+tags[0])
+    if version not in dict(release.HEADING.findall((root/"CHANGELOG.md").read_text())):
+        raise ValueError("No release notes for the public image")
+    if yaml != hub_template(root).replace(PIN, version):
+        raise ValueError("Only the Hub version placeholder may differ from compose.yaml")
+    for name in ("README.md", "DOCKERHUB.md"):
+        page = (root/name).read_text()
+        check_compose(page, yaml)
+        lines = page.splitlines()
+        for line in (f"docker pull {IMAGE}:{version}", "BEACON_STORAGE=/srv/archive",
+                     "docker compose config -q", "docker compose pull diskbeacon", "docker compose up -d --wait",
+                     "docker compose exec diskbeacon /diskbeacon -data /data/state -setup-code"):
+            if lines.count(line) != 1:
+                raise ValueError(f"{name} missing or repeated quick-start step: {line}")
+        if page.count(banner(version)) != 1 or any(term in page for term in (
+                "diskbeacon:local", "docker build ", "pull_policy: never", IMAGE+":latest", "DISKBEACON_VERSION")):
+            raise ValueError(f"Review {name} image and version")
+        if name == "DOCKERHUB.md":
+            links = re.findall(r"\]\(([^)]+)\)", page)
+            raw = f"https://raw.githubusercontent.com/{REPOSITORY}/v{version}"
+            ref = f"https://github.com/{REPOSITORY}/blob/v{version}"
+            if raw+"/docs/screenshots/overview.png" not in links or ref+"/docs/GUIDE.md" not in links:
+                raise ValueError("Missing versioned Hub screenshot or guide")
+            for link in links:
+                if (not link.startswith(("https://", "http://127.0.0.1:8787"))
+                        or ("raw.githubusercontent.com/" in link and not link.startswith(raw+"/"))
+                        or ("/blob/" in link and not link.startswith(ref+"/"))):
+                    raise ValueError("Review Hub screenshot and documentation links")
+    return version, yaml
 
 
 def render(destination, version, repository, root=ROOT):
@@ -48,36 +88,19 @@ def render(destination, version, repository, root=ROOT):
     release.tag_version("v"+version)
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9-]*/[a-zA-Z0-9_][a-zA-Z0-9_.-]*", repository):
         raise ValueError("Invalid source repository")
-    local = (root/"compose.yaml").read_text()
+    current, _ = public_install(root)
     yaml = hub_template(root).replace(PIN, version)
-    label = "Release candidate" if "-rc." in version else "Release"
     ref = f"https://github.com/{repository}/blob/v{version}"
     raw = f"https://raw.githubusercontent.com/{repository}/v{version}"
-    install = (f"**{label} {version}** · Linux AMD64 and ARM64 · "
-               f"[{IMAGE}](https://hub.docker.com/r/{IMAGE})\n\n"
-               "Use a recent Docker Compose v2. Save the example below as `compose.yaml`.")
     pages = {"compose.yaml": yaml, "dockerhub-short.txt": (root/"dockerhub-short.txt").read_text()}
     for name in ("README.md", "DOCKERHUB.md"):
-        source = (root/name).read_text()
-        check_compose(source, local)
-        body, count = re.subn(r"<!-- source-start -->.*?<!-- source-end -->", install, source, flags=re.S)
-        body = body.replace(local, yaml).replace("Use the supplied `compose.yaml` or copy it here.\n\n", "")
-        body = body.replace("Build `diskbeacon:local` on the same Docker engine first. ", "")
-        body = body.replace(" Leave automatic image pulling off for this private build.", "")
-        if count != 1 or any(term in body for term in ("diskbeacon:local", "docker build ", "pull_policy: never")):
-            raise ValueError("Review release install copy")
+        body = (root/name).read_text().replace(IMAGE+":"+current, IMAGE+":"+version)
+        body = body.replace(banner(current), banner(version))
         if name == "DOCKERHUB.md":
-            body = body.replace("## Quick start with Docker Compose",
-                                f"![DiskBeacon dashboard]({raw}/docs/screenshots/overview.png)\n\n"
-                                f"[Setup and upgrades]({ref}/docs/GUIDE.md) · "
-                                f"[Download protection]({ref}/docs/PROTECTION.md)\n\n"
-                                "## Quick start with Docker Compose")
+            body = body.replace(f"https://raw.githubusercontent.com/{REPOSITORY}/v{current}/", raw+"/")
+            body = body.replace(f"https://github.com/{REPOSITORY}/blob/v{current}/", ref+"/")
+            body = body.replace(f"](https://github.com/{REPOSITORY})", f"](https://github.com/{repository})")
         else:
-            body, banners = re.subn(r"^> \*\*[^*\n]+ · Build from source\*\*", f"> **{label} {version}**",
-                                     body, flags=re.M)
-            if banners != 1:
-                raise ValueError("Review release README version banner")
-            body = body.replace("Docker Hub draft", "Docker Hub")
             # The standalone README ships without the source tree. Pin local
             # assets and documents to the tag, keeping fragments and URLs intact.
             def pinned(match):
@@ -94,15 +117,9 @@ def render(destination, version, repository, root=ROOT):
 
 
 def check(root=ROOT):
-    hub_template(root)
+    _, yaml = public_install(root)
     files = {name: (root / name).read_bytes() for name in LIMITS}
     check_lengths(files)
-    yaml = (root / "compose.yaml").read_text()
-    for name in ("README.md", "DOCKERHUB.md"):
-        try:
-            check_compose((root / name).read_text(), yaml)
-        except ValueError as error:
-            raise ValueError(f"{name} {error}") from error
     env = (root / ".env.example").read_text()
     if not re.search(r"^BEACON_STORAGE=/[^/\n]", env, re.M):
         raise ValueError("provide a non-root sample storage path")

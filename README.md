@@ -8,7 +8,9 @@
 
 [See it in action](#see-it-in-action) · [Docker Compose](#docker-compose) · [Portainer](#portainer) · [Setup guide](docs/GUIDE.md) · [Changelog](CHANGELOG.md)
 
-> **Release candidate 0.1.0-rc.1 · Build from source** · [Run with Docker](#docker-compose) or [try a sample folder on Linux](docs/GUIDE.md#try-it-locally). If you have an earlier install, [keep your current state and configuration](docs/GUIDE.md#upgrading-an-earlier-install) before switching builds.
+> **Release candidate 0.1.0-rc.1** · Linux AMD64 and ARM64 · [Docker Hub tags](https://hub.docker.com/r/nicxx2/diskbeacon/tags)
+
+[Install with Docker](#docker-compose) or [try a sample folder on Linux](docs/GUIDE.md#try-it-locally). Already running DiskBeacon? [Back up your state and configuration](docs/GUIDE.md#upgrading-an-earlier-install) before switching images.
 
 ## See it in action
 
@@ -65,29 +67,27 @@ For a real local reading on Linux AMD64 or ARM64, run `sh try-local.sh` from the
 
 ## Docker Compose
 
-<!-- source-start -->
-The Docker Hub repository is [nicxx2/diskbeacon](https://hub.docker.com/r/nicxx2/diskbeacon). For a local image, run this command from the DiskBeacon source directory on a Linux Docker host with BuildKit and Compose v2.
+Use a recent Docker Compose v2 on Linux. The example monitors one folder and its filesystem. It mounts the folder read-only and stores your account and history in a separate Docker volume. No download client or external account is required.
+
+**Just want the image?** You can pull it directly. Compose also pulls this version in step 3.
 
 ```sh
-docker build --label "org.opencontainers.image.version=$(cat VERSION)" -t diskbeacon:local .
+docker pull nicxx2/diskbeacon:0.1.0-rc.1
 ```
 
-**When a version is published**, you can skip the build and use [compose.hub.yaml](compose.hub.yaml) as `compose.yaml`. Set `DISKBEACON_VERSION` in `.env` to an exact [published tag](https://hub.docker.com/r/nicxx2/diskbeacon/tags) without a leading `v`. The YAML below is for a local build. Keep the same Compose project and state volume when switching.
-<!-- source-end -->
-
-Set **one required value** in a file named `.env` beside `compose.yaml`. Replace the example with an existing absolute directory on the Docker host. Verify the correct disk is mounted first. Never choose `/` or a directory containing DiskBeacon’s private state.
+**1. Choose a folder.** In a new project directory, create a file named `.env` with this one line. Replace the example with an existing absolute path on the Docker host. Check that the right drive is mounted and UID 65532 can read and traverse the folder. Never use `/` or a directory containing DiskBeacon’s private state.
 
 ```dotenv
 BEACON_STORAGE=/srv/archive
 ```
 
-Use the supplied `compose.yaml` or copy it here.
+**2. Save this as `compose.yaml`** beside `.env`. You can leave the server and drive names at their defaults or set `BEACON_SERVER` and `BEACON_DRIVE` in the same file.
 
 ```yaml
 services:
   diskbeacon:
-    image: diskbeacon:local
-    pull_policy: never
+    image: nicxx2/diskbeacon:0.1.0-rc.1
+    pull_policy: missing
     command:
       - -single-volume
       - /storage/data
@@ -118,31 +118,33 @@ volumes:
   diskbeacon_state:
 ```
 
-Start DiskBeacon with Docker Compose v2. After the health check passes, read your one-time setup code in the terminal.
+**3. Start DiskBeacon.** Run these commands in the project directory. The last command prints the one-time setup code for a new installation.
 
 ```sh
+docker compose config -q
+docker compose pull diskbeacon
 docker compose up -d --wait
 docker compose exec diskbeacon /diskbeacon -data /data/state -setup-code
 ```
 
-Open [DiskBeacon on this machine](http://127.0.0.1:8787). Paste the code, choose a username and save a password of 12 to 128 characters. Next time you’ll need only your username and password. Keep both the code and password out of YAML, stack variables and logs.
+**4. Create your administrator account.** Open [http://127.0.0.1:8787](http://127.0.0.1:8787) on the Docker host. Paste the code, choose a username and set a password of 12 to 128 characters. Keep the code and password out of YAML, stack variables and logs.
 
-If the connection drops during setup, choose **Retry dashboard**. DiskBeacon checks the session without creating another account. **If an existing installation asks you to create an administrator, stop and check the original project and state volume.**
+**Using a remote NAS or VPS?** The port is private to the server. On your computer, replace `user@your-nas` with your SSH login and run the following command. Leave it running and open the same local link on your computer. Keep this HTTP port off the public internet.
 
-Keep the dashboard on loopback or use the SSH tunnel below. Use a trusted browser profile. If **Retry sign out** appears, the dashboard is hidden but the server may still have an active session. Retry before leaving a shared device.
+```sh
+ssh -N -L 8787:127.0.0.1:8787 user@your-nas
+```
 
-**Using a remote NAS?** The port is private to the server. From your computer, use `ssh -N -L 8787:127.0.0.1:8787 user@your-nas` with your own SSH login, then open the same link. Keep the tunnel open while you use the dashboard.
-
-The container runs as UID 65532 with a read-only filesystem. It needs permission to read the selected folder. Account settings, rules, scans and history live in the private named volume. **Keep that volume when updating.** For optional labels, see [the example environment file](.env.example).
+If setup loses the connection, choose **Retry dashboard** to check your session. **If a previous installation asks for a new administrator, stop and check the original project and state volume.** Keep both when updating. If **Retry sign out** appears, the dashboard is hidden but the session may still be active. Retry before leaving a shared device.
 
 ## Portainer
 
 <details>
 <summary><strong>Use the same YAML in a Portainer stack</strong></summary>
 
-Build `diskbeacon:local` on the same Docker engine first. In **Stacks → Add stack → Web editor**, paste the YAML above and set `BEACON_STORAGE` under **Environment variables**. Optionally set `BEACON_SERVER` and `BEACON_DRIVE` to friendly names. Use a standalone Docker stack with Compose support. Leave automatic image pulling off for this private build.
+Use **Stacks → Add stack → Web editor** on a standalone Docker endpoint with Compose support. Paste the YAML above and add `BEACON_STORAGE` under **Environment variables**. Set it to the existing folder on the Docker host. You can also set `BEACON_SERVER` and `BEACON_DRIVE` here. Deploy the stack and wait for the container to become healthy.
 
-After starting the stack, find the container name in Portainer. From the Docker host terminal, replace `CONTAINER_NAME` in the command below.
+Find the container name in Portainer. In a terminal on the Docker host, replace `CONTAINER_NAME` below, then follow step 4. The image has no interactive shell.
 
 ```sh
 docker exec CONTAINER_NAME /diskbeacon -data /data/state -setup-code
@@ -175,7 +177,7 @@ Working on an SSD and finishing on a hard drive? Start with the [two-drive examp
 
 ## 🔔 Want a heads-up on your phone?
 
-You can use ntfy even if all you run is a backup server. [Configure your server and topic](docs/GUIDE.md#optional-connections), then choose **Connections → Add connection → ntfy**. Test the connection, send a test message if you want to check delivery, and save. No external service is contacted on a fresh install.
+You can use ntfy even if all you run is a backup server. [Add a configuration file to the one-drive setup](docs/GUIDE.md#adding-more-drives-or-ntfy-to-a-quick-start-install), [configure your server and topic](docs/GUIDE.md#optional-connections), then choose **Connections → Add connection → ntfy**. Test the connection, send a test message if you want to check delivery, and save. No external service is contacted on a fresh install.
 
 <details>
 <summary><strong>More drives, optional connections and troubleshooting</strong></summary>
@@ -191,6 +193,9 @@ You can use ntfy even if all you run is a backup server. [Configure your server 
 
 **Trying DiskBeacon for the first time?** Start with storage alone. Add ntfy for alerts, or connect a download client to preview which jobs fit. On shared storage, an unidentified queue entry now blocks new starts and restarts for both clients until the queue is complete and capacity is stable again. [Read the candidate notes](CHANGELOG.md).
 
+<details>
+<summary><strong>More changes in this candidate</strong></summary>
+
 A drive warning can change while your ntfy server is offline. DiskBeacon now keeps the latest pending alert for each drive. If a download client’s credentials change, DiskBeacon checks the other clients sharing that storage again before sending a command.
 
 Corrected the clock on your NAS? You can scan again without waiting for the old timestamp to pass. If your list of [download exclusions fills up](docs/PROTECTION.md#when-the-exclusion-list-is-full), DiskBeacon shows how to make room. It keeps exclusions for job identities it can still match in your saved queues.
@@ -198,6 +203,8 @@ Corrected the clock on your NAS? You can scan again without waiting for the old 
 Lost contact while editing drive rules? DiskBeacon marks the readings offline and keeps your draft for that drive. Large queues now have **Previous jobs** and **Next jobs** so you can reach every decision.
 
 An interrupted sign-in now has a retry button. The [backup and recovery guide](docs/GUIDE.md#backup-and-recovery) covers restoring a stopped Docker backup into a separate volume. The [pre-release audit](docs/PRE-RELEASE.md) explains who can safely test this build and which checks remain.
+
+</details>
 
 **Before upgrading**, keep your original project name, volume, configuration and a stopped backup. Omit unused settings instead of setting individual flags or paths to JSON `null`. Keep credentials outside monitored folders. [Read the upgrade notes](docs/GUIDE.md#upgrading-an-earlier-install).
 
@@ -218,7 +225,7 @@ Earlier work added shared download budgets, selective holds, first-run admin set
 
 ## Development
 
-[Build and test locally](docs/GUIDE.md#development) · [Agent instructions](AGENTS.md) · [Test register](docs/TESTING.md) · [Verification results](docs/EVIDENCE.md) · [Release guide](docs/RELEASES.md) · [Docker Hub draft](DOCKERHUB.md)
+[Build and test locally](docs/GUIDE.md#development) · [Agent instructions](AGENTS.md) · [Test register](docs/TESTING.md) · [Verification results](docs/EVIDENCE.md) · [Release guide](docs/RELEASES.md) · [Docker Hub overview](DOCKERHUB.md)
 
 [Contribute](CONTRIBUTING.md) · [Report a security issue privately](SECURITY.md)
 

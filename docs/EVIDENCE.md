@@ -4,6 +4,10 @@ The original checkpoints used Linux AMD64 with Go 1.26.12, Python 3.12 and Chrom
 
 ## Candidate verification
 
+**D04–D05 · Public Docker quick start** · Pulled `nicxx2/diskbeacon:0.1.0-rc.1` on Linux AMD64 and checked its index against the original release artifact. Used the matching YAML from both pages with Docker Compose v2.40.3 in a new project. An unset storage path failed validation. With only `BEACON_STORAGE` set to a temporary directory containing a space, the pull, health check, setup-code command and loopback dashboard passed. The storage bind stayed read-only. Removed the test project and its disposable state.
+
+The published AMD64 image and the matching ARM64 manifest under emulation passed D01, D04 and D17 with isolated storage. The versioned dashboard screenshot matched the reviewed file. `scripts/docs.py` checked both pages, the pinned image and the separate version-variable template. The Docker Hub short and long descriptions used 94 and 8,793 UTF-8 bytes including newlines. Portainer and native ARM64 were not exercised in this check.
+
 **D27 · RC1 publication and public pulls, 24 December 2026** · The [version job](https://github.com/Nicxx2/diskbeacon/actions/runs/51531474624/job/159310555004) verified the upload of [0.1.0-rc.1](https://hub.docker.com/r/nicxx2/diskbeacon/tags) before the second platform pull failed with `cannot overwrite digest`. The public index matched the original artifact at `sha256:28be0f9bd8a0a68260c5ae404fcdc68b288a3d397e409df5c4d7c002f5706376`. Both platform manifests matched byte for byte, all eight config and layer digests were present and `latest` was absent.
 
 - Reversing the pull order on a classic Docker store reproduced the failure on AMD64. With the local index reference cleared between platforms, both pulls and the new architecture and version checks passed. The updated matrix gives each platform a separate runner. The original tagged run remains failed. The new matrix still needs a hosted run.

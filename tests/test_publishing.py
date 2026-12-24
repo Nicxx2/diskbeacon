@@ -525,6 +525,8 @@ class ReleaseEnvironment(unittest.TestCase):
                     docs.check_compose(page, yaml)
                     self.assertNotIn("diskbeacon:local", page)
                     self.assertNotIn("docker build ", page)
+                    self.assertEqual(page.splitlines().count("docker pull nicxx2/diskbeacon:"+v), 1)
+                    self.assertIn(docs.banner(v), page)
                 self.assertIn("/example/local/v"+v+"/docs/screenshots", (root/"DOCKERHUB.md").read_text())
                 self.assertIn("BEACON_STORAGE", yaml)
                 self.assertIn("diskbeacon_state:/data", yaml)

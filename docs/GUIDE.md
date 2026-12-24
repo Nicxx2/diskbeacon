@@ -2,7 +2,7 @@
 
 [Back to the quick start](../README.md#docker-compose) · [First sign-in](#first-sign-in) · [Forgot your password?](#password-recovery) · [Upgrade guide](#upgrading-an-earlier-install)
 
-A local Linux storage dashboard with optional alerts, download estimates and opt-in protection. Run the candidate from source or build the Docker image locally.
+A local Linux storage dashboard with optional alerts, download estimates and opt-in protection. [Pull the published Docker image](#using-a-published-docker-image) or run a local build.
 
 ## Try it locally
 
@@ -87,12 +87,23 @@ For the older bind-mounted setup, use `docker compose -f compose.config.yaml` an
 
 ## Using a published Docker image
 
-The source quick start works without a published image. For a registry install, check the [available DiskBeacon versions](https://hub.docker.com/r/nicxx2/diskbeacon/tags) and choose an exact tag without a leading `v`. A repository page alone is no proof that an image is available.
+The [one-drive quick start](../README.md#docker-compose) and [compose.yaml](../compose.yaml) use a published image. Supply just `BEACON_STORAGE` in your private `.env` file or Portainer stack. The path must be an existing absolute directory on the Docker host. Verify the drive is mounted before starting.
 
-1. For a new installation, save [compose.hub.yaml](../compose.hub.yaml) as `compose.yaml`. For an existing named-volume installation, back up first and preserve the original project name, custom settings and volume. Do not switch a bind-mounted installation to this template.
-2. Set `BEACON_STORAGE` to an existing absolute path and `DISKBEACON_VERSION` to the published version in the same private `.env` file. In Portainer set the same two variables on the stack. The release-specific Compose example already has the version filled in and needs only the storage path.
-3. Validate with `docker compose config -q`. Pull using `docker compose pull diskbeacon`, then run `docker compose up -d --wait`. Follow [first sign-in](#first-sign-in) on a new installation. An existing account should still work.
-4. To update, back up and review the release notes before changing the version. Keep the old image digest and matching stopped backup for rollback. The `latest` tag can change after a stable promotion. Pinning a version keeps upgrades deliberate.
+1. For a fresh install, save the quick-start YAML as `compose.yaml`. For an existing installation, stop and back up first. Keep the same Compose project name, custom settings and state volume. Do not switch a bind-mounted installation to this template.
+2. Run `docker compose config -q`, then `docker compose pull diskbeacon` and `docker compose up -d --wait`. Follow [first sign-in](#first-sign-in) on a new installation. An existing account should still work.
+3. For an upgrade, review the release notes, check the [published tags](https://hub.docker.com/r/nicxx2/diskbeacon/tags) and edit the image tag after taking a stopped backup. Keep the old image digest and matching backup for rollback. Use a specific version without the Git tag’s leading `v`. The unversioned image name requests `latest`, which is reserved for stable releases.
+
+**Prefer a version variable?** The separate [compose.hub.yaml](../compose.hub.yaml) template requires `DISKBEACON_VERSION` as well as `BEACON_STORAGE`. Use that template if your stack already manages its version this way. The quick-start YAML pins the image directly and ignores `DISKBEACON_VERSION`.
+
+### Build a local Docker image
+
+For development, run this from the source directory on a Linux host with BuildKit. In a separate project directory, copy the quick-start YAML and replace the image line with `image: diskbeacon:local` and the pull policy with `pull_policy: never`. Keep your test storage and state separate from any existing installation.
+
+```sh
+docker build --label "org.opencontainers.image.version=$(cat VERSION)" -t diskbeacon:local .
+```
+
+Set `BEACON_STORAGE` in the test project’s `.env` and run `docker compose up -d --wait` there. Skip the pull command for a local build. Use the same first sign-in steps.
 
 ## Docker with a configuration file
 

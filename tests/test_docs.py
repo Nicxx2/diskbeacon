@@ -9,9 +9,11 @@ class DocumentationTests(unittest.TestCase):
     def test_build_and_setup(self):
         from scripts.docs import ROOT
         build = 'docker build --label "org.opencontainers.image.version=$(cat VERSION)" -t diskbeacon:local .'
+        self.assertEqual((ROOT/"docs/GUIDE.md").read_text().splitlines().count(build), 1)
         for path in ("README.md","DOCKERHUB.md"):
             page = (ROOT/path).read_text().splitlines()
-            self.assertEqual(page.count(build), 1)
+            self.assertNotIn(build, page)
+            self.assertEqual(page.count("docker compose pull diskbeacon"), 1)
             self.assertEqual(page.count("docker compose up -d --wait"), 1)
         dockerfile = (ROOT/"Dockerfile").read_text()
         self.assertIn("COPY --chmod=0444 THIRD_PARTY_NOTICES.txt /THIRD_PARTY_NOTICES.txt", dockerfile)
@@ -22,6 +24,46 @@ class DocumentationTests(unittest.TestCase):
         rules = (ROOT/".dockerignore").read_text().splitlines()
         self.assertEqual(rules[0], "**")
         self.assertEqual(set(rules[1:]), allowed)
+
+    def test_public_quick_start(self):
+        from scripts import docs
+        from pathlib import Path
+        import tempfile
+        import shutil
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            for name in ("README.md", "DOCKERHUB.md", "compose.yaml", "compose.hub.yaml", "CHANGELOG.md"):
+                shutil.copyfile(docs.ROOT/name, root/name)
+            version, yaml = docs.public_install(root)
+            image = "nicxx2/diskbeacon:" + version
+            self.assertIn("image: "+image+"\n", yaml)
+            self.assertIn("pull_policy: missing", yaml)
+            self.assertNotIn("DISKBEACON_VERSION", yaml)
+            self.assertIn("BEACON_STORAGE:?", yaml)
+            for file in ("README.md", "DOCKERHUB.md"):
+                original = (root/file).read_text()
+                check_compose(original, yaml)
+                for bad in (original.replace(image, "diskbeacon:local"),
+                            original.replace("docker pull "+image, "docker pull nicxx2/diskbeacon"),
+                            original.replace("create_host_path: false", "create_host_path: true"),
+                            original.replace("docker compose pull diskbeacon", "docker compose build"),
+                            original.replace("BEACON_STORAGE=/srv/archive", "STORAGE=/srv/archive"),
+                            original.replace("127.0.0.1:8787:8787", "8787:8787")):
+                    with self.subTest(page=file), self.assertRaises(ValueError):
+                        (root/file).write_text(bad)
+                        docs.public_install(root)
+                (root/file).write_text(original)
+            hub = root/"DOCKERHUB.md"
+            body = hub.read_text()
+            for wrong in ("../", "https://raw.githubusercontent.com/example/local/v0.0.1/"):
+                hub.write_text(body.replace(f"https://raw.githubusercontent.com/{docs.REPOSITORY}/v{version}/", wrong))
+                with self.assertRaises(ValueError):
+                    docs.public_install(root)
+            hub.write_text(body)
+            for bad in ("latest", "v"+version, "0.1.0-dev", "999.0.0"):
+                with self.subTest(tag=bad), self.assertRaises(ValueError):
+                    (root/"compose.yaml").write_text(yaml.replace(image, "nicxx2/diskbeacon:"+bad))
+                    docs.public_install(root)
 
     def test_optimized_checks_refused(self):
         for script in ("scripts/clients.py","tests/browser.py","scripts/check.py"):

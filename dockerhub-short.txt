@@ -1,1 +1,1 @@
-Lightweight self-hosted storage monitoring, smart download protection and ntfy alerts.
+Self-hosted disk monitoring with ntfy alerts and optional qBittorrent and SABnzbd protection.
