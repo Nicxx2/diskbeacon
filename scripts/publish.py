@@ -171,14 +171,31 @@ def main():
     print("Verified", args.mode, registry.IMAGE, version, expected)
 
 
+def failure_message(error):
+    # Keep server replies, signed URLs and credentials out of Actions logs.
+    # A prefix match would also allow untrusted text after the approved phrase.
+    if type(error) is registry.RegistryFailure:
+        return str(error)
+    if type(error) is ValueError and str(error) in {
+        "Review registry history and Git tags", "Existing version has different bytes",
+        "Tag or main ancestry mismatch", "Release metadata mismatch", "Untrusted upload location",
+        "Repository or tag protection differs from the reviewed policy", "Unrecognised latest digest",
+        "Git release history and changelog disagree", "Protected tag context required",
+        "Missing protected credential", "Invalid protected credential format",
+        "Use a Docker organization access token for nicxx2",
+        "Expected a new protected tag", "Tag no longer present", "Promotion disabled",
+        "Only stable releases can be promoted", "Wrong release input", "Release provenance mismatch",
+        "Ambiguous empty repository", "Inconsistent version lookup", "Inconsistent latest lookup",
+        "Blob upload refused", "Unconfirmed blob upload", "Cannot verify registry blob",
+        "Unconfirmed manifest upload", "Unconfirmed release platform", "Cannot verify registry manifest",
+        "Invalid upload location", "Index verification failed", "Platform verification failed",
+    }:
+        return str(error)
+    return "Check release inputs, repository policy and verified digests before retrying"
+
+
 if __name__ == "__main__":
     try:
         main()
     except Exception as error:
-        # Never print server errors, signed URLs, headers or authentication responses.
-        message = str(error) if type(error) is ValueError and str(error).isprintable() and (
-            str(error).startswith(("Review registry history", "Existing version has different bytes",
-                                   "Tag or main ancestry mismatch", "Release metadata mismatch",
-                                   "Repository or tag protection", "Unrecognised latest digest",
-                                   "Git release history", "Protected tag context"))) else "Check credentials, tag, policy and verified digests before retrying"
-        raise SystemExit("Release stopped. " + message) from None
+        raise SystemExit("Release stopped. " + failure_message(error)) from None

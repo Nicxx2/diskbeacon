@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Distinguish Docker Hub sign-in, registry authentication, policy checks and upload failures in release logs. Keep server text and credentials private. This affects future release tooling only.
+- Correct the Docker Hub organization login instructions and catch personal tokens with the known prefix before contacting Docker.
+- Check public AMD64 and ARM64 pulls on separate runners. Both must match the verified index, platform and version before stable promotion.
+
 ## [0.1.0-rc.1] - 2026-12-23
 
 ### First release candidate

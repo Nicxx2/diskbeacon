@@ -2,7 +2,7 @@
 
 ## Development status
 
-The first release candidate is being verified locally. The original checklist below describes the full requirements. An open box can contain working code with remaining acceptance checks. See [the evidence log](docs/EVIDENCE.md) and [current feature scope](README.md). No phase completion implies a public release or authority to write to a remote service.
+The first release candidate is available on [Docker Hub](https://hub.docker.com/r/nicxx2/diskbeacon/tags). The original checklist below describes the full requirements. An open box can contain working code with remaining acceptance checks. See [the evidence log](docs/EVIDENCE.md) and [current feature scope](README.md). No phase completion implies a public release or authority to write to a remote service.
 
 | Phase | Current capability | Open gate |
 | --- | --- | --- |
@@ -124,7 +124,7 @@ The paired offline lab passed separate and shared control checks on AMD64. Autom
 
 - [x] Prepare protected workflows for nicxx2/diskbeacon. Keep a working local installation and generate version-pinned release copy. Cover D19–D22 and P03 in the checker.
 - [x] Verify hosted CI on the initial public source, both tag-only environments and the live version immutability rule. Recheck controls before every release.
-- [ ] After separate permission, verify credentials, the actual release and public pulls. Review stable promotion separately. See [the release procedure](docs/RELEASES.md#github-actions-and-docker-hub).
+- [x] Confirm RC1 publication with the organization credential and verify both public pulls separately. Stable promotion needs separate review. See [the release procedure](docs/RELEASES.md#github-actions-and-docker-hub).
 
 ## Phase 16 · Private automatic recovery
 
@@ -140,7 +140,7 @@ The paired offline lab passed separate and shared control checks on AMD64. Autom
 
 - [x] Prepare `0.1.0-rc.1` locally against the audited development source. Keep schema 2 and monitor-only defaults. Verify the dashboard version, upgrade path, recovery and release installation material. See [candidate evidence](docs/EVIDENCE.md#candidate-verification).
 - [x] Test fast and full CI routing locally, including tag-only artifact preparation. See [D24](docs/TESTING.md). Check hosted results separately for each event.
-- [ ] Verify hosted CI on the exact candidate revision and close the [open release checks](docs/PRE-RELEASE.md#release-decision) before distribution. Keep candidate publication separate from stable promotion.
+- [ ] Confirm the separate public pull jobs on a future authorized release. The RC1 post-publication job failed after the upload, as recorded in [D27](docs/EVIDENCE.md#candidate-verification). Complete the [open release checks](docs/PRE-RELEASE.md#release-decision) before stable distribution.
 
 ## Deferred integrations and release readiness
 

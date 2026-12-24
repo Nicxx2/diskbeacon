@@ -12,7 +12,7 @@
 | Compatible fix | 0.1.1 | v0.1.1 | 0.1.1 | Same policy |
 | Compatible feature | 0.2.0 | v0.2.0 | 0.2.0 | Same policy |
 
-These examples are unpublished. Use the approved public image namespace only after the owner has confirmed it. Use exactly one lowercase `v` for Git, none for images or VERSION. Use numeric versions without leading zeros. Project prereleases use `-rc.N` starting at 1. No build suffixes. Keep a single forward-moving release line initially.
+The [first candidate](https://hub.docker.com/r/nicxx2/diskbeacon/tags) is published. The stable versions above are examples. Use exactly one lowercase `v` for Git, none for images or VERSION. Use numeric versions without leading zeros. Project prereleases use `-rc.N` starting at 1. No build suffixes. Keep a single forward-moving release line initially.
 
 Use patch for compatible fixes and minor for features. Before 1.0, advance the minor for a breaking change and flag required migration prominently. From 1.0, increment major for incompatible API, configuration, defaults or data changes. Reset lower components. Document compatibility for Compose, environment variables, API responses, stored state and automation policies.
 
@@ -87,7 +87,10 @@ For an extra rehearsal, select **Actions → DiskBeacon CI → Run workflow** on
 ```
 
 4. Create two protected GitHub environments named `dockerhub-version` and `dockerhub-latest`. Select **Tags** matching `v*` only, with no branches. Disable administrator bypass. Require a separate approval for each operation. In a solo project, select the owner as required reviewer and leave **Prevent self-review** off so the owner can approve a run they started. This gives one person two manual checkpoints. For independent approval, add a second trusted reviewer and enable **Prevent self-review**. If the required approval controls are unavailable, leave the corresponding switch unset.
-5. Give each environment its own **environment secret** named `DOCKERHUB_TOKEN` for the `nicxx2` account. Use expiring Docker Hub personal access tokens with the smallest available read and write permissions, no delete access. A personal token may reach other repositories in the account. Never place tokens in chat, workflows, repository variables, Compose or source. PR verification needs no Docker Hub secret. Rotate credentials separately.
+5. The publisher signs in to both Docker Hub and the registry as the **`nicxx2` organization**. For each enabled environment, generate a separate expiring [organization access token](https://docs.docker.com/security/access-tokens/organization-access-tokens/) in Docker Home under **nicxx2 → Identity & auth → Access tokens**. A personal token requires the individual Docker ID and cannot be paired with this organization login.
+   - Add only the `diskbeacon` repository. Grant **Image Push** (includes pull), **Repository Read** for the immutable tag policy and **Tag Read** for the empty repository check. See [Docker's scope reference](https://docs.docker.com/security/access-tokens/reference/). Leave delete, admin and organization-wide access off.
+   - Save only the token value in the corresponding GitHub **environment secret** named `DOCKERHUB_TOKEN`. Candidates need only `dockerhub-version`. Configure a distinct token for `dockerhub-latest` before an approved stable promotion. Never place tokens in chat, workflows, repository variables, Compose or source. PR verification needs no Docker Hub secret.
+   - If organization tokens are unavailable, stop and review the login design. Enabling OIDC in Docker alone cannot change an existing tagged workflow. Keep the existing tag and verified build.
 6. Only once publishing is authorised, configure these **repository variables**. Keep the toggles absent until their individual checks and approvals are complete.
 
 | Variable | Value | Effect |
@@ -98,7 +101,7 @@ For an extra rehearsal, select **Actions → DiskBeacon CI → Run workflow** on
 
 ### Before and after a release
 
-- Treat approval as permission to execute the tagged workflow with its environment secret. Check the commit, workflow and scripts before each approval. The two personal tokens allow separate revocation. Neither limits the holder to a single tag. Only approve runs from trusted code.
+- Treat approval as permission to execute the tagged workflow with its environment secret. Check the commit, workflow and scripts before each approval. The two organization tokens allow separate revocation. Neither limits the holder to a single tag. Only approve runs from trusted code.
 - First run the hosted checks without credentials. Verify the runner supports isolated subordinate user and mount namespaces, Docker, the expected OCI export and the fixed client versions. An unavailable test blocks release. Keep all isolation checks intact.
 - Use `python3 -B scripts/release.py --suggest candidate` locally. Set VERSION and the actual release notes by review. Use one protected, annotated Git tag such as `v0.1.0-rc.1` for the corresponding Docker tag `0.1.0-rc.1`. Never push a tag as a test. Authorise one version at a time. GitHub concurrency can replace pending runs. The shared release group does not cancel an active write.
 - Review the verified artifact in the tag run before approval. It contains the OCI layout, checksums, CycloneDX inventory and version-specific installation copy. The index records the source commit and version. This is digest verification. Independent signed provenance remains a separate release requirement.
@@ -109,7 +112,15 @@ For an extra rehearsal, select **Actions → DiskBeacon CI → Run workflow** on
 
 ### Interrupted uploads and retries
 
+If publication succeeded and a public pull failed, check the tag against the verified index digest first. A classic Docker image store can associate that digest with only one platform at a time. RC1 pulled both platforms on a single runner and reported `cannot overwrite digest` on the second pull. Keep the published version in place. Check each architecture on a fresh runner using the original index. Rerunning the tagged RC1 job repeats the original loop.
+
+For subsequent releases the public pull matrix uses two separate hosted runners with no publishing credentials. Each checks the platform and version label. For a failed pull rerun only that matrix job after investigating the failure. Both checks must succeed before a stable promotion can request approval.
+
 Stop and inspect the protected run, exact commit and registry digests before retrying. Keep the original artifact, checksums and verified digest privately beyond the 30-day artifact window. Prefer rerunning only failed jobs in the same run. A new build can have a different digest.
+
+For a failed version job, compare the tag object and commit, the Actions ZIP digest and the OCI index digest with the original verification results. The ZIP and index have different digests. Check the registry for the candidate, both platforms and `latest`. If a retry is authorised, use **Re-run jobs → Re-run failed jobs** when only the version job failed. Review only `dockerhub-version` for a candidate. [GitHub reuses the original commit and successful job outputs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs). Changing a script on main cannot repair an already tagged workflow. Keep the original tag in place.
+
+The original RC1 publisher reports a generic failure. That message alone cannot identify a bad token. Later tooling identifies the operation and HTTP status where available. For authentication failures, verify that the environment secret contains only an active organization access token issued by `nicxx2` with the three repository scopes above. A masked value in a log shows only that a value was supplied. Never share credentials, raw responses or upload URLs. For timeouts, check whether the write took effect before deciding on a retry.
 
 | Finding | Safe action |
 | --- | --- |

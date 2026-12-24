@@ -45,20 +45,38 @@ jobs:
           VERIFIED_INDEX: ${{ needs.verify.outputs.index }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: python3 -B scripts/publish.py version "$RUNNER_TEMP/verified/oci"
-      - name: Fresh public pulls of both platforms by verified digest
+
+  # Classic Docker stores bind an index digest to one platform locally.
+  # Use a fresh hosted runner for each pull, without publishing credentials.
+  pull:
+    name: Verify public pull (linux/${{ matrix.arch }})
+    needs: [verify, version]
+    permissions: {}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check platform and version from the verified index
         env:
+          PLATFORM: linux/${{ matrix.arch }}
           VERIFIED_INDEX: ${{ needs.verify.outputs.index }}
         run: |
           set -euo pipefail
-          for arch in amd64 arm64; do
-            docker pull --platform "linux/$arch" "nicxx2/diskbeacon@$VERIFIED_INDEX"
-          done
+          [[ "$VERIFIED_INDEX" =~ ^sha256:[0-9a-f]{64}$ ]]
+          image="nicxx2/diskbeacon@$VERIFIED_INDEX"
+          docker pull --platform "$PLATFORM" "$image"
+          actual=$(docker image inspect --format '{{.Os}}/{{.Architecture}} {{index .Config.Labels "org.opencontainers.image.version"}}' "$image")
+          test "$actual" = "$PLATFORM ${GITHUB_REF_NAME#v}"
 
   latest:
     name: Promote the approved stable digest
-    needs: [verify, version]
+    needs: [verify, version, pull]
     if: >-
-      needs.version.result == 'success' && !contains(github.ref_name, '-') &&
+      needs.version.result == 'success' && needs.pull.result == 'success' &&
+      !contains(github.ref_name, '-') &&
       vars.DISKBEACON_PROMOTE_STABLE == 'approved' && github.ref_protected &&
       vars.DISKBEACON_RELEASE_REPOSITORY == github.repository &&
       vars.DISKBEACON_RELEASE_TARGET == 'nicxx2/diskbeacon'
