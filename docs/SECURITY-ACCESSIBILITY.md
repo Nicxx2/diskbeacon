@@ -1,6 +1,6 @@
 # Security and accessibility review
 
-**Private development build · 0.1.0-dev · schema 2**
+**Original review · 0.1.0-dev · schema 2**
 
 DiskBeacon runs a single administrator account on a local HTTP server. This review covered the application source, configuration, local browser UI, deployment examples and simulated failures. The tests used synthetic data and disposable services. No user storage, live accounts or public repositories were involved.
 

@@ -48,7 +48,7 @@ Review the [security and accessibility findings](SECURITY-ACCESSIBILITY.md) on t
 ## Prepare a release PR
 
 1. Confirm scope and proposed number. Fetch and inspect the actual remote tags and registry versions. Check pending releases and the last known good digest. Never reuse or move a released version.
-2. Set VERSION and add a section immediately below Unreleased. Format it as `## [0.1.0] - YYYY-MM-DD` using the real release date and at least one bullet. Include changes, known limits, breaking changes, security impact and migration or rollback steps. Retain all prior version sections in descending order. Remove the initial “No application release” notice on first release.
+2. Set VERSION and add a section immediately below Unreleased. Format it as `## [0.1.0] - YYYY-MM-DD` using the real release date and at least one bullet. Include changes, known limits, breaking changes, security impact and migration or rollback steps. Retain all prior version sections in descending order. For local preparation, use the day the candidate was built. If the release date changes, update the heading and repeat verification on the final revision. Refresh the source README banner and recapture any screenshots showing the old version.
 3. Run `python3 scripts/check.py`. In a release checkout, validate the proposed metadata, for example `python3 scripts/release.py --tag v0.1.1 --previous v0.1.0`. Omit `--previous` for the first release. A development VERSION must fail tag validation. The read-only CI workflow also checks the name of a pushed tag against that checkout. It can flag a bad tag after creation. It cannot prevent its creation or delete it. Run the preflight before tagging. The checker validates local text and the provided ordering only. It never reads remote state, creates tags or pushes.
 4. Require passing CI, review, fresh-install and previous-release upgrade checks. Build candidate images without publishing. Check health, non-root permissions, read-only targets and migration safety. Exercise Linux AMD64 and ARM64, marking each native, emulated or build-only. Record limitations. Seek actual runtime evidence for each supported architecture.
 5. Check the exact release commit, source version, changelog, binary output, labels and manifests for consistency. Identify the previous image digest, state backup and a tested recovery path.
@@ -67,11 +67,14 @@ The [verification workflow](../.github/workflows/ci.yml) and [release workflow](
 
 | Event | Behaviour |
 | --- | --- |
-| Pull request, push to main or manual CI check | Run checks with read-only repository access. No registry credentials |
-| Tag push | Run the same checks against the tag. Validate the version and prepare a versioned bundle |
+| Pull request or push to main | Run [fast checks](TESTING.md#current-baseline) with read-only access and no registry credentials |
+| Sunday at 03:17 UTC or manual **DiskBeacon CI** run | Run the full suite without publishing, even if a tag is selected manually |
+| Tag push | The release workflow calls verification once for the exact tag. Require matching metadata and the full suite before preparing a versioned bundle |
 | Approved, protected new release tag with publishing enabled | Check the exact commit, release history and registry policy, publish the verified version and pull both platforms |
 | Approved stable promotion with the separate option enabled | Point `latest` to the verified stable index by digest, then read both tags back |
 | Release candidate, failed check, unprotected tag, forced move or deletion | Never promote. Only an eligible candidate can publish its own version |
+
+For an extra rehearsal, select **Actions → DiskBeacon CI → Run workflow** on the reviewed branch. A normal push cannot cancel that run or the weekly checks. The release workflow always repeats the full suite on its own checkout before either approval. A green branch check alone cannot publish an image.
 
 ### One-time setup after owner approval
 

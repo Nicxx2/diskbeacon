@@ -1,6 +1,6 @@
 # Reporting a security issue
 
-DiskBeacon currently has an unreleased development build. There is no supported stable release or public reporting address yet.
+DiskBeacon is in pre-release testing. There is no supported stable release yet. Use [GitHub’s private vulnerability reporting form](https://github.com/Nicxx2/diskbeacon/security/advisories/new) for confidential reports.
 
 ## Report privately
 

@@ -17,7 +17,7 @@ For qBittorrent, remaining bytes smaller than the selected size minus completed 
 
 ## Try it safely
 
-**Development build.** Use disposable clients first. The pinned versions below document compatibility checks. Review their security and your deployment before connecting a service. Do not downgrade a production server to use these controls.
+**Experimental controls.** Use disposable clients first. The pinned versions below document compatibility checks. Review their security and your deployment before connecting a service. Do not downgrade a production server to use these controls.
 
 | Client | Verified in isolation | Leave in monitor mode when… |
 | --- | --- | --- |

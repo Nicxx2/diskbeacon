@@ -1,6 +1,6 @@
 # Hardware and release rehearsal
 
-**Private development build. Public release remains on hold.** The [evidence log](EVIDENCE.md#phase-10--hardware-and-release-rehearsal) records measured outcomes. The steps below describe how to reproduce them. Passing a local check never authorises publication.
+**Local rehearsal. Public release remains on hold.** The [evidence log](EVIDENCE.md#phase-10--hardware-and-release-rehearsal) records measured outcomes. The steps below describe how to reproduce them. Passing a local check never authorises publication.
 
 | Question | Local check | What still needs a device |
 | --- | --- | --- |

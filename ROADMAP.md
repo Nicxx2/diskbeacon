@@ -2,7 +2,7 @@
 
 ## Development status
 
-This is an isolated development build. The original checklist below describes the full requirements. An open box can contain working code with remaining acceptance checks. See [the evidence log](docs/EVIDENCE.md) and [current feature scope](README.md). No phase completion implies a public release or authority to write to a remote service.
+The first release candidate is being verified locally. The original checklist below describes the full requirements. An open box can contain working code with remaining acceptance checks. See [the evidence log](docs/EVIDENCE.md) and [current feature scope](README.md). No phase completion implies a public release or authority to write to a remote service.
 
 | Phase | Current capability | Open gate |
 | --- | --- | --- |
@@ -135,6 +135,12 @@ The paired offline lab passed separate and shared control checks on AMD64. Autom
 
 - [x] Reject Docker Hub token leaks and unreviewed changes to dependency contacts. Isolate recovery checks from other services on the runner. See [P04, P05 and A34](docs/TESTING.md).
 - [x] Verify private namespaces on the hosted runner in [CI for ef483e2](https://github.com/Nicxx2/diskbeacon/actions/runs/51385559215). Rerun CI for each new revision.
+
+## First release candidate
+
+- [x] Prepare `0.1.0-rc.1` locally against the audited development source. Keep schema 2 and monitor-only defaults. Verify the dashboard version, upgrade path, recovery and release installation material. See [candidate evidence](docs/EVIDENCE.md#candidate-verification).
+- [x] Test fast and full CI routing locally, including tag-only artifact preparation. See [D24](docs/TESTING.md). Check hosted results separately for each event.
+- [ ] Verify hosted CI on the exact candidate revision and close the [open release checks](docs/PRE-RELEASE.md#release-decision) before distribution. Keep candidate publication separate from stable promotion.
 
 ## Deferred integrations and release readiness
 

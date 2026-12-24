@@ -3,9 +3,12 @@ import contextlib
 import io
 import json
 from pathlib import Path
+import re
 import socket
+import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
@@ -95,6 +98,71 @@ class SourceTests(unittest.TestCase):
             item = (privacy.ROOT/f".github/ISSUE_TEMPLATE/{template}.md").read_text()
             self.assertTrue(item.startswith("---\nname: "))
             self.assertIn("SECURITY.md", item)
+
+    def test_ci_events(self):
+        ci = (privacy.ROOT/".github/workflows/ci.yml").read_text()
+        triggers = ci.split("\npermissions:", 1)[0]
+        self.assertIn("\n  push:\n    branches: [main]\n", triggers)
+        self.assertNotIn("tags:", triggers)
+        self.assertIn("\n  pull_request:\n", triggers)
+        self.assertIn("\n  workflow_dispatch:\n", triggers)
+        self.assertIn("\n  schedule:\n    - cron: '17 3 * * 0'", triggers)
+        self.assertIn("${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}", ci)
+        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' || "
+                      "(github.event_name == 'push' && github.ref_type == 'branch') }}", ci)
+        # Execute the workflow's actual routing step with synthetic runner metadata.
+        step = next(s for s in ci.split("      - name: ") if "\n        id: scope\n" in s)
+        script = textwrap.dedent(step.split("        run: |\n", 1)[1])
+        for event, ref, expected in (
+            ("push", "branch", "fast"), ("pull_request", "branch", "fast"),
+            ("schedule", "branch", "full"), ("workflow_dispatch", "branch", "full"),
+            ("workflow_dispatch", "tag", "full"), ("push", "tag", "full"),
+            ("push", "", None), ("schedule", "tag", None), ("unknown", "branch", None),
+        ):
+            with self.subTest(event=event, ref=ref), tempfile.TemporaryDirectory() as work:
+                output = Path(work)/"output"
+                result = subprocess.run(["bash", "-euo", "pipefail", "-c", script], cwd=work,
+                    env={"GITHUB_EVENT_NAME": event, "GITHUB_REF_TYPE": ref,
+                         "GITHUB_OUTPUT": str(output), "GITHUB_STEP_SUMMARY": str(Path(work)/"summary")},
+                    capture_output=True)
+                if expected:
+                    self.assertEqual(result.returncode, 0)
+                    self.assertEqual(output.read_text().splitlines(), ["mode=" + expected])
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertFalse(output.exists())
+
+    def test_ci_gates(self):
+        ci = (privacy.ROOT/".github/workflows/ci.yml").read_text()
+        steps = re.split(r"^      - name: ", ci, flags=re.M)[1:]
+        self.assertNotIn("continue-on-error", ci)
+
+        def guarded_by(command, condition=None):
+            matches = [s for s in steps if command in s]
+            self.assertEqual(len(matches), 1, command)
+            self.assertEqual(re.findall(r"^        if: (.+)$", matches[0], re.M),
+                             [condition] if condition else [], command)
+
+        for command in ("id: scope", "unshare --user --map-root-user --net",
+                        "pip install playwright==", "scripts/check.py", "scripts/source.py",
+                        "/bin/govulncheck", "go vet -tags=", "scripts/mounts.py",
+                        "docker compose config -q", "compose.config.yaml config -q",
+                        "compose.hub.yaml config -q", "Missing Hub version must fail"):
+            guarded_by(command)
+        for command in ("--with-deps chromium firefox webkit", "tests/accessibility.py --browser",
+                        "for engine in chromium firefox webkit", "-fuzz FuzzBudget", "-fuzz FuzzDescriptors",
+                        "tests/testdata/diskguest.go", "go build -buildvcs=false", "scripts/clients.py",
+                        "scripts/transfers.py\n", "scripts/transfers.py --sustained",
+                        "scripts/soak.py\n", "scripts/soak.py --idle", "docker build ",
+                        "docker image save ", "scripts/container.py", "scripts/artifacts.py"):
+            guarded_by(command, "steps.scope.outputs.mode == 'full'")
+        guarded_by("command -v google-chrome", "steps.scope.outputs.mode == 'fast'")
+        guarded_by("scripts/release.py --tag", "github.ref_type == 'tag'")
+        tag_check = next(s for s in steps if "scripts/release.py --tag" in s)
+        self.assertIn("CI_MODE: ${{ steps.scope.outputs.mode }}", tag_check)
+        self.assertLess(tag_check.index('test "$CI_MODE" = full'), tag_check.index("scripts/release.py"))
+        guarded_by("scripts/stage.py", "github.event_name == 'push' && github.ref_type == 'tag'")
+        guarded_by("actions/upload-artifact@", "steps.stage.outputs.bundle != ''")
 
     def test_isolated_test_network(self):
         # A listener outside the test must not own the same port inside it.

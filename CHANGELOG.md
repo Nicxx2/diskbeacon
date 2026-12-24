@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [0.1.0-rc.1] - 2026-12-23
+
+### First release candidate
+
+- Start with a read-only storage dashboard, capacity and inode alerts, folder comparisons and optional ntfy notifications. No download client is required.
+- Try shared or separate download budgets with qBittorrent and SABnzbd. Control stays off by default. Ordinary native pauses still need individual confirmation to restart. Automatic recovery is experimental and requires [exclusive control](docs/PROTECTION.md#private-automatic-recovery).
+- **Before upgrading from the audited development build**, disable protection and back up the stopped service. Keep the same configuration, volume and schema 2 database. This candidate adds no new migration or credential requirement. Older builds have [additional compatibility checks](docs/GUIDE.md#upgrading-an-earlier-install).
+- **Rollback** by restoring the prior build with a separate copy of its matching [stopped backup](docs/GUIDE.md#backup-and-recovery). Check drives and outstanding holds before rearming.
+- **Limits** include observation-only Docker binds in the quick start, unverified native ARM64 and physical NAS behaviour, and outstanding independent security and accessibility reviews. Keep the dashboard on loopback or use a trusted tunnel. See [the release checklist](docs/PRE-RELEASE.md#release-decision).
+
+### Protection and release checks
+
+- Shorten feedback on pushes and pull requests. Weekly, manual and release checks retain the full browser, download, endurance and Docker suites.
+- Pin the standalone README’s guides and screenshots to the matching Git tag. Check the version shown in the dashboard against the build.
+
 - Block new starts and restarts on shared storage when either queue has incomplete job identities. Recheck capacity after recovery. Treat inconsistent torrent progress as unknown and reject ambiguous SABnzbd default paths.
 - Check every prior release tag and recheck the stable image behind `latest` before promotion. Reject conflicting registry replies and ambiguous changelog headings. Clarified the two approvals for solo maintainers.
 
@@ -105,5 +120,3 @@
 - A code request during the first SQLite write now waits up to two seconds for the lock on each read.
 - Suppressed duplicate incident notifications during recovery jitter.
 - Refused indirect state paths that could place writable files inside a monitored directory.
-
-No public application release has been made.

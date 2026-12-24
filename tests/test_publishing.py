@@ -388,6 +388,33 @@ class ReleaseEnvironment(unittest.TestCase):
             with tempfile.TemporaryDirectory() as work, self.assertRaises(ValueError):
                 docs.render(Path(work), version, repo)
 
+    def test_standalone_release_links(self):
+        from scripts import docs
+        import re
+        for version in ("0.1.0-rc.1", "0.1.0"):
+            with self.subTest(version=version), tempfile.TemporaryDirectory() as work:
+                root = Path(work)
+                docs.render(root, version, "example/local")
+                raw = f"https://raw.githubusercontent.com/example/local/v{version}/"
+                ref = f"https://github.com/example/local/blob/v{version}/"
+                readme = (root/"README.md").read_text()
+                label = "Release candidate" if "-rc." in version else "Release"
+                self.assertIn(f"> **{label} {version}**", readme)
+                self.assertNotIn("Build from source", readme)
+                self.assertIn(f"]({raw}docs/screenshots/overview.png)", readme)
+                self.assertIn(f'src="{raw}internal/beacon/web/icon.svg"', readme)
+                self.assertIn(f'href="{raw}docs/screenshots/phone.png"', readme)
+                self.assertIn(f"]({ref}docs/GUIDE.md#upgrading-an-earlier-install)", readme)
+                self.assertIn("](#docker-compose)", readme)
+                self.assertIn("](http://127.0.0.1:8787)", readme)
+                for page in (readme, (root/"DOCKERHUB.md").read_text()):
+                    links = re.findall(r'(?:\]\(|(?:src|href)=")([^")]+)', page)
+                    for link in links:
+                        self.assertTrue(link.startswith(("#", "https://", "http://127.0.0.1:")), link)
+                        if link.startswith((ref, raw)):
+                            path = link.removeprefix(ref).removeprefix(raw).split("#")[0]
+                            self.assertTrue((docs.ROOT/path).is_file(), path)
+
     def test_wire_rehearsal(self):
         """Use the production auth, HTTP paths, payloads and reply validation without a socket."""
         registry = {}

@@ -1,6 +1,6 @@
 # DiskBeacon pre-release audit
 
-**Private build 0.1.0-dev · schema 2 · hold public release**
+**First candidate 0.1.0-rc.1 · schema 2 · public release on hold**
 
 Use the [local trial](GUIDE.md#try-it-locally) or an isolated, backed-up test server. Start with one read-only directory. Confirm the label, available bytes and mount against the host. A green process health check alone cannot tell you whether you chose the right drive.
 
@@ -73,15 +73,15 @@ The CycloneDX inventory records the linked modules, primary licence identifiers,
 
 ## Local publication preparation
 
-Release automation is prepared for [nicxx2/diskbeacon](https://hub.docker.com/r/nicxx2/diskbeacon) and stays disabled without explicit setup. Local tests use fictional events and an in-memory registry. The public repository passed [hosted CI on ef483e2](https://github.com/Nicxx2/diskbeacon/actions/runs/51385559215). A read-only check confirmed both approval environments and the live immutable version rule. Recheck those settings and CI on the exact candidate. Credential scope, actual uploads, public pulls and enforcement on write remain unverified. Follow [the setup and recovery procedure](RELEASES.md#github-actions-and-docker-hub).
+Release automation is prepared for [nicxx2/diskbeacon](https://hub.docker.com/r/nicxx2/diskbeacon) and stays disabled without explicit setup. Local tests use fictional events and an in-memory registry. The [audited development revision passed hosted CI](https://github.com/Nicxx2/diskbeacon/actions/runs/51410604234). A read-only check confirmed both approval environments and the live immutable version rule. Recheck those settings and the [hosted checks](RELEASES.md#github-actions-and-docker-hub) on the exact candidate. A fast run on main cannot replace full tag verification. Credential scope, actual uploads, public pulls and enforcement on write remain unverified. Follow [the setup and recovery procedure](RELEASES.md#github-actions-and-docker-hub).
 
 ## Release decision
 
-**No public release candidate yet.** Keep the local version at `0.1.0-dev`. Original DiskBeacon material is licensed under the [Apache License 2.0](../LICENSE). The source, Linux review bundle and local images include the licence. A successful rehearsal grants no publication authority.
+**Source candidate only.** Check the proposed date against the actual release day before tagging. Revalidate any change to the candidate. Original DiskBeacon material is licensed under the [Apache License 2.0](../LICENSE). The source, Linux review bundle and local images include the licence. A successful rehearsal grants no publication authority.
 
-1. **Owner decisions.** Confirm distribution rights and third-party obligations, select supported versions and platforms and decide whether to include experimental controls. Enable and verify a private reporting channel before release. Keep sensitive details out of public issues. See [SECURITY.md](../SECURITY.md).
+1. **Owner decisions.** Confirm distribution rights and third-party obligations, select supported versions and platforms and decide whether to include experimental controls. GitHub private reporting is enabled. Confirm the form and maintainer notifications before release. Keep sensitive details out of public issues. See [SECURITY.md](../SECURITY.md).
 2. **Hardware and recovery.** Run the [physical qualification plan](QUALIFICATION.md#physical-qualification-still-required) on native ARM64 and target NAS hosts. Check sleeping disks, sustained pressure, real mount propagation, interrupted networking and controller power loss in a disposable lab. Verify Portainer and the intended volume driver. No previously published database exists for an upgrade test.
 3. **Independent checks.** Obtain a separate security review and hands-on screen-reader, zoom and physical touch testing. Repeat the privacy and [release checklist](RELEASES.md) on the exact candidate. Check the complete image and builder against current vulnerability information and verify licence and source obligations.
-4. **Only after explicit approval.** Prepare the proposed candidate metadata, verify signed provenance and actual registry protections, and repeat the install and rollback rehearsal. Pushing code, creating tags, publishing images, promoting a stable image and deploying each need separate approval.
+4. **Only after explicit approval.** Confirm the exact candidate commit and date, verify signed provenance and actual registry protections, and repeat the install and rollback rehearsal. Pushing code, creating tags, publishing images, promoting a stable image and deploying each need separate approval.
 
 Optional new integrations, forecasts and distributed scheduling can wait. The next useful evidence is a real installation on a disposable target NAS with a second person following the guide.

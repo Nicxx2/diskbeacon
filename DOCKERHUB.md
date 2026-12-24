@@ -12,7 +12,7 @@ DiskBeacon never deletes or moves your files. Storage and alerts work independen
 ## Quick start with Docker Compose
 
 <!-- source-start -->
-The Docker Hub repository is [nicxx2/diskbeacon](https://hub.docker.com/r/nicxx2/diskbeacon). This development build uses a local image. Build from the DiskBeacon source directory on your Linux Docker host with BuildKit and Compose v2.
+The Docker Hub repository is [nicxx2/diskbeacon](https://hub.docker.com/r/nicxx2/diskbeacon). For a local image, run this command from the DiskBeacon source directory on a Linux Docker host with BuildKit and Compose v2.
 
 ```sh
 docker build --label "org.opencontainers.image.version=$(cat VERSION)" -t diskbeacon:local .

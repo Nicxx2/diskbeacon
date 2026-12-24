@@ -3,6 +3,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: '17 3 * * 0'
   workflow_call:
     outputs:
       bundle:
@@ -15,8 +17,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: diskbeacon-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+  group: diskbeacon-ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch') }}
 
 jobs:
   verify:
@@ -27,6 +29,18 @@ jobs:
       index: ${{ steps.stage.outputs.index }}
       bundle: ${{ steps.stage.outputs.bundle }}
     steps:
+      - name: Choose verification scope
+        id: scope
+        run: |
+          set -euo pipefail
+          # A reusable workflow sees the caller's event, including release tag pushes.
+          case "$GITHUB_EVENT_NAME/$GITHUB_REF_TYPE" in
+            push/branch|pull_request/branch) mode=fast ;;
+            push/tag|schedule/branch|workflow_dispatch/branch|workflow_dispatch/tag) mode=full ;;
+            *) echo "Unsupported verification event" >&2; exit 1 ;;
+          esac
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "Verification scope **$mode**" >> "$GITHUB_STEP_SUMMARY"
       - name: Check private test namespaces
         run: |
           set -euo pipefail
@@ -48,6 +62,13 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+      - name: Validate tag against VERSION and release notes
+        if: github.ref_type == 'tag'
+        env:
+          CI_MODE: ${{ steps.scope.outputs.mode }}
+        run: |
+          test "$CI_MODE" = full
+          python3 scripts/release.py --tag "$GITHUB_REF_NAME"
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -57,13 +78,22 @@ jobs:
         run: |
           python3 -m venv .venv
           .venv/bin/python -m pip install playwright==1.62.0
-          .venv/bin/python -m playwright install --with-deps chromium firefox webkit
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - name: Use runner Chrome or install Chromium
+        if: steps.scope.outputs.mode == 'fast'
+        run: |
+          if ! command -v chromium && ! command -v google-chrome; then
+            .venv/bin/python -m playwright install --with-deps chromium
+          fi
+      - name: Install all browser engines
+        if: steps.scope.outputs.mode == 'full'
+        run: .venv/bin/python -m playwright install --with-deps chromium firefox webkit
       - name: Run project checks
         run: |
           python3 -B scripts/check.py
           python3 -B scripts/source.py --output "$RUNNER_TEMP/DiskBeacon-source.zip"
       - name: Verify the interface across browser engines
+        if: steps.scope.outputs.mode == 'full'
         run: |
           set -euo pipefail
           npm pack axe-core@4.10.3 --ignore-scripts --silent --pack-destination "$RUNNER_TEMP"
@@ -72,17 +102,16 @@ jobs:
             python3 -B tests/accessibility.py --browser "$engine" --axe "$RUNNER_TEMP/axe.min.js"
           done
 
-      - name: Validate pushed Git tag against VERSION and release notes
-        if: github.ref_type == 'tag'
-        run: python3 scripts/release.py --tag "$GITHUB_REF_NAME"
-
-      - name: Safety and architecture gates
+      - name: Check vulnerabilities and vet integration tests
         run: |
-          go test ./internal/beacon -run '^$' -fuzz FuzzBudget -fuzztime=10s
-          go test ./internal/beacon -run '^$' -fuzz FuzzDescriptors -fuzztime=10s
           go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
           "$(go env GOPATH)/bin/govulncheck" ./...
           go vet -tags='transferlab,clientlab,mountlab' ./...
+      - name: Fuzz and cross-compile both platforms
+        if: steps.scope.outputs.mode == 'full'
+        run: |
+          go test ./internal/beacon -run '^$' -fuzz FuzzBudget -fuzztime=10s
+          go test ./internal/beacon -run '^$' -fuzz FuzzDescriptors -fuzztime=10s
           CGO_ENABLED=0 GOARCH=arm64 go build -o "$RUNNER_TEMP/guest-probe" tests/testdata/diskguest.go
           for arch in amd64 arm64; do
             CGO_ENABLED=0 GOARCH="$arch" go build -buildvcs=false -trimpath -ldflags="-s -w" -o "$RUNNER_TEMP/diskbeacon-linux-$arch" ./cmd/diskbeacon
@@ -90,16 +119,21 @@ jobs:
       - name: Verify Linux mount loss inside private namespaces
         run: python3 -B scripts/mounts.py
       - name: Offline paired client lab
+        if: steps.scope.outputs.mode == 'full'
         run: python3 -B scripts/clients.py
       - name: Synthetic transfers, PAR2 and 7-Zip in isolated containers
+        if: steps.scope.outputs.mode == 'full'
         run: python3 -B scripts/transfers.py
       - name: Sustained paired transfers during sampler outages
+        if: steps.scope.outputs.mode == 'full'
         run: python3 -B scripts/transfers.py --sustained
       - name: Million-file scan and recovery under load
+        if: steps.scope.outputs.mode == 'full'
         run: python3 -B scripts/soak.py
       - name: Verify idle budget on unchanged temporary storage
+        if: steps.scope.outputs.mode == 'full'
         run: python3 -B scripts/soak.py --idle
-      - name: Isolated container smoke
+      - name: Validate Compose files and reject missing versions
         run: |
           BEACON_STORAGE=/storage docker compose config -q
           BEACON_STORAGE=/storage docker compose -f compose.config.yaml config -q
@@ -108,6 +142,9 @@ jobs:
             echo "Missing Hub version must fail"
             exit 1
           fi
+      - name: Isolated container smoke
+        if: steps.scope.outputs.mode == 'full'
+        run: |
           for arch in amd64 arm64; do
             docker build --provenance=false --sbom=false --build-arg "SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)" --platform "linux/$arch" --label "org.opencontainers.image.version=$(cat VERSION)" -t "diskbeacon:local-$arch" .
             docker image save "diskbeacon:local-$arch" -o "$RUNNER_TEMP/$arch.tar"

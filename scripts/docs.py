@@ -73,8 +73,19 @@ def render(destination, version, repository, root=ROOT):
                                 f"[Download protection]({ref}/docs/PROTECTION.md)\n\n"
                                 "## Quick start with Docker Compose")
         else:
-            body = body.replace("Development · Build from source", label+" "+version)
+            body, banners = re.subn(r"^> \*\*[^*\n]+ · Build from source\*\*", f"> **{label} {version}**",
+                                     body, flags=re.M)
+            if banners != 1:
+                raise ValueError("Review release README version banner")
             body = body.replace("Docker Hub draft", "Docker Hub")
+            # The standalone README ships without the source tree. Pin local
+            # assets and documents to the tag, keeping fragments and URLs intact.
+            def pinned(match):
+                prefix, path = match.groups()
+                base = raw if path.endswith((".png", ".svg")) else ref
+                return f"{prefix}{base}/{path}"
+
+            body = re.sub(r'(\]\(|(?:src|href)=")(?!https?://|#)([^"\s)]+)', pinned, body)
         check_compose(body, yaml)
         pages[name] = body
     check_lengths({k: pages[k].encode() for k in LIMITS})

@@ -8,7 +8,7 @@
 
 [See it in action](#see-it-in-action) · [Docker Compose](#docker-compose) · [Portainer](#portainer) · [Setup guide](docs/GUIDE.md) · [Changelog](CHANGELOG.md)
 
-> **Development · Build from source** · [Run with Docker](#docker-compose) or [try a sample folder on Linux](docs/GUIDE.md#try-it-locally). If you have an earlier install, [keep your current state and configuration](docs/GUIDE.md#upgrading-an-earlier-install) before switching builds.
+> **Release candidate 0.1.0-rc.1 · Build from source** · [Run with Docker](#docker-compose) or [try a sample folder on Linux](docs/GUIDE.md#try-it-locally). If you have an earlier install, [keep your current state and configuration](docs/GUIDE.md#upgrading-an-earlier-install) before switching builds.
 
 ## See it in action
 
@@ -66,7 +66,7 @@ For a real local reading on Linux AMD64 or ARM64, run `sh try-local.sh` from the
 ## Docker Compose
 
 <!-- source-start -->
-The Docker Hub repository is [nicxx2/diskbeacon](https://hub.docker.com/r/nicxx2/diskbeacon). This development build uses a local image. Build from the DiskBeacon source directory on your Linux Docker host with BuildKit and Compose v2.
+The Docker Hub repository is [nicxx2/diskbeacon](https://hub.docker.com/r/nicxx2/diskbeacon). For a local image, run this command from the DiskBeacon source directory on a Linux Docker host with BuildKit and Compose v2.
 
 ```sh
 docker build --label "org.opencontainers.image.version=$(cat VERSION)" -t diskbeacon:local .
@@ -188,6 +188,8 @@ You can use ntfy even if all you run is a backup server. [Configure your server 
 </details>
 
 ## ✨ What’s new
+
+**Trying DiskBeacon for the first time?** Start with storage alone. Add ntfy for alerts, or connect a download client to preview which jobs fit. On shared storage, an unidentified queue entry now blocks new starts and restarts for both clients until the queue is complete and capacity is stable again. [Read the candidate notes](CHANGELOG.md).
 
 A drive warning can change while your ntfy server is offline. DiskBeacon now keeps the latest pending alert for each drive. If a download client’s credentials change, DiskBeacon checks the other clients sharing that storage again before sending a command.
 

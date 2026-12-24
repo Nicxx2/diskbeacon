@@ -148,6 +148,9 @@ def check_page(page, url, key, errors):
     page.locator("[data-id=data]").click()
     expect(page.locator(".hero")).to_contain_text("Storage")
     live = page.request.get(url+"/api/dashboard", headers={"X-DiskBeacon": "1"}).json()
+    expected_version = (ROOT / "VERSION").read_text().strip()
+    assert live["Version"] == expected_version
+    expect(page.locator("#build")).to_have_text("DiskBeacon · " + expected_version)
     volume = next(v for v in live["Volumes"] if v["ID"] == "data")
     assert (volume["Total"], volume["Inodes"], volume["State"]) == (8 << 20, 128, "Normal"), \
         "Browser scan needs the private 8 MiB test filesystem"

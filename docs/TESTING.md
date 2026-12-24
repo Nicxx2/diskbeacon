@@ -4,7 +4,12 @@
 
 Use the local setup in [the guide](GUIDE.md#development) and run `python3 -B scripts/check.py` from the project root. This is mandatory for each phase. The checker validates required files and links, release metadata, Python fixtures, Go formatting, verified and tidy modules, vet, coverage, required passing scenario names, the race detector, a built binary version and Chromium with a real ephemeral HTTP server. A missing application or skipped Go test fails the gate. There is no starter success path.
 
-The local workflow definition adds a bounded fuzz run, govulncheck, ARM64 cross-build, Compose validation and a disposable Docker smoke. CI results require actual execution. Review [the evidence log](EVIDENCE.md) before updating any status.
+| GitHub event | Required checks |
+| --- | --- |
+| Pull request or push to `main` | **Fast** · Complete local checker, reproducible source packaging, govulncheck, vet with all lab build tags, private mount lab and all three Compose validations. Use the runner's Chrome or Chromium, installing Chromium if absent |
+| Sunday at 03:17 UTC, manual run or release tag push | **Full** · All fast checks plus Chromium, Firefox and WebKit with axe, timed fuzzing, both Linux builds, paired client tests, ordinary and sustained transfers, million-file and idle tests, Docker smoke and both image audits |
+
+Only a tag push can stage a verified release artifact. A manual check on a tag validates its metadata without staging. When changing a client, storage or recovery behaviour, run the affected labs locally before pushing. Use [Actions](https://github.com/Nicxx2/diskbeacon/actions/workflows/ci.yml) to check which steps ran on a specific revision and review [the evidence log](EVIDENCE.md) before updating any status.
 
 On the disposable GitHub runner, verify private user, network and mount namespaces before checkout. If Ubuntu restricts user namespaces, load an in-memory AppArmor profile for a dedicated root-owned copy of `unshare` accessible to the runner group. Keep the system binary and global policy unchanged. All tests run as the ordinary runner user. A failed probe stops the job. For local checks use a compatible Linux test environment as described in the guide.
 
@@ -147,10 +152,11 @@ IDs are stable. Associate each with a concrete test name or integration script w
 | ID | Scenario and acceptance |
 | --- | --- |
 | D19 | Accept only a reviewed new annotated release on main. Reject unprotected, forced, deleted, moved, mismatched and out-of-order tags |
-| D20 | Check pinned install copy, both verified platform manifests, revision, layer sizes, digest integrity and deterministic compression, bounded unpacking and rejection of truncated or concatenated streams |
+| D20 | Match the CLI, authenticated dashboard response and visible footer to VERSION. Test the standalone candidate and stable README with tag-pinned source links, screenshots, icons and unchanged page anchors. Check pinned install copy, both verified platform manifests, revision, layer sizes, digest integrity and deterministic compression, bounded unpacking and rejection of truncated or concatenated streams |
 | D21 | Exercise immutable policy, pagination, missing tags, denied reads, interrupted uploads, identical retries, digest conflicts and a competing writer |
 | D22 | Require stable-only promotion using the same index, with verified previous pointer and separate approval. Reject conflicting tag listings |
 | D23 | Reject missing or additional earlier versions, a disappearing or reassigned stable pointer during promotion, duplicate response fields, contradictory empty repositories and disguised release headings. Require zero affected tag writes |
+| D24 | Exercise the workflow's event selection with branch, PR, schedule, manual and release inputs. Reject unknown events. Keep fast and full checks mandatory in their respective runs. Isolate cancellation by event, require full verification for tags and restrict artifact staging to tag pushes |
 | P03 | Keep credentials scoped to protected writer steps. Validate pinned workflow actions, environment switches, no branch or PR writer and no cross-host redirects |
 | N05 | A 503 followed by a missing drive and a second critical incident must send only the new reading on retry |
 | N06 | 5,120 queued updates across 64 drives retain one pending item per drive. Reconnecting invalidates older work |

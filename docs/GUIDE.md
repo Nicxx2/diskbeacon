@@ -2,7 +2,7 @@
 
 [Back to the quick start](../README.md#docker-compose) · [First sign-in](#first-sign-in) · [Forgot your password?](#password-recovery) · [Upgrade guide](#upgrading-an-earlier-install)
 
-A local Linux storage dashboard with optional alerts, download estimates and opt-in protection. This development build runs from source or a locally built image.
+A local Linux storage dashboard with optional alerts, download estimates and opt-in protection. Run the candidate from source or build the Docker image locally.
 
 ## Try it locally
 
@@ -87,7 +87,7 @@ For the older bind-mounted setup, use `docker compose -f compose.config.yaml` an
 
 ## Using a published Docker image
 
-The current development build works locally. Once the owner has published an image, check the [available DiskBeacon versions](https://hub.docker.com/r/nicxx2/diskbeacon/tags) and choose an exact tag without a leading `v`. A repository page alone is no proof that an image is available.
+The source quick start works without a published image. For a registry install, check the [available DiskBeacon versions](https://hub.docker.com/r/nicxx2/diskbeacon/tags) and choose an exact tag without a leading `v`. A repository page alone is no proof that an image is available.
 
 1. For a new installation, save [compose.hub.yaml](../compose.hub.yaml) as `compose.yaml`. For an existing named-volume installation, back up first and preserve the original project name, custom settings and volume. Do not switch a bind-mounted installation to this template.
 2. Set `BEACON_STORAGE` to an existing absolute path and `DISKBEACON_VERSION` to the published version in the same private `.env` file. In Portainer set the same two variables on the stack. The release-specific Compose example already has the version filled in and needs only the storage path.
@@ -133,6 +133,8 @@ docker compose -f compose.config.yaml exec diskbeacon /diskbeacon -data /data -s
 With rootless Docker, account for the daemon’s UID mapping when provisioning `/data`. A default rootless bind may not be writable by the remapped user. Never fix this by opening the directory to all users. Use the same Compose file and project name for subsequent commands.
 
 ## Upgrading an earlier install
+
+**First candidate (0.1.0-rc.1)** · Coming from the audited 0.1.0-dev build? There is no new database migration, API change or required configuration change. Disable protection and let any in-flight command finish. Stop the service and [back up the entire state and configuration](#backup-and-recovery). Keep the same Compose project, state volume and mounts. Sign in with the existing account, check the version in the dashboard footer and review drives, holds and queues before rearming. If setup appears unexpectedly, stop and check the volume. To roll back, use the earlier build and an independent copy of its stopped backup.
 
 **Private recovery** keeps schema 2. Existing settings remain on manual restart for native holds. The earlier Automatic mode is now called **Auto queue**. No configuration change is needed for it. To opt in to **Auto pause & resume**, first read [the private client requirements](PROTECTION.md#private-automatic-recovery). Do not use it with a shared native UI. Test and save changed connections before enabling protection. Disable the mode and remove `PrivateRecovery` before rolling back to a build that predates the field.
 
