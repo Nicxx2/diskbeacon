@@ -4,7 +4,16 @@ The original checkpoints used Linux AMD64 with Go 1.26.12, Python 3.12 and Chrom
 
 ## 0.1.0 release scope
 
-The initial stable version covers the storage dashboard and existing optional connections. The application code is unchanged from 0.1.0-rc.1 apart from its embedded version. Controls are experimental, disabled on startup and require separate opt-in. The simple Docker bind is for observation only. The public installation example stays on a confirmed image until both platform pulls succeed.
+The initial stable version covers the storage dashboard and existing optional connections. The application code is unchanged from 0.1.0-rc.1 apart from its embedded version. Controls are experimental, disabled on startup and require separate opt-in. The simple Docker bind is for observation only. The public installation example pins the verified version.
+
+**D27 · [Hosted release](https://github.com/Nicxx2/diskbeacon/actions/runs/51556129808)** · The full suite passed on `v0.1.0`, including both clients, repair, extraction, sustained transfers, mount recovery, the million-file scan, 900 seconds of idle measurement and three browser engines. All 17 artifact checksums passed. Both binaries matched the local builds byte for byte. Separate public AMD64 and ARM64 pulls passed before promotion. The registry returned the same index for `0.1.0` and `latest` at release, with both manifests and all eight config and layer blobs present. RC1 retained its original digest.
+
+- Linux index · `sha256:7d012c6ccb8cfbd7da4b2a6a5297763ed48ceb3bd9f23482a4c5a530501c2358`
+- AMD64 · `sha256:d5727a335fb06e4a7cb3dbb6569b6fddc11a0d4e1a86b38ae0ec17d021a5aa4b`
+- ARM64 · `sha256:31cc13a086426eda1e2b3cb67fbc0386bdc22b6794179fdd63ede587d907ce96`
+- [CycloneDX inventory for DiskBeacon](releases/0.1.0/sbom.cdx.json) · The optional BusyBox configuration helper is a separate image.
+
+**D01, D04, D05, D17 · Public images** · Login, setup, a stopped backup, offline reset and restore passed on native AMD64 and emulated ARM64. Pulling `latest` on AMD64 produced the same image as `0.1.0`. The copied quick start passed with loopback access and a read-only folder containing a space in its path. Docker Compose 2.40.3 on Linux AMD64 also passed a fresh two-drive install and a one-to-two-to-three upgrade with temporary folders on a shared filesystem. Login, history and rules persisted. A missing bind source stopped startup without creating the directory. The configuration helper ran without network, drive or account access and exited successfully. These checks used synthetic data.
 
 **Local preparation, 24 December 2026** · The previous AMD64 and ARM64 binaries matched the published RC1 artifact. D11 passed on native Linux AMD64 and emulated ARM64 with a populated schema 2 database, saved rules and a scan. The checks included restart, independent backup restoration using RC1, marker replacement and SQLite integrity. AMD64 also exercised process suspension. Both new binaries reported `0.1.0`. The authenticated dashboard and footer matched. The screenshot with a visible version was captured again using synthetic readings. The local checker passed 71 Python tests and all 138 required Go results in both coverage and race runs. The private mount lab passed.
 

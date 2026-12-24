@@ -8,7 +8,7 @@
 
 [See it in action](#see-it-in-action) · [Docker Compose](#docker-compose) · [Portainer](#portainer) · [Setup guide](docs/GUIDE.md) · [Changelog](CHANGELOG.md)
 
-> **Release candidate 0.1.0-rc.1** · Linux AMD64 and ARM64 · [Docker Hub tags](https://hub.docker.com/r/nicxx2/diskbeacon/tags)
+> **Release 0.1.0** · Linux AMD64 and ARM64 · [Docker Hub tags](https://hub.docker.com/r/nicxx2/diskbeacon/tags)
 
 [Install with Docker](#docker-compose) or [try a sample folder on Linux](docs/GUIDE.md#try-it-locally). Already running DiskBeacon? [Back up your state and configuration](docs/GUIDE.md#upgrading-an-earlier-install) before switching images.
 
@@ -67,12 +67,24 @@ For a real local reading on Linux AMD64 or ARM64, run `sh try-local.sh` from the
 
 ## Docker Compose
 
+**One file, no `.env` needed** · [One drive](https://github.com/Nicxx2/diskbeacon/raw/88f059c1ee5282d5eeee7d58bfae751a86a145b4/docs/releases/0.1.0/compose.one-drive.yaml) · [Two drives](https://github.com/Nicxx2/diskbeacon/raw/88f059c1ee5282d5eeee7d58bfae751a86a145b4/docs/releases/0.1.0/compose.two-drives.yaml)
+
+For a fresh Linux installation, download one of the **0.1.0** examples above. Save it as `compose.yaml` in a new directory, edit the quoted paths at the top and **skip to step 3**. If the file opens as text, copy the full contents. Check that the right drives are mounted and readable by UID 65532. Never use `/` or the private state directory.
+
+The two-drive example runs a pinned BusyBox container called `prepare` to write the inline settings to a separate volume. It has no network access and cannot see your drives or account. A successful exit is expected. Both files were tested with Docker Compose 2.40.3 on Linux AMD64. For Portainer, follow the separate instructions below.
+
+**Adding a second drive?** If you use ntfy or download clients, keep your advanced configuration. For the one-drive quick start, stop DiskBeacon and back up the state volume first. Switch to the two-drive file. Keep the same project, volume, first drive path and ID `data`. Carry over your custom labels and run `docker compose up -d --force-recreate --wait`. Sign in with your existing account.
+
+**Adding a third drive?** In the two-drive file, copy the `x-backup` line, its read-only bind and its entry in `Volumes`. Use a unique name like `media` in place of `backup` in all three copies, including `&media`, `*media` and `/storage/media`. Set the new host path and display name. Separate the last two entries with a comma. Keep existing IDs and paths unchanged. Validate and recreate the container after backing up.
+
+### Copy and paste with a storage variable
+
 Use a recent Docker Compose v2 on Linux. The example monitors one folder and its filesystem. It mounts the folder read-only and stores your account and history in a separate Docker volume. No download client or external account is required.
 
 **Just want the image?** You can pull it directly. Compose also pulls this version in step 3.
 
 ```sh
-docker pull nicxx2/diskbeacon:0.1.0-rc.1
+docker pull nicxx2/diskbeacon:0.1.0
 ```
 
 **1. Choose a folder.** In a new project directory, create a file named `.env` with this one line. Replace the example with an existing absolute path on the Docker host. Check that the right drive is mounted and UID 65532 can read and traverse the folder. Never use `/` or a directory containing DiskBeacon’s private state.
@@ -86,7 +98,7 @@ BEACON_STORAGE=/srv/archive
 ```yaml
 services:
   diskbeacon:
-    image: nicxx2/diskbeacon:0.1.0-rc.1
+    image: nicxx2/diskbeacon:0.1.0
     pull_policy: missing
     command:
       - -single-volume

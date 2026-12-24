@@ -12,7 +12,7 @@
 | Compatible fix | 0.1.1 | v0.1.1 | 0.1.1 | Same policy |
 | Compatible feature | 0.2.0 | v0.2.0 | 0.2.0 | Same policy |
 
-The [first candidate](https://hub.docker.com/r/nicxx2/diskbeacon/tags) is published. Check the registry for the available version tags before installing. Use exactly one lowercase `v` for Git, none for images or VERSION. Use numeric versions without leading zeros. Project prereleases use `-rc.N` starting at 1. No build suffixes. Keep a single forward-moving release line initially.
+The [first stable image](https://hub.docker.com/r/nicxx2/diskbeacon/tags) is published. See the [0.1.0 digests](EVIDENCE.md#010-release-scope). Check the registry for the available version tags before installing. Use exactly one lowercase `v` for Git, none for images or VERSION. Use numeric versions without leading zeros. Project prereleases use `-rc.N` starting at 1. No build suffixes. Keep a single forward-moving release line initially.
 
 Use patch for compatible fixes and minor for features. Before 1.0, advance the minor for a breaking change and flag required migration prominently. From 1.0, increment major for incompatible API, configuration, defaults or data changes. Reset lower components. Document compatibility for Compose, environment variables, API responses, stored state and automation policies.
 
@@ -58,6 +58,8 @@ Review the [security and accessibility findings](SECURITY-ACCESSIBILITY.md) on t
 Only publish when the owner explicitly requests that release. A preparation request is not publication approval. Use an annotated, preferably signed Git tag on the reviewed main commit. Protect release tags and environment credentials. The release workflow must verify the exact tag, commit, main ancestry, CI status, version, previous history and absence of conflicting remote versions before writing. Serialize releases. Never publish from PRs, branch pushes or a development version.
 
 Use minimally scoped registry access in a protected release job. Build once per platform, verify both candidates and publish one multi-platform index. Record immutable digests. Verify a fresh pull of the exact version and both platform entries. Create accurate release notes. Promote `latest` only to the same verified index digest of the newest approved non-prerelease, never for a candidate, older rerun, failed platform or partial release. Do not rebuild on promotion. A partial failure requires inspection of existing digests and recovery of the original release, never overwriting an existing version with different bytes.
+
+The single-file examples and image inventory in `docs/releases/0.1.0/` belong to that specific release. Preserve the originals. Before replacing quick-start links, test the new version with one drive, two drives, a third mount, a missing path and an existing account. Check read-only binds, the helper digest and isolation, saved rules and history. Verify the public downloads against the reviewed files and compare the inventory with the release artifact. Use the same versioned links on GitHub and Docker Hub.
 
 After release, start the next development version in a separate reviewed change. Do not rewrite published changelog sections to describe later fixes.
 

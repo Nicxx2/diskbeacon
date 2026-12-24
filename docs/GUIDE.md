@@ -109,6 +109,14 @@ Set `BEACON_STORAGE` in the test project’s `.env` and run `docker compose up -
 
 Use a recent Docker Compose v2 with support for `--wait`, `pull_policy` and `create_host_path`. For the common one-drive setup, use the [quick start](../README.md#docker-compose). The required value is `BEACON_STORAGE`. If you also want custom display names, copy [the example environment](../.env.example) to `.env` and edit its values. Running `docker compose config -q` checks syntax. Verify the actual host mount before starting. All normal checks and scans run under UID 65532 in the image. Grant only the read and traverse permissions needed. Never mount the host root or Docker socket. Use a recent Linux kernel with read-only submount support, and avoid writable nested mounts.
 
+### One file for one or more drives
+
+For a fresh Linux installation with Docker Compose, pick the [one-drive](https://github.com/Nicxx2/diskbeacon/raw/88f059c1ee5282d5eeee7d58bfae751a86a145b4/docs/releases/0.1.0/compose.one-drive.yaml) or [two-drive](https://github.com/Nicxx2/diskbeacon/raw/88f059c1ee5282d5eeee7d58bfae751a86a145b4/docs/releases/0.1.0/compose.two-drives.yaml) example for 0.1.0. Save it as `compose.yaml`. Edit the quoted paths at the top and check that the correct filesystems are mounted. Follow [steps 3 and 4](../README.md#docker-compose). Neither download needs a separate settings file. The two-drive file creates settings in a private volume using a network-disabled BusyBox helper. The helper exits after writing the settings. Keep credentials out of the YAML.
+
+For an existing one-drive quick start, stop and [back up](#backup-and-recovery) the original project before switching files. Retain the same project, named volume, first drive ID `data` and path. Copy any custom display names. For a third drive, duplicate the second path definition, its read-only bind and its inline volume entry. For example, change `x-backup` to `x-media` in the copy and use `&media`, `*media`, `/storage/media` and ID `media` consistently. Use a distinct host path. Separate the inline entries with commas. Keep all existing IDs intact.
+
+Run `docker compose config -q` and `docker compose up -d --force-recreate --wait`. Sign in with the existing account and check the drive readings. If setup appears unexpectedly, stop and verify the original volume. Keep using the advanced file below if you have providers configured.
+
 ### Adding more drives or ntfy to a quick-start install
 
 1. Stop the service and back up your named volume. Keep the same Compose project name, volume, service name and `/data/state` directory.

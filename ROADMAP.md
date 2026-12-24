@@ -140,7 +140,7 @@ The paired offline lab passed separate and shared control checks on AMD64. Autom
 
 - [x] Prepare `0.1.0-rc.1` locally against the audited development source. Keep schema 2 and monitor-only defaults. Verify the dashboard version, upgrade path, recovery and release installation material. See [candidate evidence](docs/EVIDENCE.md#candidate-verification).
 - [x] Test fast and full CI routing locally, including tag-only artifact preparation. See [D24](docs/TESTING.md). Check hosted results separately for each event.
-- [ ] Confirm the separate public pull jobs on a future authorized release. The RC1 post-publication job failed after the upload, as recorded in [D27](docs/EVIDENCE.md#candidate-verification). See the [0.1.0 release scope](docs/EVIDENCE.md#010-release-scope) and [open checks](docs/PRE-RELEASE.md#release-decision).
+- [x] Verify separate public AMD64 and ARM64 pulls in the [0.1.0 release workflow](https://github.com/Nicxx2/diskbeacon/actions/runs/51556129808). The RC1 post-publication job failed after the upload, as recorded in [D27](docs/EVIDENCE.md#candidate-verification). See the [0.1.0 release scope](docs/EVIDENCE.md#010-release-scope) and [open checks](docs/PRE-RELEASE.md#release-decision).
 
 ## Deferred integrations and release readiness
 
