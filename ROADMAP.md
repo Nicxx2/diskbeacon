@@ -25,7 +25,7 @@
 | 14 | Full regression, security, upgrades and workload review | [Preservation checklist](docs/BASELINE.md) |
 | 15 | Reproducible local packaging and offline Docker release rehearsal | [Release gates](docs/RELEASES.md) |
 
-The 0.2 release builds on [the verified candidate](https://github.com/Nicxx2/diskbeacon/actions/runs/51964839790). Compare its [installation routes and limitations](docs/GUIDE.md#automatic-discovery-in-portainer) before choosing an image. Phase 11 completes the earlier discovery and folder selection work alongside the chart. The final gate prepares a local review build only. Physical hardware qualification and publication require separate evidence.
+[0.2.0 is published for Linux AMD64 and ARM64](docs/EVIDENCE.md#020-release). Choose [Portainer with drive discovery](docs/GUIDE.md#automatic-discovery-in-portainer) for a fresh stack or [upgrade an existing installation](docs/GUIDE.md#upgrading-an-earlier-install).
 
 ### 0.1 milestones
 

@@ -1,6 +1,6 @@
 services:
   diskbeacon:
-    image: nicxx2/diskbeacon:0.1.0
+    image: nicxx2/diskbeacon:0.2.0
     pull_policy: missing
     command:
       - -single-volume

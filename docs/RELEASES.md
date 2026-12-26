@@ -12,7 +12,7 @@
 | Compatible fix | 0.1.1 | v0.1.1 | 0.1.1 | Same policy |
 | Compatible feature | 0.2.0 | v0.2.0 | 0.2.0 | Same policy |
 
-The [first stable image](https://hub.docker.com/r/nicxx2/diskbeacon/tags) is published. See the [0.1.0 digests](EVIDENCE.md#010-release-scope). Check the registry for the available version tags before installing. Use exactly one lowercase `v` for Git, none for images or VERSION. Use numeric versions without leading zeros. Project prereleases use `-rc.N` starting at 1. No build suffixes. Keep a single forward-moving release line initially.
+See the [published tags](https://hub.docker.com/r/nicxx2/diskbeacon/tags), [0.2.0 digests](EVIDENCE.md#020-release) and [0.1.0 digests](EVIDENCE.md#010-release-scope). Check the registry for the available version tags before installing. Use exactly one lowercase `v` for Git, none for images or VERSION. Use numeric versions without leading zeros. Project prereleases use `-rc.N` starting at 1. No build suffixes. Keep a single forward-moving release line initially.
 
 Use patch for compatible fixes and minor for features. Before 1.0, advance the minor for a breaking change and flag required migration prominently. From 1.0, increment major for incompatible API, configuration, defaults or data changes. Reset lower components. Document compatibility for Compose, environment variables, API responses, stored state and automation policies.
 

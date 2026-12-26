@@ -2,6 +2,17 @@
 
 The original checkpoints used Linux AMD64 with Go 1.26.12, Python 3.12 and Chromium through Playwright 1.62.0. Client tests used isolated simulations or disposable real clients with synthetic data. Application details in [README](../README.md) and test IDs in [TESTING](TESTING.md).
 
+## 0.2.0 release
+
+[Release verification](https://github.com/Nicxx2/diskbeacon/actions/runs/51976071418) passed for [v0.2.0](https://github.com/Nicxx2/diskbeacon/tree/v0.2.0) at `5e97f9830c02b18bff384c95810d7f4e23178f77`. The [AMD64](https://github.com/Nicxx2/diskbeacon/actions/runs/51976071418/job/160720496871) and [ARM64](https://github.com/Nicxx2/diskbeacon/actions/runs/51976071418/job/160720496835) public pulls passed on separate runners. On 26 December 2026, `nicxx2/diskbeacon:0.2.0` and `latest` returned the same verified index. Pin `0.2.0` for repeatable installs.
+
+- Linux index · `sha256:1185cd2895895bd4245d81689dc90f9f05883a9222c62155a2593427d665e4d0`
+- AMD64 · `sha256:db21f9b4858611b932914921248521a9e085435ba3ced495497708e27d2e90e2`
+- ARM64 · `sha256:67c74cccf49ecf192e2b772987c2c214086bfe0a84be4b1a4001808047b8a93e`
+- [CycloneDX inventory](releases/0.2.0/sbom.cdx.json) · The optional BusyBox configuration helper is a separate image.
+
+The registry index and both platform manifests matched the build byte for byte. Docker Compose 2.40.3 on Linux AMD64 passed a fresh two-drive install, a missing bind check and a one-to-two-to-three drive upgrade with temporary folders. The account, saved rules and history survived. ARM64 runtime checks used emulation. See [hardware qualification](QUALIFICATION.md) for the scope of these checks.
+
 ## 0.2.0-rc.1 · Published candidate
 
 [GitHub Actions](https://github.com/Nicxx2/diskbeacon/actions/runs/51964839790) verified commit `35ec7b3c4221d5bc183b5778cef9001cc9464b74`. Separate public Linux AMD64 and ARM64 pulls matched the release index `sha256:343c3aff6e026b27685087fdcba5776300b64718c36419a530a23950757500f5`. The promotion job was skipped. Pulls verify distribution. See [hardware qualification](QUALIFICATION.md) for the separate runtime checks.
