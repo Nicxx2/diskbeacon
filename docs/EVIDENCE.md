@@ -2,6 +2,10 @@
 
 The original checkpoints used Linux AMD64 with Go 1.26.12, Python 3.12 and Chromium through Playwright 1.62.0. Client tests used isolated simulations or disposable real clients with synthetic data. Application details in [README](../README.md) and test IDs in [TESTING](TESTING.md).
 
+## 0.2.0-rc.1 · Published candidate
+
+[GitHub Actions](https://github.com/Nicxx2/diskbeacon/actions/runs/51964839790) verified commit `35ec7b3c4221d5bc183b5778cef9001cc9464b74`. Separate public Linux AMD64 and ARM64 pulls matched the release index `sha256:343c3aff6e026b27685087fdcba5776300b64718c36419a530a23950757500f5`. The promotion job was skipped. Pulls verify distribution. See [hardware qualification](QUALIFICATION.md) for the separate runtime checks.
+
 ## 0.2.0-rc.1 · Installation review
 
 The first staged bundle lacked the discovery setup page and still linked to older one-drive and two-drive downloads. D41 now checks all three against the release version, including mismatched and floating image references. The public quick start stays on the last verified image. See the [upgrade notes](GUIDE.md#upgrading-an-earlier-install) before changing an existing stack.

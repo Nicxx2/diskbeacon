@@ -34,7 +34,7 @@ select{max-width:100%;width:100%;font:inherit;color:inherit;background:var(--bg)
 <p>Copy once, then choose your drives in DiskBeacon. Use a new Linux stack with <b>diskbeacon:local</b> already built. This page works offline.</p>
 <fieldset>
 <legend>Where will you open DiskBeacon?</legend>
-<label><input name="access" type="radio" value="local" checked>On this server or via a proxy</label>
+<label><input name="access" type="radio" value="local" checked>On this server or via SSH</label>
 <label><input name="access" type="radio" value="lan">On my trusted home network</label>
 <p id="network">Only this server can reach port 18787 directly.</p>
 </fieldset>
@@ -102,7 +102,7 @@ function storagePaths(){
 }
 function render(verifier){
   const lan=document.querySelector("input[value=lan]").checked;
-  get("network").textContent=lan?"Port 18787 opens on all interfaces over HTTP. Keep it private. Use HTTPS on shared networks.":"Only this server can reach port 18787 directly.";
+  get("network").textContent=lan?"Port 18787 opens on all interfaces over HTTP. Use only on a trusted private network.":"Only this server can reach port 18787 directly.";
   get("address").textContent=lan?"your server’s address on port 18787":"http://127.0.0.1:18787 on the server";
   let yaml=template.replace('"-host-discovery"', '"-host-discovery", "-setup-sha256", "'+verifier+'"');
   if(lan) yaml=yaml.replace("127.0.0.1:18787","18787");

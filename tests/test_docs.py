@@ -58,6 +58,34 @@ class DocumentationTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     docs.install_files(docs.ROOT, unsafe)
 
+    def test_stable_discovery_copy(self):
+        """Stable installers and docs must agree even before the public pin advances."""
+        import tempfile
+        from pathlib import Path
+        from scripts import docs
+        for v in ("0.2.0", "0.2.1"):
+            with self.subTest(version=v), tempfile.TemporaryDirectory() as work:
+                root = Path(work)
+                docs.render(root, v, "example/local")
+                page = (root/"portainer.html").read_text()
+                self.assertNotIn("Local preview", page)
+                self.assertNotIn("via a proxy", page)
+                self.assertIn("<small>"+v+"</small>", page)
+                for name in ("README.md", "DOCKERHUB.md"):
+                    body = (root/name).read_text()
+                    self.assertNotIn("0.2 candidate", body)
+                    self.assertNotIn("Candidate source", body)
+                    self.assertNotIn("Source 0.2.0", body)
+                    self.assertNotIn("Use HTTPS on shared networks", body)
+                    self.assertEqual(body.count("Download the offline setup page"), 1)
+                    for file in ("portainer.html", "compose.one-drive.yaml", "compose.two-drives.yaml"):
+                        self.assertIn("/raw/v"+v+"/docs/releases/"+v+"/"+file, body)
+                    self.assertEqual(body, docs.release_page(body, v, "example/local"))
+                for file, body in docs.install_files(docs.ROOT, v).items():
+                    self.assertEqual(body.encode(), (root/file).read_bytes())
+                    if v == docs.release.check():
+                        self.assertEqual(body.encode(), (docs.ROOT/"docs/releases"/v/file).read_bytes())
+
     def test_portainer_profile(self):
         import json
         import re

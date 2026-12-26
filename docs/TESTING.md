@@ -4,7 +4,7 @@ The full verification workflow runs the fixed, discovery and shared-storage idle
 
 ## D41 · Release installation profiles
 
-Require `test_release_discovery` and the existing public quick-start tests. Run `scripts/docs.py` against the proposed release. Compare both services, their read-only mounts and the two manual drive examples with the source templates. Verify the setup page rejects a stale or unsafe image reference and renders the right reference for a new stack. Keep the random setup secret off the network and outside the YAML. Compare the candidate files with the actual staged bundle. Use standalone Docker Compose in an isolated Linux guest. Verify registration, new storage with the browser closed, manual selection and loss of a monitored mount. Real Portainer testing remains a separate check.
+Require `test_release_discovery`, `test_stable_discovery_copy` and the existing public quick-start tests. Render a second time from the pinned pages. Check for duplicate instructions, preview labels and stale installation links. Run `scripts/docs.py` against the proposed release. Compare both services, their read-only mounts and the two manual drive examples with the source templates. Verify the setup page rejects a stale or unsafe image reference and renders the right reference for a new stack. Keep the random setup secret off the network and outside the YAML. Compare the candidate files with the actual staged bundle. Use standalone Docker Compose in an isolated Linux guest. Verify registration, new storage with the browser closed, manual selection and loss of a monitored mount. Real Portainer testing remains a separate check.
 
 ## Current baseline
 

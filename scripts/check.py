@@ -243,7 +243,7 @@ def check_python():
     tests = unittest.defaultTestLoader.discover(str(ROOT / "tests"))
     required = {
         "test_limit_counts_utf8_bytes", "test_drift_or_ambiguous_yaml",
-        "test_release_discovery", "test_portainer_profile", "test_discovery_guide", "test_build_and_setup", "test_public_quick_start", "test_optimized_checks_refused", "test_reset_instructions",
+        "test_release_discovery", "test_stable_discovery_copy", "test_portainer_profile", "test_discovery_guide", "test_build_and_setup", "test_public_quick_start", "test_optimized_checks_refused", "test_reset_instructions",
         "test_unique_examples", "test_example_arithmetic", "test_private_paths_and_literals",
         "test_examples_and_attribution", "test_diagnostics_never_echo_content_or_filenames",
         "test_exact_notice_contacts", "test_docker_tokens", "test_private_blob_rejection",

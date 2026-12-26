@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-26
+
+### Set up storage from your browser
+
+- Start a [new Portainer stack](docs/GUIDE.md#automatic-discovery-in-portainer) with one copy and paste. Name your server, select mounted drives and choose warnings for each one. Review new storage under shared locations, even if the dashboard was closed.
+- Explore large folders and files in a scan. Compare points on the free-space graph, with up to a year of recorded daily highs and lows.
+- Set up ntfy, qBittorrent or SABnzbd in **Connections**. New download connections start in monitor-only mode. Control requires verified mappings and separate approval. See [download protection](docs/PROTECTION.md) for shared space and manual pauses.
+- **Upgrading from 0.1.0 or RC1?** Disable protection, let pending commands finish and [back up stopped state](docs/GUIDE.md#upgrading-an-earlier-install) including keys. Keep your existing project, volumes, drive IDs, mounts and settings. Verify unmarked drives before the first start. Change only the image version, on both services if using the reader. To roll back, restore your matching backup and previous image. SQLite stays at schema 2.
+- The application matches RC1 apart from its version. This release updates the setup page and installation guide. Host discovery requires the separate Linux reader. Folder scans cover shared local data only. Network shares are capacity-only.
+
 ## [0.2.0-rc.1] - 2026-12-26
 
 This is a release candidate. Keep a stopped backup of the entire private state directory, including connection keys, plus your current configuration and image. Keep the project, state volume, drive IDs and paths on upgrade. Check unmarked drives before the first start. No new database schema is required. Roll back with the previous image and its matching backup.
@@ -16,11 +26,11 @@ This is a release candidate. Keep a stopped backup of the entire private state d
 
 - Review new storage from Overview even after the browser was closed. Monitor, ignore or defer it for 24 hours. An optional website ntfy alert announces new locations without including their names.
 - Expand a folder in the latest scan to see saved subfolders and large files. Nested detail stays in memory. Compare any two saved chart readings and jump to a recorded low or high.
-- Explore [available space over time](docs/GUIDE.md#capacity-history-in-the-02-development-build). Tap, click or use the keyboard to inspect a saved reading. Compare a day or week of changes and up to 365 days of recorded lows and highs. The longer record grows after upgrading.
+- Explore [available space over time](docs/GUIDE.md#capacity-history-in-02). Tap, click or use the keyboard to inspect a saved reading. Compare a day or week of changes and up to 365 days of recorded lows and highs. The longer record grows after upgrading.
 
 - [Reconnect a moved drive](docs/GUIDE.md#reconnecting-a-drive) from Manage drives when the original filesystem can be checked. Keep its saved name, rules and history after confirmation. A replacement starts quietly with its own records. A brief disconnect can no longer bring back an old capacity reading.
 
-- Set up [optional connections in the website](docs/GUIDE.md#website-setup-in-the-02-development-build). Pick ntfy drives and events, send a test, and connect qBittorrent or SABnzbd individually or together. Keep server-managed entries and manual pauses. Saving a download client starts in monitor-only mode.
+- Set up [optional connections in the website](docs/GUIDE.md#website-setup-in-02). Pick ntfy drives and events, send a test, and connect qBittorrent or SABnzbd individually or together. Keep server-managed entries and manual pauses. Saving a download client starts in monitor-only mode.
 
 - Add [NAS and custom storage locations](docs/GUIDE.md#nas-and-custom-locations) to the offline stack builder. Scan a local data drive, all shared data on the system drive or selected folders. A changed selection requires review. Network drives stay capacity-only.
 - Recognise Docker network and cgroup namespaces without losing the drive list. Pick up newly mounted storage under shared folders in the development stack. Docker can refresh the reader while the dashboard stays online. Enable optional [manual folder scans](docs/GUIDE.md#adding-drives-after-setup) per local data drive to see large folders and the ten largest measured files.
@@ -28,7 +38,7 @@ This is a release candidate. Keep a stopped backup of the entire private state d
 - Start a fresh [Portainer stack](docs/GUIDE.md#automatic-discovery-in-portainer) with an offline browser setup page. Choose eligible mounted filesystems on the website without typing drive paths. An isolated reader checks the system drive and shared storage. Drives that need more access remain visible for review.
 - Choose [low-space warnings](docs/GUIDE.md#low-space-warnings) separately for each drive during setup or in Rules. A drive added through the website starts with capacity and history. Existing drives keep their warnings. Outages, scan safety and download protection remain independent.
 - Choose drives during setup or from **Overview → Manage drives** in installations with discovery enabled. Monitor several at once, rename them or stop and resume with saved rules and history. Ignore other drives until needed. Changed mounts need review. Drive selection alone starts local capacity monitoring. Add alerts and folder access separately.
-- Optionally [discover storage](docs/GUIDE.md#storage-discovery-in-the-02-development-build) under a dedicated folder. Review other visible mounts in Overview and refresh the list without scanning files. Existing installations remain unchanged. Monitoring starts only after an administrator chooses a drive or configures it at startup.
+- Optionally [discover storage](docs/GUIDE.md#storage-discovery-in-02) under a dedicated folder. Review other visible mounts in Overview and refresh the list without scanning files. Existing installations remain unchanged. Monitoring starts only after an administrator chooses a drive or configures it at startup.
 - After account creation, review your server name and monitored storage in one optional step. Open the dashboard or review existing drive rules. Interrupted setup resumes after sign-in. Returning installations keep their usual dashboard.
 - Select the server name in the dashboard to rename it without editing Compose or restarting. Restore the configured name at any time. Existing installations keep their configured name until an administrator changes it.
 

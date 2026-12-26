@@ -8,7 +8,7 @@
 
 [See it in action](#see-it-in-action) · [Docker Compose](#docker-compose) · [Portainer](#portainer) · [Setup guide](docs/GUIDE.md) · [Changelog](CHANGELOG.md)
 
-> **Candidate source 0.2.0-rc.1** · [What changed](CHANGELOG.md) · [Portainer setup](docs/GUIDE.md#automatic-discovery-in-portainer). Check the image tag before installing. The quick start below uses the published version.
+> **Source 0.2.0** · [What changed](CHANGELOG.md) · [Portainer setup](docs/GUIDE.md#automatic-discovery-in-portainer). Check the image tag before installing. The quick start below uses the published version.
 
 > **Release 0.1.0** · Linux AMD64 and ARM64 · [Docker Hub tags](https://hub.docker.com/r/nicxx2/diskbeacon/tags)
 
@@ -20,7 +20,7 @@ Yesterday’s backup ran. Your storage warning just appeared. You have **84 GB l
 
 ![DiskBeacon shows 84 GB free on Data NVMe, two other drives and the available space graph](docs/screenshots/overview.png)
 
-*Screenshots show the candidate with sample storage readings. All server and folder names are fictional.*
+*Screenshots show DiskBeacon with sample storage readings. All server and folder names are fictional.*
 
 <details>
 <summary><strong>📸 Find the folder that grew, adjust drive rules, and see the phone layout</strong></summary>
@@ -205,7 +205,7 @@ You can use ntfy even if all you run is a backup server. [Add a configuration fi
 
 ## ✨ What’s new
 
-**In the 0.2 candidate** · [Set up a new Linux stack in Portainer](docs/GUIDE.md#automatic-discovery-in-portainer). Pick drives in the browser and skip warnings on any you just want to watch. When you mount a drive under a shared location, check **Manage drives** for a new arrival.
+**In 0.2** · [Set up a new Linux stack in Portainer](docs/GUIDE.md#automatic-discovery-in-portainer). Pick drives in the browser and skip warnings on any you just want to watch. When you mount a drive under a shared location, check **Manage drives** for a new arrival.
 
 Tap the graph to compare two saved readings. Choose a day, week, month or year. Open a folder in a completed scan to see which of the largest files it contains. The system drive only shows folders you shared for scanning.
 
@@ -243,7 +243,7 @@ Earlier work added shared download budgets, selective holds, first-run admin set
 
 ## Development
 
-**In 0.2** you can [configure connections on the website](docs/GUIDE.md#website-setup-in-the-02-development-build), explore a scan and compare readings across a year as history builds up. A new drive starts with warnings off. Automatic protection still needs verified deployment mappings.
+**In 0.2** you can [configure connections on the website](docs/GUIDE.md#website-setup-in-02), explore a scan and compare readings across a year as history builds up. A new drive starts with warnings off. Automatic protection still needs verified deployment mappings.
 
 [Build and test locally](docs/GUIDE.md#development) · [Agent instructions](AGENTS.md) · [Test register](docs/TESTING.md) · [Verification results](docs/EVIDENCE.md) · [Release guide](docs/RELEASES.md) · [Docker Hub overview](DOCKERHUB.md)
 

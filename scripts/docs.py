@@ -97,6 +97,7 @@ def install_files(root, version):
     source = source.replace("pull_policy: never", "pull_policy: missing")
     page = html[:m.start(1)] + json.dumps(source) + html[m.end(1):]
     page = page.replace("<b>diskbeacon:local</b> already built", "<b>"+pin+"</b> after verifying the tag on Docker Hub")
+    page = page.replace("<small>Local preview</small>", f"<small>{version}</small>")
     if "diskbeacon:local" in page or "pull_policy: never" in page or page.count(pin) != 4:
         raise ValueError("Check the release builder and its two image pins")
     files = {"portainer.html": page}
@@ -116,10 +117,10 @@ def release_page(body, version, repository):
     if count != 2 or "## Portainer\n" not in body:
         raise ValueError("Check the two download links and Portainer section")
     body = re.sub(r"download one of the \*\*[^*]+\*\* examples", f"download one of the **{version}** examples", body)
-    body = re.sub(r"^> \*\*Candidate source .*\n\n", "", body, flags=re.M)
+    body = re.sub(r"^> \*\*(?:Candidate source|Source) .*\n\n", "", body, flags=re.M)
     intro = f"""**New Linux stack?** [Download the offline setup page]({folder}portainer.html). Open the saved file in your browser and keep it open until you finish.
 
-1. Choose where to open DiskBeacon. For a trusted private network, choose **On my trusted home network**. This publishes HTTP on all interfaces. Keep it private and use HTTPS on shared networks.
+1. To open DiskBeacon on your phone, choose **On my trusted home network**. This publishes unencrypted HTTP on all interfaces. On shared networks, keep the default and use an SSH tunnel.
 2. Share only existing, trusted storage folders. For system capacity alone, uncheck all three. Choose **Copy stack YAML**, paste into **Stacks → Add stack → Web editor** and deploy.
 3. Open DiskBeacon on port **18787**. Copy the private code from the same setup page, create your account and select drives. Warnings are optional. New mounts under shared folders can appear automatically.
 4. Use **Connections** for ntfy, qBittorrent or SABnzbd. Download control requires separately verified mappings. The setup page never grants those rights.
@@ -131,7 +132,17 @@ For upgrades keep your project, state and configuration. Back up while stopped. 
 Use the following steps only for the single-drive Compose example. Skip them if you used the offline setup page.
 
 """
-    body = body.replace("## Portainer\n\n", "## Portainer\n\n"+intro)
+    # A pinned public page may already contain the previous release's setup steps.
+    heading = "## Portainer\n\n"
+    if body.count(heading) != 1:
+        raise ValueError("Check the Portainer heading")
+    before, after = body.split(heading)
+    if after.startswith("**New Linux stack?**"):
+        end = "Skip them if you used the offline setup page.\n\n"
+        if after.count(end) != 1:
+            raise ValueError("Check the end of the Portainer installation steps")
+        after = after.split(end, 1)[1]
+    body = before + heading + intro + after
     body = re.sub(r"^You can use ntfy even if .*", "Choose **Connections → Add connection → ntfy**. Select drives and events, test the connection, send one test notification and save.", body, flags=re.M)
     body = body.replace("For custom layouts or notifications,", "For deployment-managed connections or custom layouts,")
     return body

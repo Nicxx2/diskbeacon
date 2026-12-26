@@ -46,6 +46,9 @@ docs/releases/0.1.0/sbom.cdx.json
 docs/releases/0.2.0-rc.1/compose.one-drive.yaml
 docs/releases/0.2.0-rc.1/compose.two-drives.yaml
 docs/releases/0.2.0-rc.1/portainer.html
+docs/releases/0.2.0/compose.one-drive.yaml
+docs/releases/0.2.0/compose.two-drives.yaml
+docs/releases/0.2.0/portainer.html
 docs/screenshots/folders.png
 docs/screenshots/overview.png
 docs/screenshots/phone.png

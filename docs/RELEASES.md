@@ -16,11 +16,11 @@ The [first stable image](https://hub.docker.com/r/nicxx2/diskbeacon/tags) is pub
 
 Use patch for compatible fixes and minor for features. Before 1.0, advance the minor for a breaking change and flag required migration prominently. From 1.0, increment major for incompatible API, configuration, defaults or data changes. Reset lower components. Document compatibility for Compose, environment variables, API responses, stored state and automation policies.
 
-## 0.2 local review
+## 0.2 release review
 
-The local candidate uses `VERSION` and changelog entry `0.2.0-rc.1`. Verify it with `python3 -B scripts/release.py --tag v0.2.0-rc.1 --previous v0.1.0`. This checks the proposed tag without creating it. Reproduce the reviewed source archive and both Linux binaries. Validate local image contents, startup, upgrades, restoration and the offline Portainer example. Require the development tag refusal and synthetic registry tests. Never push these local archives or publish their checksums as a hosted release.
+For the stable build use `python3 -B scripts/release.py --tag v0.2.0 --previous v0.2.0-rc.1`. Compare the application with the [verified candidate](https://github.com/Nicxx2/diskbeacon/actions/runs/51964839790). This checks the proposed tag without creating it. Reproduce the reviewed source archive and both Linux binaries. Validate local image contents, startup, upgrades, restoration and the offline Portainer example. Require the development tag refusal and synthetic registry tests. Never push these local archives or publish their checksums as a hosted release.
 
-Before sharing source or tagging the candidate, review the actual outgoing diff and history, protection rules, registry permissions, real hardware limitations and independent review results. Rebuild from the approved release commit. Keep the public Compose examples pinned until the exact published image has passed both public platform checks. Candidate tags may never update `latest`.
+Before sharing source or tagging a release, review the actual outgoing diff and history, protection rules, registry permissions, real hardware limitations and independent review results. Rebuild from the approved release commit. Keep the public Compose examples pinned until the exact published image has passed both public platform checks. Candidate tags may never update `latest`.
 
 ## Local source preparation
 
