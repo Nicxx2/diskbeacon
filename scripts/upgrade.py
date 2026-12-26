@@ -30,10 +30,10 @@ def verify_state(state):
 
 
 @contextlib.contextmanager
-def server(command, state, account, setup=False):
+def server(command, state, account, setup=False, *, config=("-config", "config.json")):
     request = urllib.request.build_opener(urllib.request.ProxyHandler({}),
                                             urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
-    with subprocess.Popen([*command, "-listen", "127.0.0.1:0", "-config", "config.json", "-data", state],
+    with subprocess.Popen([*command, "-listen", "127.0.0.1:0", *config, "-data", state],
                           cwd=state.parent, stderr=subprocess.PIPE, text=True) as proc:
         try:
             with selectors.DefaultSelector() as selector:

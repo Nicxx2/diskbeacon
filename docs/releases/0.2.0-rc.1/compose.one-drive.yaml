@@ -1,0 +1,35 @@
+# Change this path to an existing mounted folder on the Docker host.
+x-data: &data "/srv/archive"
+
+services:
+  diskbeacon:
+    image: nicxx2/diskbeacon:0.2.0-rc.1
+    pull_policy: missing
+    command:
+      - -single-volume
+      - /storage/data
+      - -server
+      - "${BEACON_SERVER:-Home NAS}"
+      - -drive
+      - "${BEACON_DRIVE:-Data}"
+      - -data
+      - /data/state
+      - -listen
+      - "0.0.0.0:8787"
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - diskbeacon_state:/data
+      - type: bind
+        source: *data
+        target: /storage/data
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+volumes:
+  diskbeacon_state:

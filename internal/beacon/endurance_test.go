@@ -31,6 +31,10 @@ func TestN05RecurringIncident(t *testing.T) {
 		if json.NewDecoder(r.Body).Decode(&body) != nil {
 			t.Error("invalid alert")
 		}
+		if body.Message == "Test notification" {
+			ioJSON(w, `{"id":"receipt","event":"message","topic":"alerts"}`)
+			return
+		}
 		if posts.Add(1) == 1 {
 			close(first)
 			select {
@@ -62,7 +66,7 @@ func TestN05RecurringIncident(t *testing.T) {
 			return readGB(2), ""
 		}
 	}
-	for _, op := range []string{"test", "save"} {
+	for _, op := range []string{"test", "send", "save"} {
 		if err := a.links[0].action(a.ctx, a.state, "fixture", op); err != nil {
 			t.Fatal(err)
 		}
@@ -216,7 +220,7 @@ func TestN06BacklogAndApproval(t *testing.T) {
 			}
 		}
 	}
-	act("test", "save")
+	act("test", "send", "save")
 	ready := make(chan *alertSlot, 64)
 	now := time.Now()
 	for i := range cap(ready) {
@@ -231,7 +235,10 @@ func TestN06BacklogAndApproval(t *testing.T) {
 	if len(ready) != 64 {
 		t.Fatal("one pending alert per drive required")
 	}
-	act("disconnect", "test", "save")
+	act("disconnect", "test", "send", "save")
+	if count.Swap(0) != 2 {
+		t.Fatal("expected exactly two test notifications")
+	}
 	for range 64 {
 		s := <-ready
 		if s.pending.Load().view.Available != 4*GB {

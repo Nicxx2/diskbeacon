@@ -244,7 +244,9 @@ func (g *controller) decide(sources []controlSource, now time.Time) []protection
 		rows = append(rows, r)
 	}
 	timers := map[string]fitWindow{}
-	bypass := map[string]string{}
+	// A split job may be blocked on both drives. Count each later
+	// admission once, even if it consumes both constrained pools.
+	bypass := map[string][]budgetPart{}
 	priority := map[string]bool{}
 	for i := range rows {
 		r := &rows[i]
@@ -286,18 +288,25 @@ func (g *controller) decide(sources []controlSource, now time.Time) []protection
 					d = deferral{}
 				}
 				if d.skips >= 3 {
-					priority[check.bottleneck] = true
+					for _, part := range r.Parts {
+						if part.Need > part.Available {
+							priority[part.pool] = true
+						}
+					}
 					r.Reason = "Waiting for active downloads to free capacity"
 				} else {
-					bypass[r.Token] = check.bottleneck
+					bypass[r.Token] = r.Parts
 				}
 			}
 		default:
 			if r.Waiting || r.AutoResume {
 				pools.charge(*r)
-				for older, pool := range bypass {
-					if r.uses(pool) {
-						r.passed = append(r.passed, older)
+				for older, parts := range bypass {
+					for _, part := range parts {
+						if part.Need > part.Available && r.uses(part.pool) {
+							r.passed = append(r.passed, older)
+							break
+						}
 					}
 				}
 			}

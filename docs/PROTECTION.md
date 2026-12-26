@@ -2,6 +2,14 @@
 
 The dashboard starts with storage alone. Saving a connection grants observation only. The operator must explicitly map a dedicated download tree, authorise a buffer and enable a mode per client. Changing settings, disconnecting, losing state or restarting cannot silently grant authority.
 
+A confirmed move in **Manage drives** restores storage monitoring only. The reader's filesystem evidence cannot prove where a downloader writes. A moved or replaced deployment drive requires a separate check of its marker, writer paths and shared pools. Never move a client mapping, command or recovery permission with a website monitor.
+
+**Website connections in 0.2** · [Add clients in the browser](GUIDE.md#website-setup-in-the-02-development-build). A successful test reads a queue. The selected drive and client path describe a mapping and cannot grant write authority. Only marked, explicitly mounted deployment volumes qualify. Missing peers, disconnected observations and incomplete mappings block admission. Changes to the deployment path, marker or mount requirement suspend the web approval for review. Review holds, disable protection and resolve pending work before changing a website client. No independent-pool exception or private recovery flag is available in this editor.
+
+**Server-managed connections in 0.2** · If a second client fails validation, the active client keeps its settings, holds and staged work. A pending command can still be interrupted and the stability wait restarts. Saving a download connection or disconnecting a configured client disarms protection across both clients and discards private waiting copies. Check existing jobs in the client before opting in again.
+
+The dashboard marks uncertain estimates for review across all pools linked by active writers. A writer with no known destination makes every pool uncertain. An unknown waiting job cannot spend space. These estimates never authorise a client command.
+
 ## Boundaries
 
 1. **One controller per pool.** Explicitly verify the final root and any separate temporary root on marked mounts. Clients may see different absolute paths. Only same-device aliases can be merged automatically. A hidden pool spanning devices, unbounded outside writers or non-equivalent quotas requires monitor mode. Use client-native limits too.
@@ -92,7 +100,7 @@ Modes 0, 1 and 2 mean no processing, repair, and repair plus extraction. Mode 3,
 
 **Why does an empty queue still say “processing files”?** SABnzbd can move a download into a separate processing queue before it finishes writing. DiskBeacon checks the active processing count as well as history statuses. Either signal blocks new starts and restarts on both clients. A missing or invalid count blocks commands. Wait for processing to finish, check the actual free space and allow a fresh recovery interval. DiskBeacon never invokes an extractor or repairs files itself.
 
-**Which file goes first?** DiskBeacon considers active writers first, then eligible private recoveries, then private submissions in arrival order across both clients. A blocked file spends nothing. After three confirmed later starts on its constrained drive, a file that could otherwise fit gets up to two minutes for competing commitments to drain. This never pauses another download for fairness. An oversized file that exceeds the drive’s entire current budget cannot block smaller files. Independent drives continue. The window expires even if the older file still cannot fit. Restarting or disarming clears that preference.
+**Which file goes first?** DiskBeacon considers active writers first, then eligible private recoveries, then private submissions in arrival order across both clients. A blocked file spends nothing. After three confirmed later starts on any of its constrained drives, a file that could otherwise fit gets up to two minutes for competing commitments to drain. One admission counts once even when both temporary and final space are short. A drive with enough capacity stays open to other work. This never pauses another download for fairness. An oversized file that exceeds the drive’s entire current budget cannot block smaller files. Independent drives continue. The window expires even if the older file still cannot fit. Restarting or disarming clears that preference.
 
 Every required pool must pass its recovery threshold and supply a new observation. The longest configured wait applies. Changing either device restarts the wait. The service rechecks both queues and refreshes each affected drive before any command. The device identities and readings are checked again after recording the intent.
 

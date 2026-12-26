@@ -95,7 +95,7 @@ func TestD15LegacyRecovery(t *testing.T) {
 			t.Fatal(err)
 		}
 		user := newAdministrator("owner", randomID())
-		err = st.createAdministrator(user)
+		err = st.createAdministrator(user, nil)
 		st.Close()
 		if err != nil {
 			t.Fatal(err)

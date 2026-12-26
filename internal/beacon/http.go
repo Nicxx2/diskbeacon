@@ -3,10 +3,12 @@ package beacon
 import (
 	"crypto/subtle"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
@@ -29,6 +31,22 @@ func respond(w http.ResponseWriter, status int, v any) {
 }
 func problem(w http.ResponseWriter, status int, msg string) {
 	respond(w, status, map[string]string{"error": msg})
+}
+
+// Only the stack author has the random setup code created offline. The
+// stack carries its SHA-256 verifier. The local operator retains recovery.
+func (a *App) acceptSetup(key string) bool {
+	if len(key) != 64 {
+		return false
+	}
+	if subtle.ConstantTimeCompare([]byte(key), []byte(a.key)) == 1 {
+		return true
+	}
+	if a.setupVerifier == "" || !validDigest(key) {
+		return false
+	}
+	sum, err := hex.DecodeString(a.setupVerifier)
+	return err == nil && subtle.ConstantTimeCompare(sum, setupDigest(key)) == 1
 }
 func (a *App) authenticate(w http.ResponseWriter, r *http.Request, body []byte) bool {
 	if a.state == nil {
@@ -58,23 +76,28 @@ func (a *App) authenticate(w http.ResponseWriter, r *http.Request, body []byte) 
 				return false
 			}
 			var in struct{ Key, Username, Password string }
-			if decode(body, &in) != nil || len(a.key) != 64 || subtle.ConstantTimeCompare([]byte(in.Key), []byte(a.key)) != 1 {
+			if decode(body, &in) != nil || len(a.key) != 64 || !a.acceptSetup(in.Key) {
 				s.failed++
 				problem(w, 401, "Invalid setup code. Check the code on your server.")
 				return false
 			}
-			if !idPattern.MatchString(in.Username) || !validPassword(in.Password) || in.Password == a.key {
+			if !idPattern.MatchString(in.Username) || !validPassword(in.Password) || a.acceptSetup(in.Password) || in.Password == a.setupVerifier {
 				problem(w, 400, "Choose a valid username and a separate password of 12 to 128 characters.")
 				return false
 			}
 			u := newAdministrator(in.Username, in.Password)
-			u.SetupDigest = setupDigest(a.key)
-			if a.state.createAdministrator(u) != nil {
+			u.SetupDigest = setupDigest(in.Key)
+			// No administrator session exists yet. Publish only after the claim commits.
+			profile := *a.profile.Load()
+			profile.Welcome = true
+			profile.Revision = randomID()
+			if a.state.createAdministrator(u, &profile) != nil {
 				problem(w, 503, "Unable to save the account. Check local storage and restart.")
 				return false
 			}
+			a.profile.Store(&profile)
 			s.admin = &u
-			a.key = ""
+			a.key, a.setupVerifier = "", ""
 		} else {
 			var in struct{ Username, Password string }
 			if decode(body, &in) != nil || s.admin == nil || !validPassword(in.Password) || !s.admin.matches(in.Username, in.Password) {
@@ -195,8 +218,16 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !a.authenticate(w, r, body) {
 		return
 	}
+	if path == "/api/settings/server" && a.state != nil && (r.Method == "GET" || r.Method == "POST") {
+		a.serveServerSettings(w, r, body)
+		return
+	}
 	if r.Method == "GET" && path == "/api/dashboard" {
-		respond(w, 200, a.dashboard())
+		d := a.dashboard()
+		if ids := r.Header.Values("X-DiskBeacon-History"); len(ids) == 1 && len(ids[0]) <= 128 && a.state != nil {
+			d.Trend = a.state.trendFor(d, ids[0], d.AsOf)
+		}
+		respond(w, 200, d)
 		return
 	}
 	if r.Method == "GET" && path == "/api/providers" && a.state != nil {
@@ -209,6 +240,38 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method != "POST" {
 		http.NotFound(w, r)
+		return
+	}
+	if path == "/api/settings/connection" {
+		a.serveWebConnection(w, r, body)
+		return
+	}
+	if path == "/api/settings/warnings" {
+		a.serveWarnings(w, r, body)
+		return
+	}
+	if path == "/api/settings/drives" {
+		if a.drives == nil {
+			http.NotFound(w, r)
+			return
+		}
+		a.drives.serve(w, r, body)
+		return
+	}
+	if path == "/api/discovery/refresh" {
+		if a.discovery == nil {
+			http.NotFound(w, r)
+			return
+		}
+		if r.URL.RawQuery != "" || decode(body, &struct{}{}) != nil {
+			problem(w, 400, "Refresh does not take any settings.")
+			return
+		}
+		if !a.discovery.request(time.Now()) {
+			problem(w, 429, "Storage discovery recently ran or is in progress. Try again in a moment.")
+			return
+		}
+		respond(w, 202, true)
 		return
 	}
 	if path == "/api/control" || path == "/api/stage" {
@@ -232,19 +295,31 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "Invalid settings.")
 		return
 	}
+	if path == "/api/rules" && strings.HasPrefix(input.ID, webDrive) {
+		if a.drives == nil {
+			http.NotFound(w, r)
+			return
+		}
+		a.drives.rules(w, input.ID, input.Rules)
+		return
+	}
 	if path == "/api/rules" || path == "/api/connection" && input.ID != "ntfy" {
 		a.guard.invalidate()
 		a.guard.lane.Lock()
 		defer a.guard.lane.Unlock()
 		clear(a.guard.stable)
-		if path == "/api/connection" && (input.Action == "disconnect" || input.Action == "save") {
-			a.guard.disable("")
-		}
 	}
 	if path == "/api/connection" {
 		for _, l := range a.links {
 			if l.p.Kind == input.ID {
-				if e := l.action(r.Context(), a.state, a.cfg.Server, input.Action); e != nil {
+				// The immediate command veto above remains in force. Only a
+				// committed client change can discard holds and staged work.
+				// Disconnect revokes the live approval even if persistence fails.
+				e := l.action(r.Context(), a.state, a.serverName(), input.Action)
+				if input.ID != "ntfy" && (input.Action == "disconnect" || input.Action == "save" && e == nil) {
+					a.guard.disable("")
+				}
+				if e != nil {
 					problem(w, 400, "Connection failed. Check the endpoint, credentials, permissions and API version, then retest.")
 					return
 				}

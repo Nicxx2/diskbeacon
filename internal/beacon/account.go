@@ -60,8 +60,9 @@ func (u administrator) matches(name, password string) bool {
 }
 
 // The state directory lock excludes other instances. Store the record and
-// schema bump together so a key-only binary refuses to open claimed state.
-func (s *State) createAdministrator(u administrator) error {
+// the first-run marker in one transaction with the schema bump. A key-only
+// binary must refuse to open claimed state.
+func (s *State) createAdministrator(u administrator, profile *serverProfile) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.attached() || !u.valid() {
@@ -78,6 +79,11 @@ func (s *State) createAdministrator(u administrator) error {
 	defer tx.Rollback()
 	if _, e = tx.Exec("INSERT INTO settings(k,payload) VALUES('administrator',?)", string(payload)); e != nil {
 		return e
+	}
+	if profile != nil {
+		if e = put(tx, serverProfileKey, profile); e != nil {
+			return e
+		}
 	}
 	if _, e = tx.Exec("PRAGMA user_version=2"); e != nil {
 		return e

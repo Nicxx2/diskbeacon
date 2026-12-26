@@ -23,9 +23,15 @@ def docker(*args,check=True,stdin=None):
     # read-only emulator. Run the exact image binary and the ARM64 probe.
     if emulator and args[0] in ("run","create"):
         i=args.index(image)
+        entry="/diskbeacon"
+        if "--entrypoint" in args[:i]:
+            index=args.index("--entrypoint")
+            entry=args[index+1]
+            args=(*args[:index],*args[index+2:])
+            i-=2
         args=(*args[:i],"--platform","linux/arm64","--mount",
               f"type=bind,src={emulator.resolve(strict=True)},dst=/emulate,readonly",
-              "--entrypoint","/emulate",image,"/diskbeacon",*(args[i+1:] or image_info["Config"]["Cmd"]))
+              "--entrypoint","/emulate",image,entry,*(args[i+1:] or image_info["Config"]["Cmd"]))
     elif emulator and args[0]=="exec":
         args=(*args[:2],"/emulate",*args[2:])
     return subprocess.run(["docker",*args],input=stdin,capture_output=True,check=check,text=True,timeout=60)
@@ -119,10 +125,11 @@ with tempfile.TemporaryDirectory() as root:
                 if phase=="restored":
                     restored="db-restore-"+uuid.uuid4().hex
                     docker("volume","create",restored)
+                discovery = ["-discover-root", "/storage"] if phase == "recovered" else []
                 docker("create","--name",name,"--network","none","--read-only","--cap-drop=ALL",
                        "--security-opt=no-new-privileges:true","--mount",f"type=volume,src={restored or vol},dst=/data",
                        "--mount",f"type=bind,src={probe},dst=/probe,readonly",
-                       "--mount",f"type=bind,src={storage},dst=/storage/data,readonly",image,*svc["command"])
+                       "--mount",f"type=bind,src={storage},dst=/storage/data,readonly",image,*svc["command"],*discovery)
                 if phase=="restored":
                     with backup.open("rb") as source:
                         subprocess.run(["docker","cp","-a","-",name+":/data"],stdin=source,check=True,timeout=30)
@@ -150,6 +157,7 @@ with tempfile.TemporaryDirectory() as root:
                 assert initial not in log.stderr+log.stdout
                 assert "disposable container test password" not in log.stderr+log.stdout
                 assert "disposable replacement password" not in log.stderr+log.stdout
+                assert "Workshop fixture" not in log.stderr+log.stdout
                 docker("stop","--time=10",name)
                 assert docker("inspect","--format","{{.State.ExitCode}}",name).stdout.strip()=="0"
                 if phase=="login":
@@ -168,7 +176,91 @@ with tempfile.TemporaryDirectory() as root:
                 docker("rm","-f",name,check=False)
         print("D04 single-drive Compose settings, named volume, setup, recreated login, live mount reading and log privacy passed")
         print("D17 stopped backup, offline reset and restore to a separate volume passed")
+        print("D30 private server settings survived recreation, recovery and restore")
+        print("D31 first-run progress survived recreation and stayed complete on recovery and restore")
+        print("D34 warning preference survived recreation, recovery and restore")
+        print("D33 empty selection, authentication and path refusal passed")
+        print("D32 isolated discovery excluded the configured bind and stayed off after restore")
     finally:
         if restored:
             docker("volume","rm",restored)
         docker("volume","rm",vol)
+
+    # D35. Run the actual services without any host system or storage binds.
+    # H04 separately supplies disposable Linux guest mounts for the positive case.
+    import hashlib
+    link = "db-link-"+uuid.uuid4().hex
+    data = "db-data-"+uuid.uuid4().hex
+    reader = "db-reader-"+uuid.uuid4().hex
+    web = "db-web-"+uuid.uuid4().hex
+    proof = hashlib.sha256(b"a"*64).hexdigest()
+    common = ["--network", "none", "--read-only", "--cap-drop=ALL",
+              "--security-opt=no-new-privileges:true", "--user", "65532:65532"]
+    created = []
+    try:
+        for volume_name in (link, data):
+            docker("volume","create",volume_name)
+            created.append(volume_name)
+        for container, mounts, command, health in (
+            (reader, ["--mount", f"type=volume,src={link},dst=/data"],
+             ["-host-reader","-refresh-mounts"], "-reader-health"),
+            (web, ["--mount", f"type=volume,src={data},dst=/data",
+                   "--mount", f"type=volume,src={link},dst=/reader,readonly,volume-nocopy",
+                   "--mount", f"type=bind,src={probe},dst=/probe,readonly"],
+             ["-host-discovery","-setup-sha256",proof,"-data","/data/state","-listen","0.0.0.0:8787"], "-health")):
+            docker("run","-d","--name",container,*common,*mounts,image,*command)
+            for _ in range(60):
+                if not docker("exec",container,"/diskbeacon",health,check=False).returncode:
+                    break
+                time.sleep(.25)
+            else:
+                raise RuntimeError("Host discovery fixture failed its health check")
+        result = docker("exec",web,"/probe","host",check=False)
+        if result.returncode:
+            raise RuntimeError(result.stderr)
+        for service in (web,reader):
+            log = docker("logs",service)
+            assert all(value not in log.stdout+log.stderr for value in (proof,"a"*64,"disposable container test password"))
+        print("D35 isolated reader, read-only socket, offline setup and missing inventory passed")
+    finally:
+        for service in (web,reader):
+            docker("rm","-f",service,check=False)
+        for volume_name in created:
+            docker("volume","rm",volume_name)
+
+    # D36. Replace a synthetic path while the original private bind is live.
+    # Prove a normal exit rebinds the changed source with no recreate or update.
+    test = "db-rebind-"+uuid.uuid4().hex
+    source = root/"fixture"
+    def prepare(value):
+        source.mkdir()
+        source.chmod(0o755)
+        (source/"mark").write_text(value)
+        (source/"mark").chmod(0o644)
+    prepare("first")
+    try:
+        ident = docker("run","-d","--name",test,*common,"--restart","unless-stopped",
+                       "--mount",f"type=bind,src={probe},dst=/probe,readonly",
+                       "--mount",f"type=bind,src={source},dst=/fixture,readonly",
+                       "--entrypoint","/probe",image,"rebind").stdout.strip()
+        for _ in range(40):
+            if docker("logs",test).stdout.splitlines()==["first"]:
+                break
+            time.sleep(.2)
+        else:
+            raise RuntimeError("Initial private bind failed")
+        source.rename(root/"old-fixture")
+        prepare("second")
+        assert docker("exec",test,"/probe","bound").stdout.strip()=="first"
+        for _ in range(100):
+            if docker("logs",test).stdout.splitlines()==["first","second"]:
+                break
+            time.sleep(.3)
+        else:
+            raise RuntimeError("Restart did not refresh the private bind")
+        info=json.loads(docker("inspect",test).stdout)[0]
+        assert info["Id"]==ident and info["RestartCount"]==1 and info["State"]["Running"]
+        assert any(m["Destination"]=="/fixture" and not m["RW"] for m in info["Mounts"])
+        print("D36 same container refreshed its private read-only bind without redeployment")
+    finally:
+        docker("rm","-f",test,check=False)

@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -33,7 +34,7 @@ type State struct {
 	mu              sync.Mutex
 	last            map[string]Event
 	mounts          map[string]mountBinding
-	history         map[string][]Point
+	history, daily  map[string][]Point
 	recent          []Event
 	degraded        bool
 }
@@ -114,7 +115,7 @@ func openState(dir string) (*State, error) {
 			return nil, e
 		}
 	}
-	s := &State{lock: lock, directory: directory, last: map[string]Event{}, mounts: map[string]mountBinding{}, history: map[string][]Point{}, recent: []Event{}}
+	s := &State{lock: lock, directory: directory, last: map[string]Event{}, mounts: map[string]mountBinding{}, history: map[string][]Point{}, daily: map[string][]Point{}, recent: []Event{}}
 	s.identities[2] = dbStat
 	if unix.Fstat(fd, &s.identities[0]) != nil || unix.Fstat(int(lock.Fd()), &s.identities[1]) != nil || !s.sameFiles(!existing) {
 		lock.Close()
@@ -266,18 +267,26 @@ func (s *State) load(t *target) error {
 	if e := t.rules.Validate(0); e != nil {
 		return e
 	}
-	if t.v.Marker != "" {
-		var enrolled mountBinding
-		if e := s.get("mount/"+id, &enrolled); e != nil {
-			return e
-		}
-		if enrolled != (mountBinding{}) && (!validDigest(enrolled.Marker) || !validDigest(enrolled.Identity)) {
+	if err := s.loadWarnings(t); err != nil {
+		return err
+	}
+	var enrolled mountBinding
+	if e := s.get("mount/"+id, &enrolled); e != nil {
+		return e
+	}
+	if enrolled != (mountBinding{}) {
+		if !validDigest(enrolled.Marker) || !validDigest(enrolled.Identity) {
 			return errors.New("invalid enrolled mount")
 		}
-		if enrolled.Marker == digest(t.v.Marker) {
+		if enrolled.Marker == digest("") {
+			t.expectedRoot = enrolled.Identity
+		} else if t.v.Marker == "" || enrolled.Marker == digest(t.v.Marker) {
 			t.expected = enrolled.Identity
 		}
 		s.mounts[id] = enrolled
+	}
+	if err := s.loadDaily(id); err != nil {
+		return err
 	}
 	s.history[id] = points
 	s.last[id] = last
@@ -312,12 +321,16 @@ func visiblePoints(points []Point, now time.Time) []Point {
 func (s *State) observe(v View) *Event {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.observeLocked(v)
+}
+func (s *State) observeLocked(v View) *Event {
 	if !s.attached() {
 		return nil
 	}
 	h := s.history[v.ID]
 	add := v.State != "Unavailable" && v.State != "Stale" && v.Total > 0
-	if add && len(h) > 0 && v.Good.Before(h[len(h)-1].Time) {
+	rollback := add && len(h) > 0 && v.Good.Before(h[len(h)-1].Time)
+	if rollback {
 		// Only replace the invalid future tail in the next committed snapshot.
 		h = h[:sort.Search(len(h), func(i int) bool { return h[i].Time.After(v.Good) })]
 	}
@@ -326,9 +339,12 @@ func (s *State) observe(v View) *Event {
 		add = add && v.Good.Sub(p.Time) >= 15*time.Minute && (p.Available != v.Available || p.Total != v.Total)
 	}
 	prev := s.last[v.ID]
-	change := prev.State != v.State
+	// A muted pressure sample keeps either zero or the outstanding outage
+	// peak. Re-arm on the next fresh reading, never on a settings write.
+	pressure := v.State == "Critical" || v.State == "Warning"
+	change := prev.State != v.State || pressure && !v.WarningsOff && (prev.Peak == 0 || prev.Peak == 3)
 	enroll := v.binding.Identity != "" && v.binding != s.mounts[v.ID] && v.State != "Unavailable" && v.State != "Stale"
-	if !add && !change && !enroll {
+	if !add && !rollback && !change && !enroll {
 		return nil
 	}
 	tx, e := s.db.Begin()
@@ -342,7 +358,7 @@ func (s *State) observe(v View) *Event {
 	// Unreachable storage says nothing about free space. On its return
 	// alert once for real pressure, even across a restart or recovery jitter.
 	prior := prev.Peak
-	if prior == 3 && (level == 1 || level == 2) {
+	if prior == 3 && pressure && !v.WarningsOff {
 		prior = 0
 	}
 	alert := level > prior || v.State == "Normal" && prior != 0
@@ -352,12 +368,36 @@ func (s *State) observe(v View) *Event {
 	}
 	ev := Event{v.Checked.UTC(), v.ID, v.State, v.Reason, v.Available, peak}
 	logEvent := change && (prev.State != "" || v.State != "Normal")
+	// Even when muted, persist the true state for safety after restart.
+	// Keep outage detection and its eventual recovery, but never invent
+	// a recovery for an incident which the user chose not to receive.
+	if v.WarningsOff && pressure {
+		ev.Peak = prior
+		if prior != 3 {
+			ev.Peak = 0
+		}
+		logEvent = false
+	} else if (v.State == "Recovering" || v.State == "Normal") && prior == 0 {
+		logEvent = false
+	}
+	// Fold yesterday into the daily archive on the next changed reading.
+	// A corrected clock must also retire any future tail, even on an
+	// unchanged reading. Publish both slices only after the commit.
+	daily := s.daily[v.ID]
+	if rollback || add && len(h) > 0 && midnight(h[len(h)-1].Time) != midnight(v.Good) {
+		daily = dailyPoints(daily, h, v.Good, true)
+		if !slices.Equal(daily, s.daily[v.ID]) {
+			e = put(tx, "daily/"+v.ID, daily)
+		}
+	}
 	if add {
 		first := max(0, len(h)-671)
 		for first < len(h) && v.Good.Sub(h[first].Time) >= historyPeriod {
 			first++
 		}
 		h = append(append([]Point{}, h[first:]...), Point{v.Good.UTC(), v.Available, v.Total})
+	}
+	if e == nil && (add || rollback) {
 		e = put(tx, "history/"+v.ID, h)
 	}
 	if e == nil && enroll {
@@ -377,7 +417,8 @@ func (s *State) observe(v View) *Event {
 		s.degraded = true
 		return nil
 	}
-	if add {
+	if add || rollback {
+		s.daily[v.ID] = daily
 		s.history[v.ID] = h
 	}
 	if enroll {

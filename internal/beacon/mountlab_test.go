@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -41,6 +42,36 @@ func TestS10DetachedBind(t *testing.T) {
 	check(unix.Mount("", slave, "", unix.MS_SLAVE|unix.MS_REC, ""))
 	check(unix.Mount("tmpfs", child, "tmpfs", 0, "size=8m,nr_inodes=64"))
 	check(os.WriteFile(filepath.Join(child, "proof"), nil, 0600))
+	t.Run("S46SystemFile", func(t *testing.T) {
+		file := filepath.Join(dir, "os-release")
+		check(os.WriteFile(file, nil, 0600))
+		check(unix.Mount(filepath.Join(child, "proof"), file, "", unix.MS_BIND, ""))
+		defer unix.Unmount(file, unix.MNT_DETACH)
+		table, err := readTable("/proc/self/mountinfo")
+		check(err)
+		row := table[file]
+		e := hostEntry{hostItem{"System drive", row.kind, randomID(), false}, file, row.device, row.id, ""}
+		probe := func(entry hostEntry, allowed bool) {
+			t.Helper()
+			out, err := probeAt("guest", entry, dir+"/")
+			if (err == nil) != allowed || allowed && (out.Sample == nil || out.Sample.Total != 8<<20) {
+				t.Fatalf("system read allowed=%v: %v, %v", allowed, err, out.Sample)
+			}
+		}
+		probe(e, false)
+		check(unix.Mount("", file, "", unix.MS_REMOUNT|unix.MS_BIND|unix.MS_RDONLY, ""))
+		probe(e, true)
+		changed := e
+		changed.mount = "0"
+		probe(changed, false)
+		changed = e
+		changed.device = "0:0"
+		probe(changed, false)
+		changed = e
+		changed.path = file + ".link"
+		check(os.Symlink(file, changed.path))
+		probe(changed, false)
+	})
 	check(unix.Mount(child, pinned, "", unix.MS_BIND, ""))
 	defer unix.Unmount(pinned, unix.MNT_DETACH)
 	check(unix.Mount("", pinned, "", unix.MS_PRIVATE, ""))
@@ -55,6 +86,60 @@ func TestS10DetachedBind(t *testing.T) {
 		makePool(&pool, view, 0, now)
 		return view, pool.ready && !pool.unknown
 	}
+	// Exercise the real metadata reader and filtering, then replay
+	// only this fixture as an eligible type to test its changing topology.
+	// No real disk, filesystem driver or simulated capacity is involved.
+	fixture := func() ([]location, bool, error) {
+		buf, err := os.ReadFile("/proc/self/mountinfo")
+		if err != nil {
+			return nil, false, err
+		}
+		lines := strings.Split(string(buf), "\n")
+		for i, s := range lines {
+			if strings.Contains(s, " "+filepath.Join(slave, "disk")+" ") {
+				lines[i] = strings.Replace(s, " - tmpfs ", " - ext4 ", 1)
+			}
+		}
+		return discoverMounts(strings.NewReader(strings.Join(lines, "\n")), slave, nil)
+	}
+	checkDiscovery := func(present bool) {
+		t.Helper()
+		items, limited, err := newDiscovery(slave, nil).read()
+		if err != nil || limited || len(items) != 0 {
+			t.Fatal("temporary mounts escaped discovery filtering")
+		}
+		items, limited, err = fixture()
+		if err != nil || limited || present != (len(items) == 1) || present && items[0].Name != "disk" || !present && len(items) != 0 {
+			t.Fatal("discovery topology mismatch")
+		}
+	}
+	checkDiscovery(true)
+	settings := privateDir(t)
+	openManager := func() *App {
+		a, err := NewWithDiscovery(Config{Server: "Lab"}, settings, "", "dev", slave)
+		check(err)
+		a.sessions.tokens["test"] = time.Now().Add(time.Hour)
+		a.discovery.read = fixture
+		a.Start()
+		waitForDrive(t, func() bool { return !a.discovery.snapshot(time.Now).Checking })
+		return a
+	}
+	a := openManager()
+	alias := filepath.Join(slave, "alias")
+	check(os.Symlink(v.Path, alias))
+	if _, _, why := a.drives.probe(Volume{Path: alias, RequireMount: true}); why == "" {
+		t.Fatal("symlink accepted")
+	}
+	driveAction(t, a, "monitor", a.dashboard().Management.Rows[0].ID)
+	waitForDrive(t, func() bool { return len(a.dashboard().History) == 1 })
+	id := a.dashboard().Volumes[0].ID
+	driveAction(t, a, "stop", id)
+	a.Close()
+	b := openManager()
+	defer b.Close()
+	driveAction(t, b, "resume", id)
+	waitForDrive(t, func() bool { return b.dashboard().Volumes[0].Total != 0 })
+	driveAction(t, b, "stop", id)
 	before, ok := sample(x)
 	if !ok {
 		t.Fatal("propagated child not usable", before.State, before.Reason)
@@ -64,6 +149,8 @@ func TestS10DetachedBind(t *testing.T) {
 	t.Run("R08AnnualRetention", exerciseAnnualRetention)
 	t.Run("R09RepeatedRecovery", exerciseRepeatedRecovery)
 	check(unix.Unmount(child, unix.MNT_DETACH))
+	checkDiscovery(false)
+	settingsCall(b, drivesURL, driveBody(b.dashboard(), "resume", id), 409, t)
 	after, ok := sample(x)
 	if ok || after.State != "Unavailable" || !after.Good.Equal(before.Good) {
 		t.Fatal("parent fallback after real unmount")
@@ -78,6 +165,21 @@ func TestS10DetachedBind(t *testing.T) {
 	}
 	check(unix.Mount("tmpfs", child, "tmpfs", 0, "size=8m,nr_inodes=64"))
 	check(os.WriteFile(filepath.Join(child, "proof"), nil, 0600))
+	v.Path = filepath.Join(slave, "disk")
+	checkDiscovery(true)
+	t.Log("S22 private mount discovery, removal and replacement passed")
+	b.discovery.mu.Lock()
+	b.discovery.started = time.Time{}
+	b.discovery.mu.Unlock()
+	settingsCall(b, "/api/discovery/refresh", "{}", 202, t)
+	waitForDrive(t, func() bool { return !b.discovery.snapshot(time.Now).Checking })
+	settingsCall(b, drivesURL, driveBody(b.dashboard(), "resume", id), 409, t)
+	driveAction(t, b, "new", id)
+	waitForDrive(t, func() bool { return b.dashboard().Volumes[0].Total != 0 })
+	if b.dashboard().Volumes[0].ID == id {
+		t.Fatal("same path replacement retained identity")
+	}
+	t.Log("S32 private mount selection, restart and replacement passed")
 	if changed, ok := sample(x); ok || changed.State != "Unavailable" {
 		t.Fatal("replacement approved")
 	}

@@ -1,0 +1,72 @@
+# Change these two paths to existing mounted folders on the Docker host.
+x-data: &data "/srv/archive"
+x-backup: &backup "/srv/backup"
+
+services:
+  diskbeacon:
+    image: nicxx2/diskbeacon:0.2.0-rc.1
+    pull_policy: missing
+    command: ["-config", "/config/drives.json", "-data", "/data/state", "-listen", "0.0.0.0:8787"]
+    depends_on:
+      prepare:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - diskbeacon_state:/data
+      - type: volume
+        source: diskbeacon_config
+        target: /config
+        read_only: true
+        volume:
+          nocopy: true
+      - type: bind
+        source: *data
+        target: /storage/data
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: *backup
+        target: /storage/backup
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  # Writes the settings below to a separate volume, then exits.
+  # No network, drive mounts or access to the account and history.
+  prepare:
+    image: busybox@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5
+    user: "65532:65532"
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
+    volumes:
+      - diskbeacon_config:/tmp
+    environment:
+      DRIVES: |
+        {
+          "Server": "Home NAS",
+          "Volumes": [
+            {"ID": "data", "Name": "Data", "Path": "/storage/data", "RequireMount": true},
+            {"ID": "backup", "Name": "Backup", "Path": "/storage/backup", "RequireMount": true}
+          ]
+        }
+    command:
+      - sh
+      - -ec
+      - |
+        umask 077
+        file=$$(mktemp /tmp/drives.XXXXXX)
+        printf '%s\n' "$$DRIVES" > "$$file"
+        mv -f "$$file" /tmp/drives.json
+
+volumes:
+  diskbeacon_state:
+  diskbeacon_config:

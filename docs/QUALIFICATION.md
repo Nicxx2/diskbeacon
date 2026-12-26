@@ -1,5 +1,9 @@
 # Hardware and release rehearsal
 
+**Late mounts.** Follow the [integrated test](TESTING.md#phase-71-automatic-access). Use a standalone Docker engine with recursive read-only binds. Record kernel and Docker versions, container IDs, restart counts, mount location, actual read-only evidence and the result after removal. Keep physical hotplug and Portainer editor trials separate from Linux guest evidence.
+
+**Automatic discovery preview.** Before public use test Portainer’s standalone stack editor on a disposable Linux host with a matching image. Check an existing drive, a new mount after startup, a replacement, a blocked mount table, a missing share, a permission failure and a reader recreation. Verify actual recursive read-only binds, system file identity, health checks, notification silence and retained data after restart. Cover native AMD64 and ARM64, restricted configurations and physical drive sleep separately. Do not mount personal folders in test stacks.
+
 **Local rehearsal.** See the [0.1.0 release scope](EVIDENCE.md#010-release-scope) for outstanding hardware checks. The [evidence log](EVIDENCE.md#phase-10--hardware-and-release-rehearsal) records measured outcomes. The steps below describe how to reproduce them. Passing a local check never authorises publication.
 
 | Question | Local check | What still needs a device |
@@ -26,6 +30,12 @@ The two drives are identified by virtual serial numbers, since device order can 
 The same quota on the state disk must reject the next settings change. Keep the previous value, show degraded state and reject more writes even after the quota clears. Restart, write a different value, restart again, verify it, unmount both filesystems and require two clean read-only e2fsck checks. Each guest has a 140-second timeout. Any missing milestone, tool, module or supported filesystem operation fails the rehearsal.
 
 This tests a lost guest kernel and filesystem cache. It cannot establish physical power-loss safety, real SSD endurance or performance on an ARM board. If quota access differs from reported free blocks, use monitor mode. Never assume a positive capacity reading grants a download permission to write.
+
+## H03 · Drive management
+
+[H07 and D40](TESTING.md#phase-72-nas-and-scan-scope) cover the shared-folder picker. For D40 create distinct synthetic files in `/data` and `/backups`. Put decoys in an unshared directory, a hidden directory, a symbolic link target, a child filesystem and `/volume1`. Expect only the first two files in the system report. Revoke scans and require an empty report. Grant again, choose only `/data` and expect just its file. Use a disposable guest with no host storage or external network.
+
+The H01 recovery boot continues with a read-only bind of the entire synthetic ext4 filesystem. The non-root app uses an empty configuration and the optional discovery scope. Exercise the real authenticated API. Require an initial candidate with no monitoring, a valid capacity and history after selection, refused scan, rename, same-mount restart and stop. Verify the initial quiet preference and enable warnings through the API. Require the saved choice after the restart. Require the exact H03 milestone at both disk speeds. The guest uses a real Linux mount and filesystem under emulation. Physical hardware and hot-plug qualification remain separate.
 
 ## H02 · NFSv4 service interruption
 

@@ -147,17 +147,31 @@ class SourceTests(unittest.TestCase):
                         "pip install playwright==", "scripts/check.py", "scripts/source.py",
                         "/bin/govulncheck", "go vet -tags=", "scripts/mounts.py",
                         "docker compose config -q", "compose.config.yaml config -q",
-                        "compose.hub.yaml config -q", "Missing Hub version must fail"):
+                        "compose.hub.yaml config -q", "compose.portainer.yaml config -q", "Missing Hub version must fail"):
             guarded_by(command)
         for command in ("--with-deps chromium firefox webkit", "tests/accessibility.py --browser",
-                        "for engine in chromium firefox webkit", "-fuzz FuzzBudget", "-fuzz FuzzDescriptors",
+                        "for engine in chromium firefox webkit", "-fuzz FuzzBudget", "-fuzz FuzzDescriptors", "-fuzz FuzzDiscovery",
                         "tests/testdata/diskguest.go", "go build -buildvcs=false", "scripts/clients.py",
                         "scripts/transfers.py\n", "scripts/transfers.py --sustained",
-                        "scripts/soak.py\n", "scripts/soak.py --idle", "docker build ",
+                        "scripts/soak.py\n", "scripts/soak.py --idle", "scripts/soak.py --idle --discovery",
+                        "scripts/idle.py 900", "docker build ",
                         "docker image save ", "scripts/container.py", "scripts/artifacts.py"):
             guarded_by(command, "steps.scope.outputs.mode == 'full'")
         guarded_by("command -v google-chrome", "steps.scope.outputs.mode == 'fast'")
         guarded_by("scripts/release.py --tag", "github.ref_type == 'tag'")
+        idle = next(s for s in steps if "scripts/idle.py 900" in s)
+        self.assertIn('for job in "$fixed" "$discovery" "$shared"', idle)
+        self.assertIn('wait "$job" || failed=1', idle)
+        self.assertIn('exit "$failed"', idle)
+        # Match each process to its own saved PID and keep all waits mandatory.
+        lines = [s.strip() for s in idle.split("run: |", 1)[1].splitlines()
+                 if s.strip() and not s.strip().startswith("#")]
+        self.assertEqual(lines, [
+            "python3 -B scripts/soak.py --idle &", "fixed=$!",
+            "python3 -B scripts/soak.py --idle --discovery &", "discovery=$!",
+            "python3 -B scripts/idle.py 900 &", "shared=$!", "failed=0",
+            'for job in "$fixed" "$discovery" "$shared"; do',
+            'wait "$job" || failed=1', "done", 'exit "$failed"'])
         tag_check = next(s for s in steps if "scripts/release.py --tag" in s)
         self.assertIn("CI_MODE: ${{ steps.scope.outputs.mode }}", tag_check)
         self.assertLess(tag_check.index('test "$CI_MODE" = full'), tag_check.index("scripts/release.py"))
@@ -184,6 +198,30 @@ print(*[name for _, name in socket.if_nameindex()])
             namespace, interfaces = result.splitlines()
             self.assertNotEqual(namespace, str(Path("/proc/self/ns/net").readlink()))
             self.assertEqual(interfaces, "lo")
+
+    def test_required_browser_results(self):
+        results = ["U18 drive identities, partial scans and critical guidance passed",
+                   "U19 explicit ntfy send and failed resend passed",
+                   "U20 server settings, conflicting edits and logout passed",
+                   "U24 first-run guidance, interruption and private skip passed",
+                   "U28 scoped discovery, refresh and stale inventory passed",
+                   "U29 drive selection, stale edits and local monitoring passed",
+                   "U30 warning preference, stale draft and interrupted reply passed",
+                   "U35 offline Portainer setup, host choices and access guidance passed",
+                   "U36 private refresh and explicit folder choices passed",
+                   "U37 NAS stack and scoped folder selection passed",
+                   "U38 website alerts and both download clients passed",
+                   "U39 confirmed drive move and stale selection passed",
+                   "U40 history range, cursor and isolation passed",
+                   "U41 comparison anchors and extrema passed",
+                   "U42 bounded snapshot explorer passed",
+                   "U43 persistent arrival and deferral passed"]
+        check.check_browser_results("\n".join(results))
+        for line in results:
+            missing = [other for other in results if other != line]
+            for incomplete in ([line], missing, results + [line], missing + [line + " skipped"]):
+                with self.assertRaisesRegex(ValueError, "Missing browser regression"):
+                    check.check_browser_results("\n".join(incomplete))
 
     def test_required_isolated_results(self):
         case = "TestA34PrivateCycle/untracked"

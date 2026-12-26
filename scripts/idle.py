@@ -17,15 +17,16 @@ def sample(proc):
                 threads=int(stat[19]), writes=int(io["write_bytes"]), reads=int(io["syscr"]))
 
 
-def measure(root, storage, seconds):
+def measure(root, storage, seconds, discovery=False):
     volumes = []
     for i in range(4):
         path = storage / f"disk-{i}"
         path.mkdir()
         volumes.append(dict(ID=str(i), Name=f"Volume {i}", Path=str(path)))
     (root / "config.json").write_text(json.dumps(dict(Server="Perf", Volumes=volumes)))
+    options = ["-discover-root", storage] if discovery else []
     p = subprocess.Popen([root / "db", "-listen", "127.0.0.1:0", "-config", root / "config.json",
-                          "-data", root / "state"])
+                          "-data", root / "state", *options])
     proc = Path("/proc") / str(p.pid)
     try:
         time.sleep(3)

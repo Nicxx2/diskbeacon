@@ -48,6 +48,7 @@ poweroff -f
 DISK_INIT = """case "$(cat /proc/cmdline)" in
   *lab_boot=setup*) /probe setup ;;
   *lab_boot=recovery*) /probe recovery ;;
+  *lab_boot=host*) /probe host ;;
   *) exit 1 ;;
 esac
 """
@@ -156,7 +157,7 @@ def boot(work, kernel, phase, slow):
             milestones = []
             for line in vm.stdout:
                 print(line.rstrip(), flush=True)
-                if line.startswith(("H01 ", "H02 ")):
+                if line.startswith(("H01 ", "H02 ", "H03 ", "H04 ", "H05 ", "H06 ", "H07 ", "H08 ")):
                     milestones.append(line.strip())
                 if line.strip() == "H02 CLEAN" and phase == "share" and vm.wait(timeout=15) == 0:
                     if milestones != ["H02 NFS timed out", "H02 NFS recovering", "H02 NFS normal",
@@ -167,12 +168,27 @@ def boot(work, kernel, phase, slow):
                     vm.kill()
                     vm.wait()
                     return
-                if line.strip() == "H01 CLEAN" and phase == "recovery" and vm.wait(timeout=15) == 0:
-                    if milestones[1:] != ["H01 restored administrator, scan and rules",
-                                          "H01 writer hit EDQUOT with free blocks",
-                                          "H01 EDQUOT blocked writes until restart",
-                                          "H01 writes recovered", "H01 CLEAN"]:
-                        raise RuntimeError("guest recovery evidence incomplete")
+                if line.strip() == "H01 CLEAN" and phase in ("recovery", "host") and vm.wait(timeout=15) == 0:
+                    if not milestones[0].startswith(f"H01 {phase} "):
+                        raise RuntimeError("guest boot evidence incomplete")
+                    expected = {
+                        "recovery": [
+                            "H01 restored administrator, scan and rules",
+                            "H01 writer hit EDQUOT with free blocks",
+                            "H01 EDQUOT blocked writes until restart",
+                            "H01 writes recovered", "H03 ext4 monitoring, rename, restart and stop", "H01 CLEAN",
+                        ],
+                        "host": [
+                            "H05 later ext4 mount requested reader refresh and recovered without a web restart",
+                            "H04 running reader found a later mount without starting monitoring",
+                            "H06 explicit read-only metadata scan, symlink exclusion and revocation",
+                            "H07 selected folders, hard links and replacement refusal",
+                            "H08 ext4 move, explicit confirmation, grant reset and restart",
+                            "H04 host inventory, ext4 selection and pinned mount loss", "H01 CLEAN",
+                        ],
+                    }
+                    if milestones[1:] != expected[phase]:
+                        raise RuntimeError(f"guest {phase} evidence incomplete")
                     return
             raise RuntimeError("guest exited before " + phase + " completed")
         finally:
@@ -201,7 +217,9 @@ def main():
             with (work / disk).open("xb") as f:
                 f.truncate(64 << 20)
             run("mke2fs", "-q", "-t", "ext4", "-O", "quota", disk, cwd=work)
-        for phase in (("share",) if args.nfs_root else ("setup", "recovery")):
+        # Retain the same 140-second watchdog per boot. Run the longer
+        # host discovery scenario after a clean restart on the same disks.
+        for phase in (("share",) if args.nfs_root else ("setup", "recovery", "host")):
             boot(work, args.kernel.resolve(strict=True), phase, args.slow)
         for disk in ("state.img", "read.img"):
             run("e2fsck", "-fn", disk, cwd=work)

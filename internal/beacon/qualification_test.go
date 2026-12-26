@@ -22,7 +22,7 @@ func TestD07LostDatabase(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if err := s.createAdministrator(newAdministrator("owner", randomID())); err != nil {
+				if err := s.createAdministrator(newAdministrator("owner", randomID()), nil); err != nil {
 					t.Fatal(err)
 				}
 				s.Close()

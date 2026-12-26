@@ -100,6 +100,8 @@ def run(probe, qb, sab, split, sustained=False):
         print(label + "\n" + result.stdout.decode(), flush=True)
         output = result.stdout.decode()
         required = [test]
+        if result.returncode or "--- FAIL:" in output:
+            raise RuntimeError(f"{label} failed, see the first failing step above")
         if not sustained:
             if "A37 automatic recovery after competing allocation passed" not in output:
                 raise RuntimeError("Missing real automatic recovery case")

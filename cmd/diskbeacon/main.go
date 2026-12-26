@@ -19,6 +19,28 @@ import (
 
 func main() {
 	conf := flag.String("config", "", "configuration file (defaults to diskbeacon.json)")
+	systemFolders := flag.Bool("system-folders", false, "include approved local shares on the system drive in the reader")
+	folders := flag.Bool("folder-insights", false, "allow on-demand data drive metadata reports in the isolated reader")
+	refreshMounts := flag.Bool("refresh-mounts", false, "allow the isolated reader to refresh private Docker binds")
+	reader := flag.Bool("host-reader", false, "serve local host capacity requests only")
+	readerHealth := flag.Bool("reader-health", false, "check the isolated reader")
+	automatic := flag.Bool("host-discovery", false, "discover capacity through the isolated host reader")
+	var verifier string
+	flag.Func("setup-sha256", "offline installer setup verifier for host discovery", func(value string) error {
+		if verifier != "" || len(value) != 64 {
+			return fmt.Errorf("provide one setup verifier")
+		}
+		verifier = value
+		return nil
+	})
+	var discovery string
+	flag.Func("discover-root", "look for mounted filesystems below this dedicated directory", func(value string) error {
+		if discovery != "" || value == "" {
+			return fmt.Errorf("provide one discovery directory")
+		}
+		discovery = value
+		return nil
+	})
 	single := flag.String("single-volume", "", "monitor just this absolute mount point instead of reading a configuration file")
 	server := flag.String("server", "Home NAS", "server label for single-volume mode")
 	drive := flag.String("drive", "Data", "drive label for single-volume mode")
@@ -42,6 +64,45 @@ func main() {
 	// parsing stopped at an accidental positional argument.
 	if flag.NArg() != 0 {
 		log.Fatal("unexpected positional argument, use -help for supported flags")
+	}
+	if *reader || *readerHealth || *refreshMounts || *folders || *systemFolders {
+		flags := 1
+		if *refreshMounts && *reader {
+			flags++
+		}
+		if *folders && *reader {
+			flags++
+		}
+		if *systemFolders && *reader && *folders {
+			flags++
+		}
+		if *systemFolders && (!*reader || !*folders) || flag.NFlag() != flags || (*refreshMounts || *folders) && !*reader {
+			log.Fatal("use reader flags alone")
+		}
+		if *readerHealth {
+			if !beacon.ReaderHealthy() {
+				os.Exit(1)
+			}
+			return
+		}
+		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer cancel()
+		if beacon.ServeHostReader(ctx, *refreshMounts, *folders, *systemFolders) != nil {
+			log.Fatal("Unable to start private storage reader")
+		}
+		return
+	}
+	if *automatic || verifier != "" {
+		flag.Visit(func(f *flag.Flag) {
+			switch f.Name {
+			case "host-discovery", "setup-sha256", "listen", "data":
+			default:
+				log.Fatal("use host discovery with private state and no other storage modes")
+			}
+		})
+		if !*automatic {
+			log.Fatal("installer requires host discovery")
+		}
 	}
 	if (*version || *health) && flag.NFlag() != 1 {
 		log.Fatal("use -version or -health alone")
@@ -110,7 +171,7 @@ func main() {
 			log.Fatal("choose either -config or -single-volume")
 		}
 		c = beacon.Config{Server: *server, Volumes: []beacon.Volume{{ID: "data", Name: *drive, Path: *single, RequireMount: true}}}
-	} else {
+	} else if !*automatic {
 		if *conf == "" {
 			*conf = "diskbeacon.json"
 		}
@@ -119,7 +180,14 @@ func main() {
 			log.Fatal(e)
 		}
 	}
-	a, e := beacon.New(c, dir, *key, diskbeacon.Version())
+	var a *beacon.App
+	if *automatic {
+		a, e = beacon.NewHost(dir, diskbeacon.Version(), verifier)
+	} else if discovery != "" {
+		a, e = beacon.NewWithDiscovery(c, dir, *key, diskbeacon.Version(), discovery)
+	} else {
+		a, e = beacon.New(c, dir, *key, diskbeacon.Version())
+	}
 	if e != nil {
 		log.Fatal(e)
 	}

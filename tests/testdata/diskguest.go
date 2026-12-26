@@ -221,13 +221,326 @@ func main() {
 		require(dashboard().Volumes[0].Rules.Warning == 13, "writes did not recover")
 		stop(c)
 		fmt.Println("H01 writes recovered")
+		driveSelection()
+	case "host":
+		// Reboot with the same populated disks. The prior account must
+		// still authenticate and the earlier scope must remain independent.
+		hostInventory()
 	default:
 		panic("unknown guest phase")
 	}
 }
 
+// H03 runs after H01 in the same disposable guest. Offer a read-only
+// bind of the entire synthetic ext4 filesystem, without a type override.
+func driveSelection() {
+	const path = "/storage/Archive"
+	check(os.Mkdir(path, 0755))
+	check(unix.Mount("/pool", path, "", unix.MS_BIND, ""))
+	check(unix.Mount("", path, "", unix.MS_REMOUNT|unix.MS_BIND|unix.MS_RDONLY, ""))
+	check(os.WriteFile("/discovery.json", []byte("{\"Server\":\"Lab\",\"Volumes\":[]}"), 0644))
+	run := func() *exec.Cmd {
+		c := asUser("/diskbeacon", "-data", "/data/state", "-config", "/discovery.json", "-discover-root", "/storage")
+		login(c, false)
+		return c
+	}
+	type state struct {
+		Discovery  struct{ Checking, Unavailable bool }
+		Management struct {
+			Revision string
+			Rows     []struct{ ID, Mode, Relative, Filesystem, Name string }
+		}
+		Volumes []struct {
+			ID, RulesRevision    string
+			Managed, WarningsOff bool
+			Total                uint64
+		}
+		History     map[string][]any
+		Connections []any
+		Protection  any
+	}
+	read := func() state {
+		var d state
+		check(json.Unmarshal(api("dashboard", nil, 200), &d))
+		require(!d.Discovery.Checking && !d.Discovery.Unavailable && len(d.Management.Rows) == 1 && len(d.Connections) == 0 && d.Protection == nil, "invalid guest discovery")
+		row := d.Management.Rows[0]
+		require(row.Relative == "Archive" && row.Filesystem == "ext4", "unexpected candidate")
+		return d
+	}
+	edit := func(d state, action string) {
+		body := map[string]any{"IDs": []string{d.Management.Rows[0].ID}, "Revision": d.Management.Revision, "Action": action}
+		if action == "rename" {
+			body["Name"] = "Studio"
+		}
+		api("settings/drives", body, 200)
+	}
+	wait := func() state {
+		deadline := time.Now().Add(8 * time.Second)
+		for time.Now().Before(deadline) {
+			d := read()
+			if len(d.Volumes) == 1 && d.Volumes[0].Managed && d.Volumes[0].Total > 0 && len(d.History[d.Volumes[0].ID]) == 1 {
+				return d
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		panic("guest selection timeout")
+	}
+	c := run()
+	d := read()
+	require(len(d.Volumes) == 0 && d.Management.Rows[0].Mode == "available", "monitoring without approval")
+	edit(d, "monitor")
+	d = wait()
+	id := d.Volumes[0].ID
+	require(d.Volumes[0].WarningsOff, "new monitor sent warnings without consent")
+	api("settings/warnings", map[string]any{"ID": id, "Revision": d.Volumes[0].RulesRevision, "Enabled": true}, 200)
+	api("scan", map[string]string{"ID": id}, 404)
+	edit(d, "rename")
+	stop(c)
+	c = run()
+	d = wait()
+	require(d.Volumes[0].ID == id && d.Management.Rows[0].Name == "Studio", "lost mount after restart")
+	require(!d.Volumes[0].WarningsOff, "warning preference lost on restart")
+	edit(d, "stop")
+	require(len(read().Volumes) == 0, "monitor still active")
+	stop(c)
+	check(unix.Unmount(path, 0))
+	fmt.Println("H03 ext4 monitoring, rename, restart and stop")
+}
+
 // Exercise a real NFSv4 hard mount inside the isolated guest. The caller
 // checks both virtual disk serials and the test kernel command line first.
+// Exercise the real PID 1 mount table, two unprivileged processes and
+// a disappearing ext4 filesystem. No host paths enter this guest.
+func hostInventory() {
+	for _, p := range []string{"/reader", "/reader/state", "/mnt/Archive", "/sources/mnt/Archive", "/mnt/Studio", "/sources/mnt/Studio"} {
+		check(os.MkdirAll(p, 0755))
+	}
+	const bind = unix.MS_BIND
+	const ro = unix.MS_REMOUNT | unix.MS_BIND | unix.MS_RDONLY
+	check(os.WriteFile("/inventory", nil, 0600))
+	check(unix.Mount("/proc/1/mountinfo", "/inventory", "", bind, ""))
+	check(unix.Mount("", "/inventory", "", ro, ""))
+	check(unix.Mount("/data/state", "/reader/state", "", bind, ""))
+	check(unix.Mount("", "/reader/state", "", ro, ""))
+	check(unix.Mount("/sources/mnt", "/sources/mnt", "", bind, ""))
+	check(unix.Mount("", "/sources/mnt", "", ro, ""))
+	startReader := func() *exec.Cmd { return asUser("/diskbeacon", "-host-reader", "-refresh-mounts", "-folder-insights") }
+	sensor := startReader()
+	check(sensor.Start())
+	until := time.Now().Add(10 * time.Second)
+	for asUser("/diskbeacon", "-reader-health").Run() != nil {
+		require(time.Now().Before(until), "reader health")
+		time.Sleep(100 * time.Millisecond)
+	}
+	run := func() *exec.Cmd {
+		c := asUser("/diskbeacon", "-data", "/data/state", "-host-discovery")
+		login(c, false)
+		return c
+	}
+	c := run()
+	type state struct {
+		Discovery  struct{ Checking, Unavailable, Host, Refreshing bool }
+		Management struct {
+			Revision string
+			Rows     []struct {
+				ID, Mode, Relative   string
+				Insights, CanInspect bool
+			}
+		}
+		Scans map[string]struct {
+			Files []struct {
+				Name  string
+				Bytes uint64
+			}
+			Entries int
+			Message string
+		}
+		Volumes []struct {
+			ID, State            string
+			Available            uint64
+			Managed, WarningsOff bool
+		}
+	}
+	read := func() state {
+		var d state
+		check(json.Unmarshal(api("dashboard", nil, 200), &d))
+		require(d.Discovery.Host && !d.Discovery.Unavailable, "host discovery unavailable")
+		return d
+	}
+	d := read()
+	require(len(d.Volumes) == 0, "implicit monitoring")
+	for _, row := range d.Management.Rows {
+		require(row.Relative != "mnt/Archive", "phantom drive")
+	}
+	// Mount only on the host side while the services are live. The reader
+	// must detect the missing private bind without help from the dashboard.
+	check(unix.Mount("/pool", "/mnt/Archive", "", bind, ""))
+	time.Sleep(16 * time.Second)
+	api("discovery/refresh", struct{}{}, 202)
+	until = time.Now().Add(8 * time.Second)
+	for d = read(); d.Discovery.Checking; d = read() {
+		require(time.Now().Before(until), "new mount check")
+		time.Sleep(100 * time.Millisecond)
+	}
+	require(d.Discovery.Refreshing && len(d.Volumes) == 0, "missing automatic refresh")
+	for _, row := range d.Management.Rows {
+		require(row.Relative != "mnt/Archive" || row.Mode == "access", "unverified late bind")
+	}
+	done := make(chan error, 1)
+	go func() { done <- sensor.Wait() }()
+	select {
+	case err := <-done:
+		check(err)
+	case <-time.After(10 * time.Second):
+		panic("reader failed to request a rebind")
+	}
+	// Model the Docker restart boundary. D36 checks that part with Docker.
+	// Keep the original web process, authenticated session and both volumes.
+	require(len(read().Volumes) == 0, "reader outage changed choices")
+	check(unix.Mount("/mnt/Archive", "/sources/mnt/Archive", "", bind, ""))
+	check(unix.Mount("", "/sources/mnt/Archive", "", ro, ""))
+	sensor = startReader()
+	check(sensor.Start())
+	// Wait for the application's own timer without any requests.
+	time.Sleep(30 * time.Second)
+	until = time.Now().Add(8 * time.Second)
+	for d = read(); d.Discovery.Refreshing || d.Discovery.Checking; d = read() {
+		require(time.Now().Before(until), "no background retry after rebind")
+		time.Sleep(100 * time.Millisecond)
+	}
+	fmt.Println("H05 later ext4 mount requested reader refresh and recovered without a web restart")
+	require(len(d.Volumes) == 0, "late mount activated monitoring")
+	fmt.Println("H04 running reader found a later mount without starting monitoring")
+	var id string
+	for _, row := range d.Management.Rows {
+		if row.Relative == "mnt/Archive" && row.Mode == "available" {
+			id = row.ID
+		}
+	}
+	require(id != "", "missing host mount")
+	api("settings/drives", map[string]any{"IDs": []string{id}, "Revision": d.Management.Revision, "Action": "monitor"}, 200)
+	until = time.Now().Add(8 * time.Second)
+	for d = read(); len(d.Volumes) != 1 || d.Volumes[0].Available == 0; d = read() {
+		require(time.Now().Before(until), "host reading")
+		time.Sleep(100 * time.Millisecond)
+	}
+	require(d.Volumes[0].WarningsOff && d.Volumes[0].Managed, "unexpected grant")
+	api("settings/drives", map[string]any{"IDs": []string{id}, "Revision": d.Management.Revision, "Action": "folders"}, 400)
+	id = d.Volumes[0].ID
+	action := func(key string, code int) {
+		state := read()
+		api("settings/drives", map[string]any{"IDs": []string{id}, "Revision": state.Management.Revision, "Action": key}, code)
+	}
+	action("inspect", 400)
+	check(os.WriteFile("/mnt/Archive/large.bin", make([]byte, 128<<10), 0600))
+	check(os.Symlink("/data/state", "/mnt/Archive/skip-link"))
+	action("folders", 200)
+	require(len(read().Scans) == 0, "implicit scan")
+	action("inspect", 200)
+	until = time.Now().Add(8 * time.Second)
+	for d = read(); len(d.Scans) == 0; d = read() {
+		require(time.Now().Before(until), "folder scan timeout")
+		time.Sleep(100 * time.Millisecond)
+	}
+	report := d.Scans[id]
+	require(len(report.Files) > 0 && report.Files[0].Name == "large.bin" && report.Files[0].Bytes >= 128<<10, fmt.Sprintf("missing read-only file insights, entries=%d files=%d problem=%s", report.Entries, len(report.Files), report.Message))
+	for _, file := range report.Files {
+		require(!strings.Contains(file.Name, "skip-link"), "escaped volume")
+	}
+	action("capacity", 200)
+	require(len(read().Scans) == 0, "report survived revocation")
+	action("inspect", 400)
+	fmt.Println("H06 explicit read-only metadata scan, symlink exclusion and revocation")
+	for _, name := range []string{"ScopedA", "ScopedB", "SkipC"} {
+		path := "/mnt/Archive/" + name
+		check(os.Mkdir(path, 0755))
+		check(os.WriteFile(path+"/test", make([]byte, 128<<10), 0600))
+	}
+	check(os.Link("/mnt/Archive/ScopedA/test", "/mnt/Archive/ScopedB/alias"))
+	action("folders", 200)
+	var list struct{ Options []struct{ ID, Name string } }
+	check(json.Unmarshal(api("settings/drives", map[string]any{"IDs": []string{id}, "Revision": read().Management.Revision, "Action": "folder-list"}, 200), &list))
+	var picks []string
+	for _, v := range list.Options {
+		if v.Name == "ScopedA" || v.Name == "ScopedB" {
+			picks = append(picks, v.ID)
+		}
+	}
+	require(len(picks) == 2 && len(read().Scans) == 0, "folder selection did not stay separate")
+	picked := func() {
+		api("settings/drives", map[string]any{"IDs": []string{id}, "Revision": read().Management.Revision, "Action": "inspect-picked", "Pick": picks}, 200)
+		until = time.Now().Add(8 * time.Second)
+		for d = read(); len(d.Scans) == 0; d = read() {
+			require(time.Now().Before(until), "selection timeout")
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	picked()
+	report = d.Scans[id]
+	require(len(report.Files) == 2 && report.Message == "", "wrong size of scoped report")
+	for _, file := range report.Files {
+		require(strings.HasPrefix(file.Name, "ScopedA/") || strings.HasPrefix(file.Name, "ScopedB/"), "scan outside selection")
+	}
+	action("capacity", 200)
+	check(os.Rename("/mnt/Archive/ScopedA", "/mnt/Archive/Previous"))
+	check(os.Mkdir("/mnt/Archive/ScopedA", 0755))
+	action("folders", 200)
+	picked()
+	require(d.Scans[id].Message != "" && len(d.Scans[id].Files) == 0, "replacement inherited a selection")
+	action("capacity", 200)
+	fmt.Println("H07 selected folders, hard links and replacement refusal")
+	action("folders", 200)
+	stop(c)
+	check(unix.Unmount("/mnt/Archive", 0))
+	c = run()
+	d = read()
+	require(len(d.Volumes) == 1 && d.Volumes[0].State == "Unavailable" && d.Volumes[0].Available == 0, "pinned host fallback")
+	stop(c)
+	// Keep the stale read-only bind. Offer the same ext4 root at a
+	// different location. The reader must bind proof to the fresh mount.
+	check(unix.Mount("/pool", "/mnt/Studio", "", bind, ""))
+	check(unix.Mount("/mnt/Studio", "/sources/mnt/Studio", "", bind, ""))
+	check(unix.Mount("", "/sources/mnt/Studio", "", ro, ""))
+	c = run()
+	d = read()
+	require(len(d.Volumes) == 1 && d.Volumes[0].ID == id && d.Volumes[0].Available == 0, "moved drive silently rebound")
+	dest := ""
+	for _, row := range d.Management.Rows {
+		if row.Relative == "mnt/Studio" && row.Mode == "available" {
+			dest = row.ID
+		}
+	}
+	require(dest != "", "moved ext4 mount unavailable")
+	api("settings/drives", map[string]any{"IDs": []string{id, dest}, "Revision": d.Management.Revision, "Action": "reconnect"}, 200)
+	confirm := func() {
+		until = time.Now().Add(8 * time.Second)
+		for d = read(); len(d.Volumes) != 1 || d.Volumes[0].Available == 0; d = read() {
+			require(time.Now().Before(until), "moved drive reading")
+			time.Sleep(100 * time.Millisecond)
+		}
+		require(d.Volumes[0].ID == id && d.Volumes[0].WarningsOff && len(d.Scans) == 0, "reconnected permissions or history key")
+		confirmed := false
+		for _, row := range d.Management.Rows {
+			if row.ID == id && row.Relative == "mnt/Studio" && row.Mode == "watch" && !row.Insights {
+				confirmed = true
+			}
+		}
+		require(confirmed, "lost moved mount or inherited folder permission")
+		action("inspect", 400)
+	}
+	confirm()
+	stop(c)
+	c = run()
+	confirm()
+	stop(c)
+	fmt.Println("H08 ext4 move, explicit confirmation, grant reset and restart")
+	stop(sensor)
+	for _, p := range []string{"/inventory", "/reader/state", "/sources/mnt/Studio", "/mnt/Studio", "/sources/mnt/Archive", "/sources/mnt"} {
+		check(unix.Unmount(p, 0))
+	}
+	fmt.Println("H04 host inventory, ext4 selection and pinned mount loss")
+}
+
 func share() {
 	var fs unix.Statfs_t
 	check(unix.Statfs("/remote", &fs))

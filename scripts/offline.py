@@ -1,5 +1,6 @@
 """Build the standalone review page from the same UI and synthetic layout fixture."""
 import base64
+import datetime
 import json
 from pathlib import Path
 import sys
@@ -16,33 +17,72 @@ html=html.replace("/icon.svg",svg)
 html=html.replace("<head>", """<head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">""")
 html=html.replace('<link rel="stylesheet" href="/style.css" />',"<style>"+read("style.css")+
      "#logout,#entry{display:none!important}.sample{padding:9px 16px;text-align:center;background:#123d4c;color:#c5fff1;font-weight:600;font-size:13px}</style>")
-html=html.replace('<script src="/app.js" defer></script>','').replace('<body>','<body><div class="sample">Offline preview · Sample readings and simulated actions · Reload to reset</div>')
+html=html.replace('    <script src="/app.js" defer></script>\n','').replace('<body>','<body><div class="sample">Offline preview · Simulated actions only · Never enter real credentials · Reload to reset</div>')
 js=read("app.js")
 start=js.index("async function request(")
 end=js.index("async function refresh(")
+# The browser shifts all sample dates to today. Keep the saved fixture reproducible.
+anchor=datetime.datetime(2025,1,1,tzinfo=datetime.timezone.utc)
 demo=fixture(dict(Version=(root/"VERSION").read_text().strip(),Volumes=[
     dict(ID=k,Rules=dict(Unit="%",Interval=30,Dwell=300,Critical=5,Warning=10,Recovery=12))
-    for k in ("data","media","backup")],Connections=[],Scanning="",Degraded=False,Readonly=False))
+    for k in ("data","media","backup")],Connections=[],Scanning="",Degraded=False,Readonly=False),anchor=anchor)
 adapter="""
 const sample = %s;
+const profile = { Name:sample.Server, Default:sample.Server, Revision:"0".repeat(64), Custom:false };
 const now=Date.now(),offset=now-new Date(sample.History.data.at(-1).Time);
 function adjust(t){return new Date(+new Date(t)+offset).toISOString()}
+sample.AsOf=new Date(now).toISOString();
 for(const p of sample.History.data)p.Time=adjust(p.Time);
+const byDay=new Map();
+for(const p of sample.History.data){
+ const key=p.Time.slice(0,10), pair=byDay.get(key)||[p,p];
+ if(p.Available<pair[0].Available)pair[0]=p;
+ if(p.Available>pair[1].Available)pair[1]=p;
+ byDay.set(key,pair);
+}
+sample.Trend={ID:"data",Points:[...new Set([...byDay.values()].flat())].sort((a,b)=>a.Time.localeCompare(b.Time))};
 sample.Scans.data.At=adjust(sample.Scans.data.At);
 sample.Scans.data.Compared=adjust(sample.Scans.data.Compared);
 sample.Events[0].Time=adjust(sample.Events[0].Time);
 for(const v of sample.Volumes)v.Good=new Date(now-8000).toISOString();
 async function request(path,b){
  if(path==='dashboard')return sample;
- if(path==='providers')return ['ntfy','qb','sab'].map(Kind=>({Kind,URL:'sample.invalid',Volume:Kind==='ntfy'?'':'data'}));
+ if(path==='settings/server'){
+   if(b){
+     profile.Custom=b.Action==="rename";
+     profile.Name=sample.Server=profile.Custom?b.Name:profile.Default;
+     profile.Revision=String(Number(profile.Revision)+1).padStart(64,"0");
+   }
+   return {...profile};
+ }
+ if(path==='providers')return [];
+ if(path==='settings/connection'){
+   if(b.Action==='open'){
+     const fields={URL:"https://service.example",Username:"reader",Volume:"media",Prefix:"/downloads",BufferGB:8};
+     if(b.Kind==='ntfy')Object.assign(fields,{Drives:["data"],Events:["Warning","Critical","Unavailable","Normal"]});
+     return {Fields:fields,Revision:"sample",Protected:["media","data"]};
+   }
+   if(b.Action==='test')return {Ticket:"demo"};
+   if(b.Action==='send'||b.Action==='cancel')return {};
+   sample.WebLinks ||= {};
+   if(b.Action==='save')sample.WebLinks[b.Kind]="sample";
+   if(b.Action==='disconnect')delete sample.WebLinks[b.Kind];
+   path='connection';
+   b={ID:b.Kind, Action:b.Action};
+ }
  const v=sample.Volumes.find(x=>x.ID===b.ID);
- if(path==='rules'){
+ if(path==='rules' || path==='settings/warnings' && b.Rules){
    const r=b.Rules;
    if(!(r.Critical>0&&r.Critical<r.Warning&&r.Warning<r.Recovery&&r.Recovery<=(r.Unit==='%%'?100:v.Total/1e9)))throw Error('Use ascending thresholds within capacity.');
    v.Rules=r;
    const available=r.Unit==='%%'?100*v.Available/v.Total:v.Available/1e9;
    v.State=available<=r.Critical?'Critical':available<=r.Warning?'Warning':'Normal';
    v.Reason=v.State==='Normal'?'':'Low available space';
+ }
+ if(path==='settings/warnings'){
+   v.WarningsOff=!b.Enabled;
+   v.RulesRevision=String(Number(v.RulesRevision||0)+1).padStart(64,"0");
+   return true;
  }
  if(path==='scan'){
    if(!sample.Scans[b.ID])sample.Scans[b.ID]={Folders:[{Name:'Archive/',Bytes:400e9,Previous:375e9}],Entries:541,Skipped:0,Compared:new Date(now-864e5).toISOString()};
@@ -90,7 +130,11 @@ async function request(path,b){
 """%json.dumps(demo)
 js=js[:start]+adapter+js[end:]
 js=js[:js.index("function pickDescriptor(")]+'async function pickDescriptor(kind,id){if(!id)return notice("Simulated only · sample jobs are already shown.");await request("control",{Action:"demoAttach",Token:id});await refresh(true);}\n'+js[js.index("async function controlAction("):]
-js=js.replace("Test accepted by the server","Simulated test · No notification sent").replace("Server reachable.","Simulated connection.")
+js=js.replace("Test accepted by the server","Simulated test · No notification sent").replace("The server accepted the test. Save to enable alerts.","Simulated acceptance. Save to preview alerts.")
+# Populate only the local simulation. Discard entered fields on every action.
+js=js.replace('esc(f[key] || "")','esc(type === "password" ? "example" : f[key] || "")')
+js=js.replace("Test accepted. Check your device before you save.","Simulated delivery. No message was sent.").replace("Queue verified. Saving starts in monitor-only mode.","Simulated queue. No client was contacted.")
+js=js.replace("Enter credentials again when editing. Your current connection stays active until you save.","Sample fields only. Leave the placeholders in place.")
 html=html.replace("</body>","<script>"+js+"</script></body>")
 Path(sys.argv[1]).write_text(html)
 

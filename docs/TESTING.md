@@ -1,6 +1,14 @@
 # Tests that grow with the product
 
+The full verification workflow runs the fixed, discovery and shared-storage idle checks concurrently in separate temporary directories. Wait for all three and fail the run if any one fails. Include the discovery fuzz target and validate the local Portainer stack alongside the ordinary Compose files.
+
+## D41 · Release installation profiles
+
+Require `test_release_discovery` and the existing public quick-start tests. Run `scripts/docs.py` against the proposed release. Compare both services, their read-only mounts and the two manual drive examples with the source templates. Verify the setup page rejects a stale or unsafe image reference and renders the right reference for a new stack. Keep the random setup secret off the network and outside the YAML. Compare the candidate files with the actual staged bundle. Use standalone Docker Compose in an isolated Linux guest. Verify registration, new storage with the browser closed, manual selection and loss of a monitored mount. Real Portainer testing remains a separate check.
+
 ## Current baseline
+
+For the 0.2 development cycle, use the [preservation checklist](BASELINE.md) at every phase boundary. It includes the full local test matrix and the D28 procedure for comparing with a trusted 0.1.0 executable.
 
 Use the local setup in [the guide](GUIDE.md#development) and run `python3 -B scripts/check.py` from the project root. This is mandatory for each phase. The checker validates required files and links, release metadata, Python fixtures, Go formatting, verified and tidy modules, vet, coverage, required passing scenario names, the race detector, a built binary version and Chromium with a real ephemeral HTTP server. A missing application or skipped Go test fails the gate. There is no starter success path.
 
@@ -27,6 +35,183 @@ On the disposable GitHub runner, verify private user, network and mount namespac
 | Local resources | scripts/idle.py defaults to 900 seconds on four paths. Report separate native-drive results for release qualification |
 
 Additional pending cases include network stalls on a real NFS fixture, user quota exhaustion, host remount with pinned bind, alias changes between restarts, reused client identifiers, incomplete queue pagination during mutation, direct unpack, forced jobs, transfer across mounts, conflicting controllers, suspend/resume and restoring a stale action journal. The corresponding safety features stay gated.
+
+## Phase 1 regressions
+
+These tests protect the first fixes in the 0.2 development cycle. Keep the [original reproductions](BASELINE.md#phase-1-regressions-from-010) and the existing integration tests.
+
+| Case | Required evidence |
+| --- | --- |
+| FIX01 · N08 and U19 | Reject health alone, HTTP denial, a mismatched topic, duplicate fields, blank receipt ID, expiry, stale retries and disconnect. The web page requires an explicit accepted send. Use only a synthetic endpoint. |
+| FIX02 · A39 | Test both client orders. A failed save preserves unrelated holds and staged bytes while retaining the immediate command veto. Success and disconnect still disarm. |
+| FIX03 · S16 and S17 | Use real temporary directories. Cover native and pinned layouts, renames, ordinary content changes, replacement at the same or a different path, hidden prior activity, restoration and legacy scan evidence. Keep D28 and S11. |
+| FIX04 · Q07 | Vary writer order and bridge three pools. Check an unrelated pool, an unmapped writer and an unknown waiting job. |
+| FIX05–FIX07 · U18 | Exercise inherited property names with and without data, empty and incomplete scans, unreadable groups and critical guidance with and without old results, including a partial recovery into the warning range. Retain F06 and F09. |
+| Browser evidence | `test_required_browser_results` rejects missing or duplicated success lines from U18, U19, U20 and U24. |
+
+## Phase 2 server settings
+
+| Case | Required checks |
+| --- | --- |
+| U20 | Default name and explicit override, unchanged private ID, restart, reset, updated configuration, no redundant write. Exercise keyboard, touch, long labels, HTML characters, conflicting tabs, lost replies, retained drafts, a separate rules editor and sign-out in the browser. |
+| U21 | Authentication, same origin, strict request shape, invalid Unicode and control characters, the UTF-8 byte boundary, read-only and empty installations. |
+| U22 | Reject detached files, failed writes, corrupt profiles and unknown versions. No uncommitted name on the dashboard. |
+| U23 | Race 12 edits against a single revision. Accept exactly one. Reject a stale edit after reset. |
+| N09 and A40 | Confirm the new ntfy title using a synthetic endpoint. A settings write sends no request, preserves both clients, holds, staged bytes and previously recorded names. |
+| D29 | After D28 check both [populated installations](BASELINE.md#d29--server-name-across-upgrades) with current and previous binaries. Preserve schema 2. |
+| D30 | Use the real non-root container probe on both images. Verify sign-in, name changes, recreation, password recovery, restoration to a different named volume, reset, log privacy and logout. |
+
+The normal and race runs must independently include every listed Go result. The checker requires the U20 browser result and D29 output exactly once. Keep the original browser and negative tests when adding cases.
+
+## Phase 3 first-run guidance
+
+| Case | Required checks |
+| --- | --- |
+| U24 | Claim, reload, restart, offline password reset, completion with a new name, replay rejection and privacy. The live browser loses a read and a committed reply. It must keep an in-memory draft across polls, discard it on reload or skip and send exactly one completion. |
+| U25 | Confirm or skip without pinning the deployment name. Retain explicit overrides. Exclude previously claimed accounts. |
+| U26 | Fail the profile write inside the claim transaction, then fail a completion. Check administrator state, code eligibility, rollback, degraded status and restart. |
+| U27 | Reject missing authentication, cross-origin requests, unknown fields, invalid names, duplicates and competing writes. Accept exactly one of eight simultaneous completions. |
+| D31 | [First-run progress](BASELINE.md#d31--first-run-progress) on fresh, restored and older installations, both configuration modes and both local test images. |
+| Accessibility | Keep the previous 25 views. Add guidance, validation, offline, empty and long drive lists with expanded limits. Check stale drafts, keyboard completion into Rules, expired sessions and urgent protection controls. |
+
+Require all four Go results separately in coverage and race runs, and the U24 and D31 output lines once per checker run. Review both the collapsed and expanded help at phone width.
+
+## Phases 11 to 15
+
+| Case | Required outcome |
+| --- | --- |
+| S65–S66 | Start with a quiet list. Keep a pending location without an open page. Exercise deferral, restart, a changed reference, restore, stale edits, limited inventories and the 256-record cap. Confirm no automatic monitoring or scans. |
+| N16 | Explicit opt-in with zero drives. Require the test send before save. Deliver one path-free summary for two arrivals. No replay on reconnection. |
+| F13–F14 | Read nested allocations from the same bounded walk. Include hard links, hidden names, clipped trees and changed totals. Reject unsafe paths, missing parents, duplicates and over-budget replies. Keep new labels out of the database. |
+| U41–U43 | Check comparison direction, corrected or expired samples, folder expansion, hostile text, reordering, old snapshots, pending notices and stale edits. Require each result exactly once. |
+| A45 | Verify sole and simultaneous writers, both constrained drives and a shared admission counted once. Preserve all earlier oversized, private pause, uncertain state and restart tests. |
+| R03, A23 | Check the 128-branch limit on the million-file tree and exact removal of temporary detail at restart. If SAB still reports a processor after completing the previous job, require zero commands and zero dwell credit until clear. Require the complete dwell afterwards. |
+| Local qualification | Run the [preservation matrix](BASELINE.md#run-at-each-phase-boundary) and 58 accessibility views per configuration. Require clean archive reproduction and local multi-platform verification. Simulate publishing only. |
+
+## Phase 10 capacity history
+
+Retain the 7-day History field. Require the previous phase gates with both build targets, all idle profiles and the original 55 accessibility states per configuration. R11–R15 run under coverage and race detection.
+
+| Test | Required behaviour |
+| --- | --- |
+| R11 | Correct the clock to the first saved timestamp and the same value. The later invalid reading must stay gone after restart. |
+| R12 | Preserve real daily extremes in chronological order across a leap day and partial overlaps with the detailed week. Exclude expired and future points. Break comparisons after a resize. |
+| R13 | Load an older week with no daily records. Replay 400 days including a gap and restart. Bound the chart to 730 points. Check SQLite change counts on 500 idle observations and discard future data after clock correction. |
+| R14 | Abort the detailed write after daily aggregation. Reject partial data in memory and on disk. Check invalid values, duplicate times and oversized archives. |
+| R15 and S56 | Require a signed-in same-origin read of a visible monitor. Omit extended data by default and for ambiguous, missing, disconnected or stopped drives. Keep a healthy peer visible. |
+| U40 | Test all ranges, unevenly spaced points, focus and timestamps across an update, adjacent readings, a single reading, an empty range, resize, drive switching and future samples. Require phone taps in the offline preview. Verify missing and duplicate result rejection. |
+
+Use the dashboard response time for filtering. The optional X-DiskBeacon-History header selects one visible drive ID. The server may return a Trend object for it. Never put credentials or storage paths in this header. Period changes use only dashboard reads. Verify absent Trend separately from an empty Points array.
+
+## Phase 9 drive identity
+
+Run the whole checker, the private mount lab, both guest disk speeds and all previous gates. Use disposable storage only.
+
+| ID | Evidence to require |
+| --- | --- |
+| S56–S57 | Remove and return one mount between checks. Hide its stale data and reject its old revision. Keep a healthy peer visible. Simulate renumbering and require confirmation. |
+| S58–S59 | Move a filesystem during downtime. Refuse paths, stale requests, incomplete inventories, a returned source, changed evidence and a different destination. Verify the saved name, warning choice, limits and history after restart. Archive prior records on replacement. |
+| S60–S62 | Block conflicting saved fingerprints. Interrupt the transaction at the second write. Reject invalid reader replies, zero FSID, missing inode or birth time, and unsupported filesystems. |
+| S63–S64 | Hold a probe over a lost and restored mount. Reject the late result, stale alert evidence and rule change. Refuse missing evidence on restart and malformed persisted data. |
+| U39 | Use the phone interface. Start with a blank destination, invalidate a stale choice, then reconnect once by keyboard using only opaque IDs and the displayed revision. Check the expanded disclosure with a long label in every browser. |
+| H08 | After H03 boot the same populated disks again under the same 140-second watchdog. Keep a stale read-only bind and expose the original ext4 filesystem at a new path. Require explicit selection, retained ID, cleared scan access and a second successful restart. Require the exact result in normal and throttled guests. |
+
+## Phase 8 website connections
+
+| Case | Required evidence |
+| --- | --- |
+| N13–N15 | Deny save on health alone. Cover failed send, redirect, expiry, ticket replay, two sessions, rejection on edit, selected events, repeat suppression, managed drive privacy and removing a watch while an alert waits. |
+| S54–S55 | Require sign-in and same origin. Reject unsafe addresses, fields, local credential paths and changed pins. Compare encrypted database and public JSON with synthetic inputs. Restore the matching key and database together. Deny startup if the key disappears. |
+| C08–C10 | Show a busy service without publishing old queue data. Reject null fields. Race dashboard reads against repeated save and removal. Reopen with a changed or missing deployment volume and verify suspended approval. |
+| A42–A43 | Exercise both clients alone and in both orders. Reject unmarked protection, missing staging paths, active mode edits and unsafe key permissions. Require zero command requests. |
+| A44 | Run `python3 -B scripts/clients.py`. Each of the eight version and layout pairs must verify both website connections, then remove each independently. Use disposable clients in the private namespace. The test substitutes the final socket for the namespace’s loopback listeners. Never grant a loopback exception to the website. Retain the full restart, hold and exclusion suite. |
+| U38 | Use the actual browser forms with intercepted service replies. Cover default topic server, filter choices, failed publish, change after test, explicit save, editing with no returned secret, removal and stale notices. Require the exact result once. Test the live server and offline preview as well. |
+
+Run all ten portable cases under race and coverage. Keep the four extra editor views in the three-engine suite. Test pass and failure cases with synthetic input only. These checks neither contact a public ntfy topic nor verify delivery to a phone.
+
+## Phase 7.2 NAS and scan scope
+
+| ID | Evidence to require |
+| --- | --- |
+| S52–S53 | Test NAS roots, custom parents, late children, stale mount tables in either direction, reserved paths, OS alias rejection, separate consent and grant changes. |
+| F11–F12 | Reject null, duplicate, malformed and stale selectors. Exercise private names, output validation, bounded lists, one shared walk budget, link deduplication, cancellation and comparisons by scope. |
+| U37 | Generate default and custom stacks offline. Reject YAML substitutions and unsafe or overlapping paths. Use the mobile picker. Verify exact requests, no automatic scans, disabled empty submission and a cleared draft on revision changes. Keep the two new accessibility views in both themes and widths. |
+| H07 | In the H01 guest select two of three folders on the live drive. Check the linked file counts once and replacement produces no files. Require the exact milestone at both disk speeds. |
+| D40 | In an offline Docker guest generate a fresh stack with a disposable ext4 system disk, two data folders and a separate `/volume1`. Verify the all-shared and selected reports, separate NAS capacity, mount boundaries, hidden files, revocation and no automatic enrolment. Repeat the late mount exercise below a custom parent. |
+
+## Phase 7.1 automatic access
+
+| Gate | Required evidence |
+| --- | --- |
+| S47–S48 | Simulate late arrival, aliases, a missing share, incomplete inventory, a concurrent scan, disappearance before confirmation, persistent failure, reader restart, clock reversal and invalid or linked retry files. Check restart limits without probing a drive. |
+| S50–S51 | Accept Linux namespace handles in nsfs entries and isolated cgroup root labels on a Docker host. Reject ancestor components on data volumes. Reject malformed handles and relative roots on data mounts. Never offer namespaces as drives. |
+| S49 and F10 | Refuse mixed or stale grants, system and network selections, a direct scan request, unverified identities, silent critical pressure and malformed replies. Verify stop, resume, cancellation, bounded top ten, hard links and symlinks. Check masked local mounts, invalid labels and masked network drives. No implicit file access or external work. |
+| U36 | Mobile scan choice is off by default. Change the selection and check that consent clears. Exercise refresh guidance, separate scan permission and a long markup-like file name. Require 46 accessible states per theme and width. Validate all stack options offline. |
+| H05–H06 | Boot the H04 guest at both speeds. Mount a disposable ext4 drive after the services start. Require a deliberate reader exit, model the Docker rebind and let the web timer recover. Keep the login. Select, authorise, scan, verify the largest file, revoke and detach. |
+| D36 | In both image labs replace a private fixture directory after startup. Require the old view until exit, exactly one policy restart, the same container ID, the new marker and a read-only mount. |
+
+For integrated qualification use a disposable Linux VM with Docker and two synthetic disks. Run a locally built image and the generated stack on loopback. Claim with separate one-use and login secrets. Mount the second disk below a selected share and press Refresh, or leave all browsers closed for the background interval. Check both container IDs, reader restart count and web uptime. Verify the new drive is available and quiet. Grant a manual scan, confirm a known result and remove the drive. Check that the old pinned reader cannot keep stale numbers or filenames visible. Test subsequent drive additions, rate limits and permission failures separately. Never test a reader against real host shares.
+
+## Phase 7 automatic host discovery
+
+| Cases | Required evidence |
+| --- | --- |
+| S40–S45 | Filter aliases, mount changes, private metadata, malformed replies, stale selection and blocked I/O. Exercise the private socket. Require all cases with coverage and race detection. |
+| S46 | In the private mount namespace exercise a real file bind. Reject writable, symlink, device and mount-ID substitutions. Read capacity from the read-only descriptor. |
+| U34–U35 | Refuse verifier replay, code reuse and mixed installation modes. Run the exact offline builder HTML with all external requests blocked. Check mobile overflow, stack options, manual copy fallback, first claim against the live process, missing reader and a synthetic selection with limited access. Require the browser completion line once. |
+| D35 | Validate the browser template against the stack, check both image architectures, run the two services without host storage, verify owner-only IPC from a read-only volume and reject missing inventory. |
+| H04 | In both disposable ARM64 ext4 guests bind the guest PID 1 table and a read-only test mount. Mount the drive after startup and require discovery without enrolment, explicit reader selection and loss of capacity after a host unmount with a pinned bind. |
+
+Run U35 without recording private codes. Validate the preview with `docker compose -f compose.portainer.yaml config -q`. Do not deploy the example for automated tests. Keep all earlier gates. The emulated guest and Docker fixtures deliberately test different boundaries. Portainer and physical storage qualification remain separate.
+
+## Phase 6 per-drive warnings
+
+| Case | Required result |
+| --- | --- |
+| U30–U33 | Verify per-drive defaults, revision conflicts, duplicate and null fields, authentication, origin, cancellation, stale samples, concurrent sessions, no-op writes and invalid preferences. The browser exercises immediate setup switches, keyboard and touch, stale forms and a committed save with a lost reply. |
+| S35–S36 | Keep history, outage and outage recovery while suppressing pressure and false recovery. Require opt-in for new choices and preserve the preference on stop, restart and resume. |
+| S37–S39 | Roll back a combined save on a real SQLite trigger failure. Keep the operator's future defaults and the critical latch across restart. Reject detached storage. Allow new valid limits on a smaller verified filesystem. |
+| N10–N12 | Recheck a queued delivery after off and on, re-arm a muted low reading after an outage, cancel a real HTTP retry against a loopback fixture and verify a later outage. |
+| A41 | Mute and re-enable on a protected critical pool with each client and both. Preserve scan refusal, rules, holds, staged work and controller generation. Require zero client calls. |
+| D34, H03 | Check [preference persistence](BASELINE.md#d34--warning-preferences), restoration and a read-only ext4 selection in the ARM64 guest. |
+
+Require each new Go case in both modes. Keep U30 and D34 completion lines unique. Exercise the original 37 states plus quiet monitoring under critical pressure, a missing muted drive, the off switch, editable quiet limits and limit help. Run the entire local matrix after changes.
+
+## Phase 5 drive management
+
+| Case | Required result |
+| --- | --- |
+| S26–S28 | Explicit multi-selection, local rules, rename and stop survive restarts. Refuse unknown paths, extra fields, stale revisions and batches with one changed drive. Stop and replacement preserve separate records. |
+| S29–S31 | An interrupted probe cannot commit late or block unrelated drives. Check expired sessions, concurrent edits, dashboard polling, detached state, corrupt choices, opt-out and explicit deployment precedence. |
+| S32 | Run scripts/mounts.py with the existing isolated topology. Check real capacity, symlink refusal, restart, missing child and a new mount at the same path. Only the eligible filesystem label is simulated. |
+| S33–S34 | Select 64 drives atomically. Reject excessive counts, invalid names and a mount change while checking. Suppress stale capacity and history. Reconfirm a changed instance only with matching root evidence. |
+| A41 | With each client and both armed, explicitly select and stop a separate monitor. No client requests, pool changes, scans or changes to pending work. |
+| U29 | Exercise the live page with synthetic drive responses, authenticated setup, keyboard and phone selection, conflicting edits, lost responses, review and focus after resuming. Require all 37 accessibility states including replacement and private session cleanup. |
+| D33, H03 | Check [both upgrade modes](BASELINE.md#d33--drive-management), both container probes and the [ARM64 ext4 guest](QUALIFICATION.md#h03--drive-management). |
+
+Keep all new ordinary Go cases under both coverage and the race detector. Require the U29 and D33 completion lines exactly once. Preserve all prior checks.
+
+## Phase 4 storage discovery
+
+| Case | Required result |
+| --- | --- |
+| S18 | Show only supported roots below the chosen folder. Keep one name for aliases, give configured paths precedence and ignore a missing required mount as proof about its parent. |
+| S19, S24 | Reject an incomplete, oversized, malformed or ambiguous mount table. Hide unsafe names, overmounted children and unrelated prefixes. Cap the retained result at 64. Fuzz the parser with FuzzDiscovery. |
+| S20, S23 | Coalesce concurrent requests, keep a blocked read away from the dashboard, reject stale evidence and recover on subsequent ticks. Simulate addition, replacement, repeated readings and disappearance with the dashboard closed. |
+| S25 | Take the freshness timestamp together with the cached view. A simultaneous update must not look stale. Treat an actual backward clock as uncertain. |
+| S21 | Authenticate the inventory and refresh. Reject requests for paths, cross-origin or public access, sensitive scopes and excess refreshes. Do not leak sources or flags. |
+| S22 | Run scripts/mounts.py. Exclude real tmpfs mounts. Replay the observed private propagation, removal and replacement topology with only the fixture type simulated. |
+| A41 | With either or both mock clients armed, verify zero network requests, unchanged commands, ownership and staging, and no new monitor or scan. |
+| U28 | Require a live authenticated browser refresh and simulated phone layouts for populated, limited and stale results. Check escaped names, keyboard focus, loss of session and the opt-out. |
+| D32 | [Populated restart](BASELINE.md#d32--optional-discovery) with the flag added and removed in both modes. Check real container metadata on both test images, with no additional permissions. |
+
+Keep S18–S21, S23–S25, A41 and the discovery fuzz seeds in both coverage and race runs. Check U28 and D32 output once each. Keep all 33 accessibility views. In addition to both unchanged idle runs, compare discovery with the same four-drive workload. Exercise the parser separately with 128 synthetic locations.
+
+~~~sh
+python3 -B scripts/soak.py --idle --discovery
+go test ./internal/beacon -run '^$' -bench '^BenchmarkDiscovery$' -benchmem
+GOMAXPROCS=2 go test ./internal/beacon -run '^$' -fuzz '^FuzzDiscovery$' -fuzztime=10s
+~~~
 
 ## For every change
 
@@ -84,7 +269,7 @@ Run `python3 -B scripts/check.py` with assertions enabled. It requires the seven
 
 ## Phase 12 pre-release audit
 
-Follow the [pre-release audit](PRE-RELEASE.md) and [offline rehearsal](QUALIFICATION.md). Run the live browser case and all 20 views on both widths and both themes in each of the three browser engines. Run the prior workload suites. The offline checks reject optimised Python for assertion-based drivers. Test version length after incrementing, damaged licence bodies and a stale candidate pair. Before an upgrade try the Linux launcher and verify first login, the sample folder scan and sign-out. Repeat D11 with the previous private package. Use D17 on both platform images.
+Follow the [pre-release audit](PRE-RELEASE.md) and [offline rehearsal](QUALIFICATION.md). Run the live browser case and all 58 views on both widths and both themes in each of the three browser engines. Run the prior workload suites. The offline checks reject optimised Python for assertion-based drivers. Test version length after incrementing, damaged licence bodies and a stale candidate pair. Before an upgrade try the Linux launcher and verify first login, the sample folder scan and sign-out. Repeat D11 with the previous private package. Use D17 on both platform images.
 
 ## Phase 11 security and accessibility
 
@@ -160,6 +345,7 @@ IDs are stable. Associate each with a concrete test name or integration script w
 | D25 | Distinguish Hub and registry authentication, policy, listing, layer and manifest errors. Reject malformed or missing credentials before network access. Inject private response bodies, connection errors and signed upload URLs. Check exact safe messages and zero automatic retries after a refused or uncertain write |
 | D26 | Reject a known personal token prefix before sending an organization login. Use synthetic values to verify both login identities, the namespace-scoped metadata route, safe diagnostics and the documented minimum scopes |
 | D27 | Pull the verified index once per isolated platform job without credentials. Exercise the workflow shell for both architectures, missing digests, pull and inspection failures, wrong platforms and wrong versions. Block stable promotion until both jobs succeed |
+| D28 | Recreate a populated single-drive installation, switch a stopped copy to reordered JSON with a missing second drive, then reopen both independently twice. Preserve authentication, thresholds, history, folder results and exactly one outage incident. Reject a wrong prior version and any unexpected integrations |
 | P03 | Keep credentials scoped to protected writer steps. Validate pinned workflow actions, environment switches, no branch or PR writer and no cross-host redirects |
 | N05 | A 503 followed by a missing drive and a second critical incident must send only the new reading on retry |
 | N06 | 5,120 queued updates across 64 drives retain one pending item per drive. Reconnecting invalidates older work |

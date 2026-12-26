@@ -17,6 +17,11 @@ type Folder struct {
 	Previous *uint64
 }
 type Scan struct {
+	Branches         []Folder       `json:",omitempty"`
+	Clipped          bool           `json:",omitempty"`
+	Options          []folderOption `json:",omitempty"`
+	Scope            string         `json:",omitempty"`
+	Files            []Folder       `json:",omitempty"`
 	ID               string
 	Folders          []Folder
 	At, Compared     time.Time
@@ -67,11 +72,21 @@ func scanTree(ctx context.Context, v Volume, identity string, limit int) Scan {
 		out.At = time.Now().UTC()
 		return out
 	}
+	return walkMetadata(ctx, root, out, limit, false, func() bool {
+		current, why := Sample(v)
+		return why == "" && current.Identity == identity
+	})
+}
+func walkMetadata(ctx context.Context, root int, out Scan, limit int, insights bool, unchanged func() bool) Scan {
+	return walkRoots(ctx, root, out, limit, insights, unchanged, nil)
+}
+func walkRoots(ctx context.Context, root int, out Scan, limit int, insights bool, unchanged func() bool, roots []folderRoot) Scan {
+	var parents []string
 	seen := map[uint64]bool{}
 	totals := map[string]uint64{}
 	skip := func() { out.Partial = true; out.Skipped++ }
-	var walk func(int, string, string, int) bool
-	walk = func(parent int, name, group string, depth int) bool {
+	var walk func(int, string, string, int, bool) bool
+	walk = func(parent int, name, group string, depth int, visible bool) bool {
 		if depth > 64 {
 			skip()
 			return true
@@ -83,6 +98,11 @@ func scanTree(ctx context.Context, v Volume, identity string, limit int) Scan {
 		}
 		dir := os.NewFile(uintptr(fd), "scan")
 		defer dir.Close()
+		var boundary unix.Statx_t
+		if insights && (unix.Statx(fd, "", unix.AT_EMPTY_PATH, unix.STATX_MNT_ID, &boundary) != nil || boundary.Mnt_id == 0) {
+			skip()
+			return true
+		}
 		for {
 			entries, e := dir.ReadDir(128)
 			for _, entry := range entries {
@@ -98,8 +118,22 @@ func scanTree(ctx context.Context, v Volume, identity string, limit int) Scan {
 					}
 				}
 				n := entry.Name()
+				if insights && !inspectableLeaf(n) {
+					skip()
+					continue
+				}
 				var st unix.Stat_t
-				if unix.Fstatat(fd, n, &st, unix.AT_SYMLINK_NOFOLLOW) != nil {
+				if insights {
+					var meta unix.Statx_t
+					if unix.Statx(fd, n, unix.AT_SYMLINK_NOFOLLOW|unix.AT_NO_AUTOMOUNT, unix.STATX_BASIC_STATS|unix.STATX_MNT_ID, &meta) != nil || meta.Mnt_id != boundary.Mnt_id {
+						skip()
+						continue
+					}
+					st.Mode, st.Ino, st.Blocks = uint32(meta.Mode), meta.Ino, int64(meta.Blocks)
+					if meta.Nlink > 1 {
+						st.Nlink = 2
+					}
+				} else if unix.Fstatat(fd, n, &st, unix.AT_SYMLINK_NOFOLLOW) != nil {
 					skip()
 					continue
 				}
@@ -117,7 +151,19 @@ func scanTree(ctx context.Context, v Volume, identity string, limit int) Scan {
 				}
 				switch st.Mode & unix.S_IFMT {
 				case unix.S_IFDIR:
-					if !walk(fd, n, key, depth+1) {
+					parents = append(parents, n)
+					child := visible && (insights || inspectableLeaf(n))
+					idx, before := -1, totals[key]
+					if child && depth > 0 {
+						idx = out.openBranch(parents)
+						child = idx >= 0
+					}
+					done := walk(fd, n, key, depth+1, child)
+					if idx >= 0 {
+						out.Branches[idx].Bytes = totals[key] - before
+					}
+					parents = parents[:len(parents)-1]
+					if !done {
 						return false
 					}
 				case unix.S_IFREG:
@@ -136,6 +182,9 @@ func scanTree(ctx context.Context, v Volume, identity string, limit int) Scan {
 						continue
 					}
 					totals[key] += uint64(st.Blocks) * 512
+					if st.Blocks > 0 && (insights || visible && inspectableLeaf(n)) {
+						out.largest(parents, n, uint64(st.Blocks)*512)
+					}
 				default:
 					skip()
 				}
@@ -149,14 +198,28 @@ func scanTree(ctx context.Context, v Volume, identity string, limit int) Scan {
 			}
 		}
 	}
-	if !walk(root, ".", "", 0) {
+	complete := true
+	if len(roots) == 0 {
+		complete = walk(root, ".", "", 0, true)
+	} else {
+		for _, d := range roots {
+			parents = []string{d.name}
+			key := d.name + "/"
+			totals[key] = 0
+			if !walk(d.fd, ".", key, 1, true) {
+				complete = false
+				break
+			}
+		}
+	}
+	if !complete {
 		out.Partial = true
 		out.Message = "Entry or time limit reached"
 	} else if !out.Partial && ctx.Err() == nil {
 		// A held directory descriptor can still lead to the old filesystem
 		// after a detach or path swap. Reopen the configured path before
 		// treating its contents as a comparable snapshot.
-		if current, why := Sample(v); why != "" || current.Identity != identity {
+		if !unchanged() {
 			out.Partial = true
 			out.Message = "Storage changed or unavailable"
 		}
@@ -175,6 +238,7 @@ func scanTree(ctx context.Context, v Volume, identity string, limit int) Scan {
 		return a.Bytes > b.Bytes
 	})
 	out.Folders = out.Folders[:min(100, len(out.Folders))]
+	out.finishBranches()
 	out.interrupted(ctx)
 	out.At = time.Now().UTC()
 	return out
@@ -194,11 +258,15 @@ func compareScan(s *Scan, prev Scan) {
 		return
 	}
 	s.Compared = prev.At
-	for i, f := range s.Folders {
-		for _, p := range prev.Folders {
+	compareGroups(s.Branches, prev.Branches)
+	compareGroups(s.Folders, prev.Folders)
+}
+func compareGroups(now, old []Folder) {
+	for i, f := range now {
+		for _, p := range old {
 			if f.Name == p.Name {
 				n := p.Bytes
-				s.Folders[i].Previous = &n
+				now[i].Previous = &n
 				break
 			}
 		}

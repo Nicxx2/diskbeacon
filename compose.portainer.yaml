@@ -1,0 +1,73 @@
+# DiskBeacon development build for standalone Docker on Linux.
+# Use a fresh stack with diskbeacon:local on this endpoint.
+# Only the network-isolated reader sees these read-only storage locations.
+services:
+  reader:
+    image: diskbeacon:local
+    pull_policy: never
+    command: ["-host-reader", "-refresh-mounts", "-folder-insights"]
+    user: "65532:65532"
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "/diskbeacon", "-reader-health"]
+      interval: 30s
+      timeout: 4s
+      retries: 3
+    volumes:
+      - reader_link:/data
+      - type: bind
+        source: /proc/1/mountinfo
+        target: /inventory
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /etc/os-release
+        target: /sources/system
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /mnt
+        target: /sources/mnt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /media
+        target: /sources/media
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /srv
+        target: /sources/srv
+        read_only: true
+        bind:
+          create_host_path: false
+  diskbeacon:
+    image: diskbeacon:local
+    pull_policy: never
+    depends_on: [reader]
+    command: ["-host-discovery", "-data", "/data/state", "-listen", "0.0.0.0:8787"]
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    ports: ["127.0.0.1:18787:8787"]
+    volumes:
+      - diskbeacon_state:/data
+      - type: volume
+        source: reader_link
+        target: /reader
+        read_only: true
+        volume:
+          nocopy: true
+volumes:
+  diskbeacon_state:
+  reader_link:

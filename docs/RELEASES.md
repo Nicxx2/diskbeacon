@@ -16,6 +16,12 @@ The [first stable image](https://hub.docker.com/r/nicxx2/diskbeacon/tags) is pub
 
 Use patch for compatible fixes and minor for features. Before 1.0, advance the minor for a breaking change and flag required migration prominently. From 1.0, increment major for incompatible API, configuration, defaults or data changes. Reset lower components. Document compatibility for Compose, environment variables, API responses, stored state and automation policies.
 
+## 0.2 local review
+
+The local candidate uses `VERSION` and changelog entry `0.2.0-rc.1`. Verify it with `python3 -B scripts/release.py --tag v0.2.0-rc.1 --previous v0.1.0`. This checks the proposed tag without creating it. Reproduce the reviewed source archive and both Linux binaries. Validate local image contents, startup, upgrades, restoration and the offline Portainer example. Require the development tag refusal and synthetic registry tests. Never push these local archives or publish their checksums as a hosted release.
+
+Before sharing source or tagging the candidate, review the actual outgoing diff and history, protection rules, registry permissions, real hardware limitations and independent review results. Rebuild from the approved release commit. Keep the public Compose examples pinned until the exact published image has passed both public platform checks. Candidate tags may never update `latest`.
+
 ## Local source preparation
 
 Check Docker Hub credentials in prose, paths and examples as well as environment files. The email allowance for dependency notices is bound to the exact reviewed bytes. On any change, compare every notice and contact with the pinned upstream files, review any additional material and then update `REVIEWED_NOTICES` in `scripts/privacy.py` by hand. Recheck P04, P05 and D03. Verify the archive from a fresh extraction with `python3 -B scripts/check.py` and compare a second build with the original using `cmp`. Neither the archive nor a successful local check authorises publication.
@@ -44,6 +50,10 @@ Use the [local rehearsal procedures](QUALIFICATION.md) to check a stopped backup
 Before any publication, review dependency licences, produce checksums, an SBOM and provenance, verify the registry’s immutable version-tag settings and compare the multi-platform index digest promoted to latest. Never mark a cross-compiled binary as native runtime evidence.
 
 Review the [security and accessibility findings](SECURITY-ACCESSIBILITY.md) on the candidate build. Require the three-engine suite, direct file and session tests, independent security review and hands-on assistive technology results. Keep credentials and test-only browser dependencies outside the release. Retain all [hardware gates](QUALIFICATION.md).
+
+## Preparing installation files from 0.2 onwards
+
+Before tagging, render `scripts.docs.install_files` for the intended release version. Review the new offline Portainer page and both single-file examples in `docs/releases/<version>/`. Preserve the historical files. The reviewed local stack and original manual samples supply the templates. Update the inventory, source banner, guide and tests together. The release renderer includes the three files with the version-specific README, Hub text and Compose file. Verify their bytes, links, YAML and checksums from the exact published revision before using them on a public page. A prepared download does not mean an image is available. Keep the local builder for offline images.
 
 ## Prepare a release PR
 

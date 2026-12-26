@@ -2,7 +2,34 @@
 
 ## Development status
 
-The first release candidate is available on [Docker Hub](https://hub.docker.com/r/nicxx2/diskbeacon/tags). The original checklist below describes the full requirements. An open box can contain working code with remaining acceptance checks. See [the evidence log](docs/EVIDENCE.md) and [current feature scope](README.md). No phase completion implies a public release or authority to write to a remote service.
+### 0.2 development cycle
+
+| Phase | Scope | Review evidence |
+| --- | --- | --- |
+| 0 | Preserve existing behaviour and reproduce upgrade scenarios | [Preservation checklist](docs/BASELINE.md) |
+| 1 | Fix seven verified regressions | [Reproductions](docs/BASELINE.md#phase-1-regressions-from-010) |
+| 2 | Persist an editable server name in private state and preserve deployment defaults | [Server settings tests](docs/TESTING.md#phase-2-server-settings) |
+| 3 | Guide new administrators through a server name and existing storage, with optional rule review | [First-run tests](docs/TESTING.md#phase-3-first-run-guidance) |
+| 4 | Discover mounted filesystem roots under an optional, operator-defined directory. Show a private list, with no automatic monitoring | [Discovery checks](docs/TESTING.md#phase-4-storage-discovery) |
+| 5 | Choose visible drives in the website, rename, stop, resume or ignore them, and protect history across mount changes | [Drive management checks](docs/TESTING.md#phase-5-drive-management) |
+| 6 | Control low-space warnings per drive during setup or in Rules, independently of monitoring and protection | [Warning checks](docs/TESTING.md#phase-6-per-drive-warnings) |
+| 7 | Discover eligible Linux mounts in a fresh Portainer stack with an isolated reader and offline first-run setup | [Host checks](docs/TESTING.md#phase-7-automatic-host-discovery) |
+| 7.1 | Refresh private reader mounts after a late addition. Choose read-only local folder reports on the website | [Access checks](docs/TESTING.md#phase-71-automatic-access) |
+| 7.2 | Add NAS locations in the offline builder and choose scan scope on the website | [Scope checks](docs/TESTING.md#phase-72-nas-and-scan-scope) |
+| 8 | Set up ntfy, qBittorrent and SABnzbd in the website with explicit tests and monitor-only defaults | [Connection checks](docs/TESTING.md#phase-8-website-connections) |
+| 9 | Verify continuity across disconnects, confirm a moved filesystem and separate replacement drives from old records | [Drive identity checks](docs/TESTING.md#phase-9-drive-identity) |
+| 10 | Inspect saved capacity by touch, mouse or keyboard. Keep the detailed week and up to 365 days of recorded daily lows and highs | [Capacity history checks](docs/TESTING.md#phase-10-capacity-history) |
+| 11 | Compare readings, expand folder reports and review new storage found since setup | [Interaction and privacy checks](docs/TESTING.md#phases-11-to-15) |
+| 12 | Share waiting priority across both constrained storage pools | [Admission policy](docs/PROTECTION.md) |
+| 13 | Mobile layout, focus, contrast and keyboard review | [Accessibility matrix](docs/SECURITY-ACCESSIBILITY.md) |
+| 14 | Full regression, security, upgrades and workload review | [Preservation checklist](docs/BASELINE.md) |
+| 15 | Reproducible local packaging and offline Docker release rehearsal | [Release gates](docs/RELEASES.md) |
+
+The 0.2 work is unreleased. The local candidate is `0.2.0-rc.1`. Compare its [installation routes and limitations](docs/GUIDE.md#automatic-discovery-in-portainer) before choosing an image. Phase 11 completes the earlier discovery and folder selection work alongside the chart. The final gate prepares a local review build only. Physical hardware qualification and publication require separate evidence.
+
+### 0.1 milestones
+
+The stable 0.1.0 release is available on [Docker Hub](https://hub.docker.com/r/nicxx2/diskbeacon/tags). Start the next development cycle with the [preservation checklist and open regressions](docs/BASELINE.md). The original checklist below describes the full requirements. An open box can contain working code with remaining acceptance checks. See [the evidence log](docs/EVIDENCE.md) and [current feature scope](README.md). No phase completion implies a public release or authority to write to a remote service.
 
 | Phase | Current capability | Open gate |
 | --- | --- | --- |

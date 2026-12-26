@@ -2,6 +2,52 @@
 
 ## [Unreleased]
 
+## [0.2.0-rc.1] - 2026-12-26
+
+This is a release candidate. Keep a stopped backup of the entire private state directory, including connection keys, plus your current configuration and image. Keep the project, state volume, drive IDs and paths on upgrade. Check unmarked drives before the first start. No new database schema is required. Roll back with the previous image and its matching backup.
+
+### Installation
+
+- Prepare [one-drive](docs/releases/0.2.0-rc.1/compose.one-drive.yaml) and [two-drive](docs/releases/0.2.0-rc.1/compose.two-drives.yaml) examples and a version-pinned [offline Portainer builder](docs/releases/0.2.0-rc.1/portainer.html). Verify the image is published before using these files. Existing stacks retain their settings.
+- Host discovery needs the separate read-only reader on standalone Linux. New mounts outside the shared locations need a stack change. System scans cover shared data only. Remote shares support capacity monitoring only. No discovered drive grants permission to control a download.
+- Back up website credentials with the encryption key. Discovery notices identify locations for review and cannot prove drive identity. Physical hardware and independent security and accessibility reviews remain open.
+
+### Added
+
+- Review new storage from Overview even after the browser was closed. Monitor, ignore or defer it for 24 hours. An optional website ntfy alert announces new locations without including their names.
+- Expand a folder in the latest scan to see saved subfolders and large files. Nested detail stays in memory. Compare any two saved chart readings and jump to a recorded low or high.
+- Explore [available space over time](docs/GUIDE.md#capacity-history-in-the-02-development-build). Tap, click or use the keyboard to inspect a saved reading. Compare a day or week of changes and up to 365 days of recorded lows and highs. The longer record grows after upgrading.
+
+- [Reconnect a moved drive](docs/GUIDE.md#reconnecting-a-drive) from Manage drives when the original filesystem can be checked. Keep its saved name, rules and history after confirmation. A replacement starts quietly with its own records. A brief disconnect can no longer bring back an old capacity reading.
+
+- Set up [optional connections in the website](docs/GUIDE.md#website-setup-in-the-02-development-build). Pick ntfy drives and events, send a test, and connect qBittorrent or SABnzbd individually or together. Keep server-managed entries and manual pauses. Saving a download client starts in monitor-only mode.
+
+- Add [NAS and custom storage locations](docs/GUIDE.md#nas-and-custom-locations) to the offline stack builder. Scan a local data drive, all shared data on the system drive or selected folders. A changed selection requires review. Network drives stay capacity-only.
+- Recognise Docker network and cgroup namespaces without losing the drive list. Pick up newly mounted storage under shared folders in the development stack. Docker can refresh the reader while the dashboard stays online. Enable optional [manual folder scans](docs/GUIDE.md#adding-drives-after-setup) per local data drive to see large folders and the ten largest measured files.
+
+- Start a fresh [Portainer stack](docs/GUIDE.md#automatic-discovery-in-portainer) with an offline browser setup page. Choose eligible mounted filesystems on the website without typing drive paths. An isolated reader checks the system drive and shared storage. Drives that need more access remain visible for review.
+- Choose [low-space warnings](docs/GUIDE.md#low-space-warnings) separately for each drive during setup or in Rules. A drive added through the website starts with capacity and history. Existing drives keep their warnings. Outages, scan safety and download protection remain independent.
+- Choose drives during setup or from **Overview → Manage drives** in installations with discovery enabled. Monitor several at once, rename them or stop and resume with saved rules and history. Ignore other drives until needed. Changed mounts need review. Drive selection alone starts local capacity monitoring. Add alerts and folder access separately.
+- Optionally [discover storage](docs/GUIDE.md#storage-discovery-in-the-02-development-build) under a dedicated folder. Review other visible mounts in Overview and refresh the list without scanning files. Existing installations remain unchanged. Monitoring starts only after an administrator chooses a drive or configures it at startup.
+- After account creation, review your server name and monitored storage in one optional step. Open the dashboard or review existing drive rules. Interrupted setup resumes after sign-in. Returning installations keep their usual dashboard.
+- Select the server name in the dashboard to rename it without editing Compose or restarting. Restore the configured name at any time. Existing installations keep their configured name until an administrator changes it.
+
+### Fixes
+
+- Count smaller downloads that pass an older job on either constrained drive. A single start counts once even if it uses both. Oversized files leave the queue open.
+- Discard invalid future readings after a clock correction, including when free space matches the earlier reading. The corrected history now survives a restart.
+
+- Correct GB limits on a resized, verified drive even when the previous recovery limit now exceeds capacity. Reject outdated website edits and keep the original rules if a combined save fails.
+- Require an accepted ntfy test message for new alert connections. A failed retry clears the earlier test result.
+- Keep active protection, existing holds and staged files when a second download connection fails validation. A successful client change still disarms protection.
+- Check unmarked drive identity across restarts. Hide previous readings and block scans and rule changes when storage no longer matches. [Check the original paths before upgrading](docs/GUIDE.md#upgrading-an-earlier-install).
+- Show shared download estimates as uncertain for all affected active writers, regardless of client order.
+- Support drive IDs such as `constructor` in charts and folder results. Explain incomplete scans and why a critical drive cannot start a scan.
+
+### Development checks
+
+- Exercise populated single-drive and multi-drive installations on private temporary storage. Check sign-in, saved thresholds, folder results, capacity history and a disconnected drive across restarts.
+
 ## [0.1.0] - 2026-12-24
 
 ### DiskBeacon for Linux

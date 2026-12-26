@@ -7,8 +7,10 @@ import (
 	"context"
 	"crypto/sha1"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -568,4 +570,78 @@ func TestA06A07A08Offline(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A44 exercises the same settings API as the website, against both pinned
+// clients. Their private namespace has only loopback, so substitute only
+// the last dial, as in the portable web tests. No host port is opened.
+func TestA44WebOffline(t *testing.T) {
+	if os.Getenv("DISKBEACON_ISOLATED") != "yes" {
+		t.Fatal("requires offline harness")
+	}
+	dir := privateDir(t)
+	cfg := Config{Server: "Lab", Volumes: []Volume{testDrive()}}
+	split := os.Getenv("DISKBEACON_LAYOUT") == "split"
+	if split {
+		cfg.Volumes = append(cfg.Volumes, scratchDrive())
+	}
+	a, e := New(cfg, dir, "", "lab")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer a.Close()
+	a.web.dial = func(ctx context.Context, n, addr string) (net.Conn, error) {
+		_, port, err := net.SplitHostPort(addr)
+		if err != nil || port != "9191" && port != "9292" {
+			return nil, addressError
+		}
+		return (&net.Dialer{}).DialContext(ctx, "tcp", "127.0.0.1:"+port)
+	}
+	a.sessions.tokens["test"] = time.Now().Add(time.Hour)
+	lab := connectionLab{app: a}
+	for _, kind := range []string{"qb", "sab"} {
+		fields := connectionFields{Volume: "pool", Prefix: "/pool/data", BufferGB: 1}
+		if split {
+			fields.TempVolume = "work"
+			fields.TempPrefix = "/stage"
+		}
+		port, key := "9292", "/tmp/skey"
+		if kind == "qb" {
+			port, key, fields.Username = "9191", "/tmp/qkey", "admin"
+		}
+		b, e := readLocal(key, 4096, true)
+		if e != nil {
+			t.Fatal("fixture credential")
+		}
+		fields.URL = "http://[fd00::7]:" + port
+		lab.credential = strings.TrimSpace(string(b))
+		rev := lab.call(t, connectionRequest{Kind: kind, Action: "open"}, 200).Revision
+		trial := lab.call(t, connectionRequest{Kind: kind, Action: "test", Revision: rev, Fields: &fields, Secret: strings.TrimSpace(string(b))}, 200)
+		if trial.Ticket == "" {
+			t.Fatal(kind, "website check failed")
+		}
+		lab.call(t, connectionRequest{Kind: kind, Action: "save", Revision: rev, Ticket: trial.Ticket}, 200)
+		for _, link := range a.allLinks() {
+			link.refresh(context.Background())
+			if link.status != "Monitor only" {
+				t.Fatal("live monitoring failed")
+			}
+		}
+	}
+	if len(a.dashboard().Connections) != 2 || len(a.guard.mode) != 0 {
+		t.Fatal("web approval enabled commands")
+	}
+	for _, kind := range []string{"qb", "sab"} {
+		c := a.web.current()[kind]
+		lab.call(t, connectionRequest{Kind: kind, Action: "disconnect", Revision: c.revision}, 200)
+		for _, link := range a.allLinks() {
+			link.refresh(context.Background())
+			if link.status != "Monitor only" {
+				t.Fatal("peer setup lost")
+			}
+		}
+	}
+	if len(a.allLinks()) != 0 {
+		t.Fatal("disconnect failed")
+	}
 }

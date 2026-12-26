@@ -31,6 +31,7 @@ type Config struct {
 	Providers []Provider
 }
 type Provider struct {
+	web                                                    *webAccess
 	Kind, URL, SecretFile, Username, Volume, Prefix, Topic string
 	// Omit zero for backwards-compatible fingerprints of read-only connections.
 	BufferGB               uint64 `json:",omitempty"`
@@ -176,10 +177,13 @@ type Capacity struct {
 }
 type Reading struct {
 	Capacity
-	Pool     string
-	Identity string
-	Binding  string
-	Pinned   bool
+	Pool      string
+	Identity  string
+	Binding   string
+	rootProof string
+	seal      string
+	span      uint64
+	Pinned    bool
 }
 type Observation struct {
 	Reading
@@ -227,7 +231,7 @@ func openVolume(v Volume) (int, Reading, string) {
 	}
 	fail := func(msg string) (int, Reading, string) { unix.Close(fd); return -1, Reading{}, msg }
 	var st unix.Statx_t
-	if e = unix.Statx(fd, "", unix.AT_EMPTY_PATH, unix.STATX_BASIC_STATS|unix.STATX_MNT_ID, &st); e != nil {
+	if e = unix.Statx(fd, "", unix.AT_EMPTY_PATH, unix.STATX_BASIC_STATS|unix.STATX_MNT_ID|unix.STATX_BTIME, &st); e != nil {
 		return fail(fsError(e))
 	}
 	if v.RequireMount && st.Attributes&unix.STATX_ATTR_MOUNT_ROOT == 0 {
@@ -250,6 +254,12 @@ func openVolume(v Volume) (int, Reading, string) {
 	r.Capacity = c
 	r.Pool = fmt.Sprintf("%d:%d", st.Dev_major, st.Dev_minor)
 	r.Identity = fmt.Sprintf("%s/%d/%d", r.Pool, st.Mnt_id, st.Ino)
+	// Observation evidence only. Mount IDs can change on recreation and
+	// directory ctime changes with normal writes. Birth time is optional.
+	r.rootProof = digest(v.Path, r.Pool, st.Ino, s.Type, s.Fsid, st.Btime)
+	if strings.HasPrefix(v.ID, webDrive) {
+		r.seal = filesystemSeal(s, st)
+	}
 	if v.Marker != "" {
 		// Mount IDs change when a container is recreated. The device,
 		// root and operator-managed marker must survive the transition.
@@ -399,13 +409,18 @@ func (t *Transition) update(raw, reason string, clear bool, now time.Time, r Rul
 }
 
 type target struct {
-	mu       sync.Mutex
-	v        Volume
-	rules    Rules
-	obs      Observation
-	tr       Transition
-	wake     chan struct{}
-	expected string
+	mu            sync.Mutex
+	v             Volume
+	rules         Rules
+	warningsOff   bool
+	rulesRevision string
+	obs           Observation
+	tr            Transition
+	wake          chan struct{}
+	expected      string
+	expectedRoot  string
+	legacyRoot    string
+	quarantined   bool
 	// A preflight requires a check begun after the request, even if a
 	// previous read of this path is already running.
 	started, completed uint64
@@ -418,7 +433,11 @@ type View struct {
 	Age                  int64
 	RequireMount, Marker bool
 	Pinned               bool `json:",omitempty"`
+	Managed              bool `json:",omitempty"`
+	WarningsOff          bool `json:",omitempty"`
+	RulesRevision        string
 	binding              mountBinding
+	span                 uint64
 }
 
 func newTarget(v Volume) *target {
@@ -426,19 +445,34 @@ func newTarget(v Volume) *target {
 	if v.Rules != nil {
 		r = *v.Rules
 	}
-	return &target{v: v, rules: r, wake: make(chan struct{}, 1)}
+	return &target{v: v, rules: r, rulesRevision: randomID(), wake: make(chan struct{}, 1)}
 }
 func (t *target) view(now time.Time) View { t.mu.Lock(); defer t.mu.Unlock(); return t.lockedView(now) }
 
-func (t *target) currentState(clock func() time.Time) string {
+func (t *target) alertCurrent(sent View, clock func() time.Time) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return t.lockedView(clock()).State
+	v := t.lockedView(clock())
+	return v.State == sent.State && (v.State == "Unavailable" || v.RulesRevision == sent.RulesRevision)
 }
 
 type mountBinding struct{ Marker, Identity string }
 
+// An older unmarked scan recorded device/mount/inode. Only the mount
+// number can legitimately change on an otherwise identical restart.
+func sameLegacyRoot(old, current string) bool {
+	a, b := strings.Split(old, "/"), strings.Split(current, "/")
+	return len(a) == 3 && len(b) >= 3 && a[0] == b[0] && a[2] == b[2]
+}
+
+func (t *target) awaitingIdentity() bool {
+	return t.quarantined || t.obs.Identity == "" && (t.expectedRoot != "" || t.legacyRoot != "")
+}
+
 func binding(v Volume, r Reading) mountBinding {
+	if v.Marker == "" && r.rootProof != "" {
+		return mountBinding{digest(""), r.rootProof}
+	}
 	if v.Marker == "" || r.Identity == "" || r.Pinned {
 		return mountBinding{}
 	}
@@ -470,16 +504,25 @@ func (t *target) lockedView(now time.Time) View {
 			reason = "Check overdue"
 		}
 	}
-	return View{t.v.ID, t.v.Name, t.v.Path, o.Pool, s, reason, o.Capacity, t.rules, o.Checked, o.Good, t.tr.Since, age, t.v.RequireMount, t.v.Marker != "", o.Pinned, binding(t.v, o.Reading)}
+	return View{t.v.ID, t.v.Name, t.v.Path, o.Pool, s, reason, o.Capacity, t.rules, o.Checked, o.Good, t.tr.Since, age, t.v.RequireMount, t.v.Marker != "", o.Pinned, false, t.warningsOff, t.rulesRevision, binding(t.v, o.Reading), o.span}
 }
 func (t *target) record(at time.Time, r Reading, problem string) View {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if problem == "" && t.expected != "" && binding(t.v, r).Identity != t.expected {
-		problem = "Marked storage changed since last run. Verify the drive and marker."
-	}
-	if problem == "" && t.obs.Identity != "" && t.obs.Identity != r.Identity {
-		problem = "Storage identity changed"
+	if problem == "" {
+		t.quarantined = true
+		switch {
+		case t.expected != "" && (t.v.Marker == "" || binding(t.v, r).Identity != t.expected):
+			problem = "Marked storage changed since last run. Verify the drive and marker."
+		case t.expectedRoot != "" && t.expectedRoot != r.rootProof ||
+			t.legacyRoot != "" && !sameLegacyRoot(t.legacyRoot, r.Identity):
+			problem = "Storage identity changed. Verify the original drive and path. Use a new drive ID for replacement storage."
+		case t.obs.Identity != "" && t.obs.Identity != r.Identity ||
+			t.obs.rootProof != "" && t.obs.rootProof != r.rootProof:
+			problem = "Storage identity changed"
+		default:
+			t.quarantined = false
+		}
 	}
 	t.completed = t.started
 	if !t.obs.Checked.IsZero() && outsideWindow(t.obs.Checked, at, time.Duration(2*t.rules.Interval)*time.Second) {

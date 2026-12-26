@@ -223,7 +223,7 @@ func (a *App) control(ctx context.Context, in controlInput) error {
 	}
 	switch in.Action {
 	case "preview", "pause", "automatic", "managed":
-		for _, l := range a.links {
+		for _, l := range a.allLinks() {
 			if l.p.Kind != in.Kind || l.p.BufferGB == 0 {
 				continue
 			}
@@ -346,7 +346,7 @@ func (a *App) pruneExclusions(parent context.Context, generation uint64) error {
 	keep := make(map[string]bool)
 	checked := false
 	incomplete := errors.New("Could not verify every saved download queue. No exclusions were cleared.")
-	for _, l := range a.links {
+	for _, l := range a.allLinks() {
 		if l.p.Kind == "ntfy" || l.saved == "" {
 			continue
 		}
@@ -374,7 +374,7 @@ func (a *App) pruneExclusions(parent context.Context, generation uint64) error {
 	}
 	// A session cookie may still work after an operator replaces a secret.
 	// Recheck every approval after the last peer finishes, before committing.
-	for _, l := range a.links {
+	for _, l := range a.allLinks() {
 		if l.p.Kind != "ntfy" && l.saved != "" {
 			if _, fp, err := l.secret(); err != nil || fp != l.saved {
 				return incomplete
@@ -403,7 +403,7 @@ func (a *App) observeAll(ctx context.Context) ([]controlSource, error) {
 	independent := true
 	failed := 0
 	var issue error
-	for _, l := range a.links {
+	for _, l := range a.allLinks() {
 		if l.p.Kind == "ntfy" {
 			continue
 		}
@@ -673,7 +673,7 @@ func (a *App) perform(ctx context.Context, r protectionRow, s controlSource, op 
 		before, private = g.access.stamp(client.p)
 		private = private && before == r.pauseAccess
 	}
-	entry := actionEntry{ID: randomID(), At: a.now().UTC(), Kind: r.Kind, Client: fp, Token: r.Token, Source: a.cfg.Server, Pool: r.pool, Revision: s.revision(client.p), Before: r.Status, Need: r.Need, Available: r.Available, Reason: r.Reason, Action: op, Result: "Pending"}
+	entry := actionEntry{ID: randomID(), At: a.now().UTC(), Kind: r.Kind, Client: fp, Token: r.Token, Source: a.serverName(), Pool: r.pool, Revision: s.revision(client.p), Before: r.Status, Need: r.Need, Available: r.Available, Reason: r.Reason, Action: op, Result: "Pending"}
 	if len(r.Parts) > 1 {
 		entry.TempPool = s.Temp.Pool
 		// Retain the figures and stage roles only, never private drive labels.

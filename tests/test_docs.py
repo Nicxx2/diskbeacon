@@ -6,6 +6,105 @@ import sys
 
 
 class DocumentationTests(unittest.TestCase):
+    def test_release_discovery(self):
+        """One version must survive every first-run route, including the offline copy."""
+        import json
+        import re
+        import tempfile
+        from pathlib import Path
+        from scripts import docs
+        v = "0.2.0-rc.1"
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            docs.render(folder, v, "example/local")
+            setup = (folder/"portainer.html").read_text()
+            self.assertIn("connect-src 'none'", setup)
+            self.assertIn("crypto.getRandomValues(new Uint8Array(32))", setup)
+            self.assertNotIn("diskbeacon:local", setup)
+            stack = json.loads(re.search(r"^const template=(.*);$", setup, re.M)[1])
+            self.assertEqual(stack.count("    image: nicxx2/diskbeacon:"+v+"\n"), 2)
+            self.assertEqual(stack.count("    pull_policy: missing\n"), 2)
+            self.assertIn("network_mode: none", stack)
+            self.assertNotIn("privileged:", stack)
+            self.assertNotIn("docker.sock", stack)
+            self.assertEqual(stack.split("services:\n",1)[1],
+                (docs.ROOT/"compose.portainer.yaml").read_text().split("services:\n",1)[1]
+                .replace("diskbeacon:local", "nicxx2/diskbeacon:"+v).replace("pull_policy: never", "pull_policy: missing"))
+            for name in ("portainer.html", "compose.one-drive.yaml", "compose.two-drives.yaml"):
+                data = (folder/name).read_bytes()
+                if v == docs.release.check():
+                    self.assertEqual(data, (docs.ROOT/"docs/releases"/v/name).read_bytes())
+                self.assertNotIn(b"diskbeacon:0.1.0", data)
+                self.assertIn(b"nicxx2/diskbeacon:0.2.0-rc.1", data)
+                for page in ("README.md", "DOCKERHUB.md"):
+                    text = (folder/page).read_text()
+                    self.assertIn("https://github.com/example/local/raw/v"+v+"/docs/releases/"+v+"/"+name, text)
+                    self.assertIn("Connections", text)
+                    self.assertNotIn("/docs/releases/0.1.0/", text)
+                    self.assertNotIn("unreleased 0.2", text)
+            # Even one mismatched service must block a release, including a
+            # builder and Compose edited together to agree on a floating tag.
+            local = (docs.ROOT/"compose.portainer.yaml").read_text()
+            page = (docs.ROOT/"docs/portainer.html").read_text()
+            damaged = local.replace("image: diskbeacon:local", "image: diskbeacon:latest", 1)
+            (folder/"docs").mkdir()
+            (folder/"compose.portainer.yaml").write_text(damaged)
+            for template in (page, re.sub(r"^const template=(.*);$",
+                    lambda _: "const template="+json.dumps(damaged)+";", page, flags=re.M)):
+                (folder/"docs/portainer.html").write_text(template)
+                with self.assertRaisesRegex(ValueError, "both local Portainer images"):
+                    docs.install_files(folder, v)
+            for unsafe in ("latest", "0.2.0-dev", "0.2.0\n", "0.2.0:extra", "0.2.0-rc.0"):
+                with self.assertRaises(ValueError):
+                    docs.install_files(docs.ROOT, unsafe)
+
+    def test_portainer_profile(self):
+        import json
+        import re
+        from scripts.docs import ROOT
+        raw = (ROOT/"compose.portainer.yaml").read_text()
+        html = (ROOT/"docs/portainer.html").read_text()
+        self.assertEqual(json.loads(re.search(r"^const template=(.*);$", html, re.M)[1]), raw)
+        self.assertIn("connect-src 'none'", html)
+        self.assertIn("crypto.getRandomValues(new Uint8Array(32))", html)
+        self.assertNotRegex(html, r"localStorage|sessionStorage|document\.cookie|<script[^>]+src=")
+        reader, app = raw.split("\n  diskbeacon:\n")
+        self.assertNotRegex(raw, r"(?m)^\s*(?:pid|privileged|devices|cap_add|build|env_file):|docker\.sock|rshared|rslave")
+        self.assertEqual(re.findall(r"^ +source: (.+)$", reader, re.M),
+                         ["/proc/1/mountinfo","/etc/os-release","/mnt","/media","/srv"])
+        self.assertEqual(re.findall(r"^ +target: (.+)$", reader, re.M),
+                         ["/inventory","/sources/system","/sources/mnt","/sources/media","/sources/srv"])
+        self.assertEqual(reader.count("type: bind"), 5)
+        self.assertEqual(reader.count("read_only: true"), 6)
+        self.assertEqual(reader.count("create_host_path: false"), 5)
+        self.assertIn("network_mode: none", reader)
+        self.assertIn('command: ["-host-reader", "-refresh-mounts", "-folder-insights"]', reader)
+        self.assertIn("restart: unless-stopped", reader)
+        self.assertNotIn("-folder-insights",app)
+        self.assertNotIn("-refresh-mounts",app)
+        self.assertNotIn("ports:",reader)
+        self.assertNotIn("diskbeacon_state", reader)
+        self.assertNotIn("type: bind",app)
+        self.assertIn('ports: ["127.0.0.1:18787:8787"]', app)
+        self.assertIn('command: ["-host-discovery",',app)
+        self.assertIn("target: /reader\n        read_only: true",app)
+        for part in (reader, app):
+            for line in ('user: "65532:65532"', 'image: diskbeacon:local', 'pull_policy: never',
+                         'cap_drop: [ALL]', 'security_opt: ["no-new-privileges:true"]', 'read_only: true'):
+                self.assertIn("    "+line, part.splitlines())
+
+    def test_discovery_guide(self):
+        from scripts import docs
+        guide = (docs.ROOT/"docs/GUIDE.md").read_text()
+        example = docs.discovery_template(guide)
+        for old, new in (("diskbeacon:local", "diskbeacon:latest"), ("source: /srv/disks", "source: /"),
+                         ("read_only: true", "read_only: false"), ("cap_drop: [ALL]", "privileged: true"),
+                         ("create_host_path: false", "create_host_path: true"),
+                         ('"-discover-root", "/storage"', '"-discover-root", "/"'),
+                         ("- state:/data", "- /var/run/docker.sock:/var/run/docker.sock")):
+            with self.assertRaises(ValueError):
+                docs.discovery_template(guide.replace(example, example.replace(old, new)))
+
     def test_build_and_setup(self):
         from scripts.docs import ROOT
         build = 'docker build --label "org.opencontainers.image.version=$(cat VERSION)" -t diskbeacon:local .'

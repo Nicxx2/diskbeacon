@@ -28,6 +28,35 @@ func plan(pools map[string]PoolBudget, jobs []Job) Plan {
 		left := sub(sub(sub(b.Free, b.Reserve), b.Buffer), b.Committed)
 		p.Remaining[k] = &left
 	}
+	// Resolve uncertainty before spending anything. A writer spanning
+	// several pools can connect otherwise independent active jobs. Each
+	// additional pass must invalidate at least one previously known pool.
+	for changed := true; changed; {
+		changed = false
+		for _, j := range jobs {
+			if !j.Active {
+				continue
+			}
+			if len(j.Need) == 0 {
+				for id := range p.Remaining {
+					p.Remaining[id] = nil
+				}
+				break
+			}
+			unknown := j.Unknown
+			for id := range j.Need {
+				unknown = unknown || p.Remaining[id] == nil
+			}
+			if unknown {
+				for id := range j.Need {
+					if p.Remaining[id] != nil {
+						p.Remaining[id] = nil
+						changed = true
+					}
+				}
+			}
+		}
+	}
 	for _, active := range []bool{true, false} {
 		for i := range p.Jobs {
 			j := &p.Jobs[i]
@@ -51,16 +80,7 @@ func plan(pools map[string]PoolBudget, jobs []Job) Plan {
 			default:
 				j.Decision = "fit"
 			}
-			if active && unknown {
-				if len(j.Need) == 0 {
-					for k := range p.Remaining {
-						p.Remaining[k] = nil
-					}
-				}
-				for k := range j.Need {
-					p.Remaining[k] = nil
-				}
-			} else if !unknown && (active || !short) {
+			if !unknown && (active || !short) {
 				for id, n := range j.Need {
 					b := p.Remaining[id]
 					*b = sub(*b, n)

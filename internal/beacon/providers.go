@@ -19,8 +19,8 @@ import (
 	"time"
 )
 
-// Destinations, secrets and mappings are deployment owned. The browser only
-// sends a provider kind and an operation. It cannot supply URLs or credentials.
+// Deployment entries use secret files. Web connections use a separate
+// validation, storage and transport path, then share these API checks.
 var topicRE = regexp.MustCompile("^[A-Za-z0-9_-]{1,64}$")
 var apiVersionRE = regexp.MustCompile("^2[.][0-9]+([.][0-9]+)?$")
 
@@ -30,7 +30,7 @@ func (p Provider) Valid() bool {
 		return false
 	}
 	ip, _ := netip.ParseAddr(u.Hostname())
-	if u.Scheme != "https" && !(u.Scheme == "http" && (ip.IsLoopback() || ip.IsPrivate())) {
+	if p.web == nil && u.Scheme != "https" && !(u.Scheme == "http" && (ip.IsLoopback() || ip.IsPrivate())) {
 		return false
 	}
 	if p.SecretFile != "" && (!filepath.IsAbs(p.SecretFile) || filepath.Clean(p.SecretFile) != p.SecretFile || strings.ContainsAny(p.SecretFile, "\x00\r\n")) {
@@ -40,9 +40,9 @@ func (p Provider) Valid() bool {
 	case "ntfy":
 		return topicRE.MatchString(p.Topic)
 	case "qb":
-		return p.SecretFile != "" && validLabel(p.Username) && filepath.IsAbs(p.Prefix) && filepath.Clean(p.Prefix) == p.Prefix
+		return (p.web != nil || p.SecretFile != "") && validLabel(p.Username) && filepath.IsAbs(p.Prefix) && filepath.Clean(p.Prefix) == p.Prefix
 	case "sab":
-		return p.SecretFile != ""
+		return p.web != nil || p.SecretFile != ""
 	}
 	return false
 }
@@ -53,6 +53,7 @@ type link struct {
 	p                  Provider
 	client             *http.Client
 	verified           time.Time
+	confirmed          bool // ntfy receipt for this health test and credential fingerprint
 	fingerprint, saved string
 	status             string
 	last               time.Time
@@ -70,7 +71,11 @@ type LinkInfo struct {
 
 func newLink(p Provider) *link {
 	jar, _ := cookiejar.New(nil)
-	return &link{p: p, client: &http.Client{Timeout: 6 * time.Second, Jar: jar, Transport: &http.Transport{MaxResponseHeaderBytes: 32768, IdleConnTimeout: 60 * time.Second, MaxConnsPerHost: 2}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	l := &link{p: p, client: &http.Client{Timeout: 6 * time.Second, Jar: jar, Transport: &http.Transport{MaxResponseHeaderBytes: 32768, IdleConnTimeout: 60 * time.Second, MaxConnsPerHost: 2}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	if p.web != nil {
+		l.client.Transport.(*http.Transport).DialContext = p.dialService
+	}
+	return l
 }
 
 var retryLater = errors.New("temporary service rejection")
@@ -78,7 +83,9 @@ var serviceErr = errors.New("Service check failed. Verify the address, TLS, cred
 
 func (l *link) secret() (string, string, error) {
 	var secret string
-	if l.p.SecretFile != "" {
+	if l.p.web != nil {
+		secret = l.p.web.secret
+	} else if l.p.SecretFile != "" {
 		b, e := readLocal(l.p.SecretFile, 4096, true)
 		if e != nil {
 			return "", "", serviceErr
@@ -89,6 +96,9 @@ func (l *link) secret() (string, string, error) {
 		}
 	}
 	b, _ := json.Marshal(l.p)
+	if l.p.web != nil {
+		b = append(b, []byte("\x00web/"+l.p.web.pin.String()+"\x00")...)
+	}
 	return secret, fmt.Sprintf("%x", sha256.Sum256(append(b, secret...))), nil
 }
 func (l *link) request(ctx context.Context, path, body, contentType, token string) ([]byte, error) {
@@ -235,7 +245,7 @@ func (l *link) send(ctx context.Context, secret, title, message string) error {
 		return e
 	}
 	var receipt struct{ ID, Event, Topic string }
-	if e != nil || json.Unmarshal(b, &receipt) != nil || receipt.ID == "" || receipt.Event != "message" || receipt.Topic != l.p.Topic {
+	if e != nil || json.Unmarshal(b, &receipt) != nil || !uniqueFields(b, false) || strings.TrimSpace(receipt.ID) == "" || receipt.Event != "message" || receipt.Topic != l.p.Topic {
 		return errors.New("Notification was not confirmed by the server.")
 	}
 	return nil
@@ -244,6 +254,9 @@ func (l *link) action(ctx context.Context, s *State, server, op string) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	key := "connection/" + l.p.Kind
+	if op == "test" || op == "send" || op == "disconnect" {
+		l.confirmed = false
+	}
 	if op == "disconnect" {
 		l.approval.Add(1)
 		l.saved = ""
@@ -260,6 +273,7 @@ func (l *link) action(ctx context.Context, s *State, server, op string) error {
 	}
 	secret, fp, e := l.secret()
 	if e != nil {
+		l.confirmed = false
 		return e
 	}
 	switch op {
@@ -277,13 +291,19 @@ func (l *link) action(ctx context.Context, s *State, server, op string) error {
 		l.next = time.Time{}
 	case "save", "send":
 		if fp != l.fingerprint || time.Since(l.verified) > 5*time.Minute {
+			l.confirmed = false
 			return errors.New("Test the connection again before continuing.")
 		}
 		if op == "send" {
 			if l.p.Kind != "ntfy" {
 				return serviceErr
 			}
-			return l.send(ctx, secret, server+" · DiskBeacon", "Test notification")
+			e = l.send(ctx, secret, server+" · DiskBeacon", "Test notification")
+			l.confirmed = e == nil
+			return e
+		}
+		if l.p.Kind == "ntfy" && !l.confirmed {
+			return errors.New("Send a test notification before saving.")
 		}
 		if e = s.save(key, fp); e != nil {
 			return e
@@ -361,7 +381,11 @@ func (l *link) deliver(ctx context.Context, server string, v View, current func(
 		text = strings.TrimSpace(fmt.Sprintf("%s %.2f GB available of %.2f GB.", v.Reason, float64(v.Available)/1e9, float64(v.Total)/1e9))
 	}
 	if e == nil && fp == l.saved {
-		e = l.send(ctx, sec, server+" · "+v.Name+" · "+state, text)
+		if v.State == newStorage {
+			e = l.send(ctx, sec, server+" · New storage detected", "Open DiskBeacon to review available storage.")
+		} else {
+			e = l.send(ctx, sec, server+" · "+v.Name+" · "+state, text)
+		}
 	} else {
 		e = serviceErr
 	}

@@ -112,6 +112,7 @@ jobs:
         run: |
           go test ./internal/beacon -run '^$' -fuzz FuzzBudget -fuzztime=10s
           go test ./internal/beacon -run '^$' -fuzz FuzzDescriptors -fuzztime=10s
+          go test ./internal/beacon -run '^$' -fuzz FuzzDiscovery -fuzztime=10s
           CGO_ENABLED=0 GOARCH=arm64 go build -o "$RUNNER_TEMP/guest-probe" tests/testdata/diskguest.go
           for arch in amd64 arm64; do
             CGO_ENABLED=0 GOARCH="$arch" go build -buildvcs=false -trimpath -ldflags="-s -w" -o "$RUNNER_TEMP/diskbeacon-linux-$arch" ./cmd/diskbeacon
@@ -132,11 +133,25 @@ jobs:
         run: python3 -B scripts/soak.py
       - name: Verify idle budget on unchanged temporary storage
         if: steps.scope.outputs.mode == 'full'
-        run: python3 -B scripts/soak.py --idle
+        run: |
+          # Each quiet profile uses a separate temporary directory. Wait for all
+          # three without adding two more 15-minute delays to a release.
+          python3 -B scripts/soak.py --idle &
+          fixed=$!
+          python3 -B scripts/soak.py --idle --discovery &
+          discovery=$!
+          python3 -B scripts/idle.py 900 &
+          shared=$!
+          failed=0
+          for job in "$fixed" "$discovery" "$shared"; do
+            wait "$job" || failed=1
+          done
+          exit "$failed"
       - name: Validate Compose files and reject missing versions
         run: |
           BEACON_STORAGE=/storage docker compose config -q
           BEACON_STORAGE=/storage docker compose -f compose.config.yaml config -q
+          docker compose -f compose.portainer.yaml config -q
           BEACON_STORAGE=/storage DISKBEACON_VERSION=1.2.3 docker compose -f compose.hub.yaml config -q
           if BEACON_STORAGE=/storage DISKBEACON_VERSION= docker compose -f compose.hub.yaml config -q 2>/dev/null; then
             echo "Missing Hub version must fail"

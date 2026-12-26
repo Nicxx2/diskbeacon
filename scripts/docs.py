@@ -1,5 +1,6 @@
 """D05. Verify reader-facing installation material offline."""
 from pathlib import Path
+import json
 import re
 
 if __package__:
@@ -83,6 +84,59 @@ def public_install(root):
     return version, yaml
 
 
+def install_files(root, version):
+    """Derive the public profile from the tested local stack. Only change the image and pull policy."""
+    release.tag_version("v"+version)
+    pin = IMAGE+":"+version
+    raw = (root/"compose.portainer.yaml").read_text()
+    html = (root/"docs/portainer.html").read_text()
+    m = re.search(r"^const template=(.*);$", html, re.M)
+    if not m or json.loads(m[1]) != raw or raw.count("    image: diskbeacon:local\n") != 2 or raw.count("    pull_policy: never\n") != 2:
+        raise ValueError("Check both local Portainer images against the offline builder")
+    source = raw.replace("development build", version).replace("diskbeacon:local", pin)
+    source = source.replace("pull_policy: never", "pull_policy: missing")
+    page = html[:m.start(1)] + json.dumps(source) + html[m.end(1):]
+    page = page.replace("<b>diskbeacon:local</b> already built", "<b>"+pin+"</b> after verifying the tag on Docker Hub")
+    if "diskbeacon:local" in page or "pull_policy: never" in page or page.count(pin) != 4:
+        raise ValueError("Check the release builder and its two image pins")
+    files = {"portainer.html": page}
+    for name in ("compose.one-drive.yaml", "compose.two-drives.yaml"):
+        old = (root/"docs/releases/0.1.0"/name).read_text()
+        if old.count("    image: "+IMAGE+":0.1.0\n") != 1:
+            raise ValueError("Check the one-file Compose example")
+        files[name] = old.replace(IMAGE+":0.1.0", pin)
+    return files
+
+
+def release_page(body, version, repository):
+    """Keep the live quick start usable while preparing the next release offline."""
+    folder = f"https://github.com/{repository}/raw/v{version}/docs/releases/{version}/"
+    body, count = re.subn(r"https://github\.com/[^/]+/[^/]+/raw/[^/]+/docs/releases/[^/]+/(compose\.(?:one-drive|two-drives)\.yaml)",
+                          lambda m: folder+m[1], body)
+    if count != 2 or "## Portainer\n" not in body:
+        raise ValueError("Check the two download links and Portainer section")
+    body = re.sub(r"download one of the \*\*[^*]+\*\* examples", f"download one of the **{version}** examples", body)
+    body = re.sub(r"^> \*\*Candidate source .*\n\n", "", body, flags=re.M)
+    intro = f"""**New Linux stack?** [Download the offline setup page]({folder}portainer.html). Open the saved file in your browser and keep it open until you finish.
+
+1. Choose where to open DiskBeacon. For a trusted private network, choose **On my trusted home network**. This publishes HTTP on all interfaces. Keep it private and use HTTPS on shared networks.
+2. Share only existing, trusted storage folders. For system capacity alone, uncheck all three. Choose **Copy stack YAML**, paste into **Stacks → Add stack → Web editor** and deploy.
+3. Open DiskBeacon on port **18787**. Copy the private code from the same setup page, create your account and select drives. Warnings are optional. New mounts under shared folders can appear automatically.
+4. Use **Connections** for ntfy, qBittorrent or SABnzbd. Download control requires separately verified mappings. The setup page never grants those rights.
+
+For upgrades keep your project, state and configuration. Back up while stopped. Use the existing installation method.
+
+### Alternative · Manual single-drive stack
+
+Use the following steps only for the single-drive Compose example. Skip them if you used the offline setup page.
+
+"""
+    body = body.replace("## Portainer\n\n", "## Portainer\n\n"+intro)
+    body = re.sub(r"^You can use ntfy even if .*", "Choose **Connections → Add connection → ntfy**. Select drives and events, test the connection, send one test notification and save.", body, flags=re.M)
+    body = body.replace("For custom layouts or notifications,", "For deployment-managed connections or custom layouts,")
+    return body
+
+
 def render(destination, version, repository, root=ROOT):
     """Produce release-specific copy from the reviewed templates. No remote writes."""
     release.tag_version("v"+version)
@@ -93,9 +147,14 @@ def render(destination, version, repository, root=ROOT):
     ref = f"https://github.com/{repository}/blob/v{version}"
     raw = f"https://raw.githubusercontent.com/{repository}/v{version}"
     pages = {"compose.yaml": yaml, "dockerhub-short.txt": (root/"dockerhub-short.txt").read_text()}
+    discovery = release.rank(version) >= release.rank("0.2.0-rc.1")
+    if discovery:
+        pages.update(install_files(root, version))
     for name in ("README.md", "DOCKERHUB.md"):
         body = (root/name).read_text().replace(IMAGE+":"+current, IMAGE+":"+version)
         body = body.replace(banner(current), banner(version))
+        if discovery:
+            body = release_page(body, version, repository)
         if name == "DOCKERHUB.md":
             body = body.replace(f"https://raw.githubusercontent.com/{REPOSITORY}/v{current}/", raw+"/")
             body = body.replace(f"https://github.com/{REPOSITORY}/blob/v{current}/", ref+"/")
@@ -116,7 +175,32 @@ def render(destination, version, repository, root=ROOT):
         (destination/name).write_text(body)
 
 
+def discovery_template(guide):
+    examples = [block for block in re.findall(r"^```yaml\n(.*?)^```$", guide, re.M | re.S)
+                if "-discover-root" in block]
+    if len(examples) != 1:
+        raise ValueError("Provide one local discovery example")
+    example = examples[0]
+    for line in ('image: diskbeacon:local', 'pull_policy: never', 'user: "65532:65532"',
+                 'cap_drop: [ALL]', 'security_opt: ["no-new-privileges:true"]',
+                 'ports: ["127.0.0.1:8787:8787"]', 'source: /srv/disks', 'target: /storage',
+                 'create_host_path: false', '- state:/data', '{"Server":"Home NAS","Volumes":[]}'):
+        if [s.strip() for s in example.splitlines()].count(line) != 1:
+            raise ValueError("Review private discovery example")
+    if (example.count("read_only: true") != 2 or example.count("type: bind") != 1 or
+            '"-discover-root", "/storage"]' not in example or
+            any(term in example for term in ("privileged:", "docker.sock", "cap_add:", "propagation:", "pid:"))):
+        raise ValueError("Review discovery permissions")
+    return example
+
+
 def check(root=ROOT):
+    candidate = release.check(root=root)
+    if release.rank(candidate)[3] != 0 and release.rank(candidate) >= release.rank("0.2.0-rc.1"):
+        for name, body in install_files(root, candidate).items():
+            if (root/"docs/releases"/candidate/name).read_bytes() != body.encode():
+                raise ValueError("Regenerate and inspect the release installer")
+    discovery_template((root/"docs/GUIDE.md").read_text())
     _, yaml = public_install(root)
     files = {name: (root / name).read_bytes() for name in LIMITS}
     check_lengths(files)

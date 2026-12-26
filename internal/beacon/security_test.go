@@ -143,7 +143,13 @@ func TestC06RetestRevokesApproval(t *testing.T) {
 	if err := os.WriteFile(path, []byte("synthetic"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { ioJSON(w, `{"healthy":true}`) }))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" {
+			ioJSON(w, `{"id":"receipt","event":"message","topic":"synthetic"}`)
+			return
+		}
+		ioJSON(w, `{"healthy":true}`)
+	}))
 	defer srv.Close()
 	state, e := openState(privateDir(t))
 	if e != nil {
@@ -152,7 +158,7 @@ func TestC06RetestRevokesApproval(t *testing.T) {
 	defer state.Close()
 	l := newLink(Provider{Kind: "ntfy", URL: srv.URL, Topic: "synthetic", SecretFile: path})
 	op := func(action string) error { return l.action(context.Background(), state, "fixture", action) }
-	if op("test") != nil {
+	if op("test") != nil || op("send") != nil {
 		t.Fatal("fixture check failed")
 	}
 	if err := os.Rename(path, path+".offline"); err != nil {
@@ -167,7 +173,7 @@ func TestC06RetestRevokesApproval(t *testing.T) {
 	if op("save") == nil || l.saved != "" {
 		t.Error("failed recheck left old approval active")
 	}
-	if op("test") != nil || op("save") != nil {
+	if op("test") != nil || op("send") != nil || op("save") != nil {
 		t.Fatal("fresh recheck failed")
 	}
 }

@@ -145,9 +145,27 @@ func (l *transferLab) stage(k, name string) remoteJob {
 	l.check(err)
 	before := len(l.guard.history)
 	l.check(l.control(l.ctx, controlInput{Kind: k, Action: "stage", Name: name + ext, File: data}))
-	l.tick()
-	if len(l.guard.history) != before {
-		l.Fatal("skipped dwell")
+	// A completed history item can still have a live SAB post-processor.
+	// Keep every safety check active during this handoff. The full dwell
+	// below starts only with the first unblocked observation.
+	until := time.Now().Add(5 * time.Second)
+	for {
+		l.tick()
+		if len(l.guard.history) != before {
+			l.Fatal("skipped dwell")
+		}
+		view := l.guard.current.Load()
+		if view.Message != processingWait {
+			if len(l.guard.waiting) != 1 || l.guard.stable[l.guard.waiting[0].Token].since.IsZero() {
+				l.Fatal("missing initial fit observation", view.Message, view.Rows)
+			}
+			break
+		}
+		if l.clients["sab"] == nil || len(l.guard.stable) != 0 || !time.Now().Before(until) {
+			l.Fatal("unexpected or prolonged processing barrier")
+		}
+		l.Log("previous processor still reported, no admission or dwell credit")
+		time.Sleep(150 * time.Millisecond)
 	}
 	time.Sleep(1100 * time.Millisecond)
 	l.tick()

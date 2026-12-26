@@ -2,7 +2,29 @@
 
 This document describes target behaviour. See [current scope](README.md) and [verification](docs/EVIDENCE.md) for what exists.
 
+## Storage review in the 0.2 development build
+
+Keep a private, bounded list of previously available locations. The initial inventory establishes a quiet baseline. Later arrivals allow an explicit choice in Manage drives. Never infer identity from that list. A saved reminder cannot alter permissions. Offer a separate opt-in ntfy event. Use existing read permissions for a bounded, in-memory folder explorer. Keep nested labels out of persistent reports. A selected branch cannot invoke a filesystem operation.
+
+## Capacity history in the 0.2 development build
+
+Offer 24 hours, seven days, 30 days and one year inside Capacity. Record actual changed observations at least 15 minutes apart. For longer ranges retain up to two time-stamped extrema per UTC day for today and the preceding 364 days. Never turn these samples into a claim of continuous availability, precise incident timing or a forecast. A history selection cannot affect live capacity, drive trust, alerts or download admission. Keep the detailed weekly API and the existing schema.
+
+## Drive identity in the 0.2 development build
+
+Keep a website monitor tied to a verified filesystem root. Bind a reading to the uninterrupted visibility of that mount. After a gap show no previous capacity until a fresh check succeeds. On changed evidence, offer confirmation of the original or a fresh monitor. Permit an explicit move between visible locations only with sufficient matching evidence and no known conflicting monitor. Preserve consent boundaries across restarts. A filesystem comparison cannot establish the identity of physical hardware. Keep deployment-defined volumes and download routes under their own binding rules.
+
 ## Additional safety requirements
+
+- Allow optional trusted NAS paths when generating a stack. Keep host root out of the reader. A system scan covers only explicitly shared data on the system filesystem. A data scan covers one verified local drive or selected top-level folders. Do not widen a stale selection. Reject hidden submount changes and compare only like scopes.
+
+- Keep automatic access inside the initial Linux shares. Recheck a missing private bind before a throttled reader-only refresh. Never request elevation, change the container configuration or auto-enrol a new drive. Require explicit permission and a separate action for on-demand local folder totals and largest files. Accept only current opaque selectors. Never transfer scan permission to a replacement.
+
+- Offer an optional Portainer installation with a networkless reader, a copyable local stack and an offline setup proof. Show eligible host filesystems after authentication. Distinguish inventory, verified capacity, folder access and client permissions. Capacity requires deliberate selection. Never infer drive hardware, independent pools or permanent ownership from mount names. Preserve an empty dashboard and allow setup without a reader response.
+
+- Let an administrator monitor space without pressure notifications. Keep the actual storage state available to scan and download safety checks. Hide muted pressure in the attention count, preserve outage visibility and keep old incidents. Turning warnings on during an active low reading should alert once after fresh evidence. Start new website additions quiet and preserve prior behaviour for every existing monitor.
+
+- With optional discovery enabled, authenticated administrators can select visible filesystem roots for local monitoring. Selection requires current mount evidence and a matching inventory revision. Keep web-managed monitors outside configured volume IDs and all client, scan and notification permissions. Unknown or changed identity hides previous readings and blocks rule edits. Stop preserves private data. Reuse requires confirmation and matching evidence. A replacement gets a new identity and default rules.
 
 - Resolve a lost setup response with a fresh session read. Never retry account creation automatically. Reject positional CLI arguments, multiple state directories, mixed maintenance operations and null scalar configuration fields. Prevent offline password resets from reusing a known one-time setup code. Keep prior schema-2 accounts readable and never recreate missing proof during recovery.
 
@@ -36,6 +58,8 @@ An operator opens one local page, sees how much room each drive has left and lea
 - Keep a bounded local incident history. Show what happened, when, the observed free space, which rule fired, actions taken and whether an alert was delivered. A local warning stays visible if notifications fail. Monitoring is useful without any outbound network access.
 
 ## 2 · Connections and ntfy
+
+**0.2 Phase 8 scope.** The signed-in website can configure one ntfy, qBittorrent and SABnzbd service each. A service already supplied by deployment keeps its existing approval path. Support per-drive and per-event ntfy subscriptions for low space, critical space, unavailable and recovery, with the current server name. Templates, periodic reminders and extra event classes below remain future work. Preserve the existing storage permissions and require separate protection consent. A successful test never enables downloads or notifications by itself.
 
 - The empty Connections page contains a short explanation and **Add connection**. Only this picker lists available services. Show only implemented adapters. Start with connection details and a **Test connection** action. Validate the endpoint, credentials and actual supported capabilities. A simple HTTP success or login page is insufficient.
 - After verification show only the applicable settings and preview. Editing endpoint, credentials or identity invalidates the test. Save is explicit. Never enable writes as a side effect of testing. Support edit, retest, disable and disconnect. On loss of connectivity, show degraded status for that saved service, suspend its writes and leave storage monitoring running.

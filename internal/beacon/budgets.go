@@ -99,7 +99,6 @@ func (r *protectionRow) assign(s controlSource) {
 type capacityCheck struct {
 	ready, critical, unknown, short, oversize, fresh bool
 	dwell                                            time.Duration
-	bottleneck                                       string
 }
 
 type ledger map[string]*protectedPool
@@ -120,7 +119,6 @@ func (p ledger) check(r *protectionRow, start time.Time) capacityCheck {
 		c.oversize = c.oversize || part.Need > pool.ceiling
 		if part.Need > pool.remaining {
 			c.short = true
-			c.bottleneck = part.pool
 		}
 	}
 	r.Available = r.Parts[0].Available

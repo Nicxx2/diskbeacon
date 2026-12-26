@@ -13,6 +13,11 @@ if not __debug__:
 ROOT = Path(__file__).resolve().parents[1]
 IGNORE = {".git", "node_modules", "vendor", ".venv", "dist", "__pycache__"}
 REQUIRED = (
+    "internal/beacon/notices.go", "internal/beacon/notices_test.go", "internal/beacon/fair_test.go",
+    "internal/beacon/explorer.go", "internal/beacon/explorer_test.go",
+    "compose.portainer.yaml", "docs/portainer.html", "internal/beacon/host_inventory.go",
+    "internal/beacon/host_reader.go", "internal/beacon/host_test.go", "internal/beacon/scope.go", "internal/beacon/scope_test.go",
+    "scripts/baseline.py", "docs/BASELINE.md",
     "compose.hub.yaml", ".github/workflows/release.yml", "scripts/publish.py",
     "scripts/registry.py", "scripts/stage.py", "tests/test_publishing.py",
     "LICENSE", "CONTRIBUTING.md", "SECURITY.md", ".gitattributes", "scripts/source.py",
@@ -20,6 +25,10 @@ REQUIRED = (
     ".github/ISSUE_TEMPLATE/bug_report.md", ".github/ISSUE_TEMPLATE/feature_request.md",
     "internal/beacon/longevity_test.go",
     "internal/beacon/protection.go", "internal/beacon/private_recovery.go", "internal/beacon/private_recovery_test.go",
+    "internal/beacon/drive_edits.go", "internal/beacon/drives.go", "internal/beacon/drives_test.go",
+    "internal/beacon/phase1_test.go",
+    "internal/beacon/welcome_test.go", "internal/beacon/warnings.go", "internal/beacon/warnings_test.go",
+    "internal/beacon/server_settings.go", "internal/beacon/server_settings_test.go",
     "internal/beacon/prerelease_test.go", "docs/PRE-RELEASE.md",
     "internal/beacon/input.go", "internal/beacon/security_test.go", "tests/accessibility.py",
     "docs/SECURITY-ACCESSIBILITY.md",
@@ -37,6 +46,7 @@ REQUIRED = (
     ".github/workflows/ci.yml", ".github/pull_request_template.md",
     "tests/fixtures/admission.json", "tests/test_release.py", "tests/test_fixtures.py",
     "scripts/release.py", "scripts/docs.py", "scripts/clients.py", "internal/beacon/clientlab_test.go", "docs/PROTECTION.md", "go.mod", "go.sum", "version.go", "cmd/diskbeacon/main.go",
+    "internal/beacon/connection_store.go", "internal/beacon/web_connections.go", "internal/beacon/web_connections_test.go",
     "internal/beacon/web/app.js", "internal/beacon/web/index.html", "internal/beacon/web/style.css",
     "tests/browser.py", "tests/testdata/containerprobe.go", "scripts/container.py", "Dockerfile", "compose.yaml", "diskbeacon.example.json", "protection.example.json",
 )
@@ -89,6 +99,35 @@ def check_go():
     required = {
         "TestF08ClockCorrection", "TestF08ComparisonOrder", "TestF09CriticalScanAdmission", "TestA28ExclusionLimit",
         "TestA28UnavailableQueue", "TestA29ManualOverflow", "TestA29RetainInactive", "TestA29CleanupEvidence",
+        "TestN13WebReceipt", "TestN14WebFilters", "TestS54WebDestinations", "TestS55WebSecrets",
+        "TestC08WebBusy", "TestC09WebConcurrent", "TestC10WebMappingChange", "TestN15WebManaged",
+        "TestA42WebClients", "TestA43WebControlBoundary",
+        "TestN08PublishApproval", "TestA39RejectedConnection", "TestQ07UnknownOrder",
+        "TestA39RejectedConnection/qb", "TestA39RejectedConnection/sab",
+        "TestS16ObservationRestart", "TestS16ObservationRestart/native", "TestS16ObservationRestart/pinned",
+        "TestS17LegacyEvidence",
+        "TestS18DiscoveryScope", "TestS19DiscoveryBoundaries", "TestS20DiscoveryCache", "TestS21DiscoveryAccess",
+        "TestS23DiscoveryReconcile", "TestS24DiscoveryTableLimits", "TestS25DiscoveryPublication", "TestA41DiscoveryIsolation", "FuzzDiscovery",
+        "TestS26DriveSelection", "TestS27DriveRequests", "TestS28DriveMismatch", "TestS29DriveCancellation",
+        "TestS30DrivePersistence", "TestS31DriveRaces", "TestS33DriveBoundaries", "TestS34DriveReview",
+        "TestU30DriveWarnings", "TestU31WarningBoundaries", "TestU32WarningRace", "TestN10WarningRetries",
+        "TestU33WarningNoOpAndExpiry", "TestN11ReturnWhileQuiet", "TestN12RetryAfterMute",
+        "TestS40HostInventory", "TestS41HostReplacement", "TestS42HostReply", "TestS43HostSelection",
+        "TestS56DriveGap", "TestS57DriveRenumber", "TestS58DriveMove", "TestS59DriveReplacement",
+        "TestS60DriveCollision", "TestS61DriveAtomic", "TestS62DriveEvidence",
+        "TestS63DriveDelayed", "TestS64DriveRestart", "TestS65StorageInbox", "TestS66StorageLimits",
+        "TestA45BothBottlenecks", "TestN16NewStorage", "TestF13Explorer", "TestF14ExplorerBoundary",
+        "TestS44HostSlow", "TestS45HostSocket",
+        "TestS47PrivateRefresh", "TestS48RefreshBudget", "TestS49FolderPermission", "TestS50DockerNamespaces", "TestS51PrivateCgroup", "TestF10FolderBoundary", "TestF11FolderChoice", "TestF12FolderScope", "TestS52NAS", "TestS53SystemShares", "TestU34HostSetup",
+        "TestS38PreferenceRestart", "TestS39WarningShrink",
+        "TestS35QuietMonitoring", "TestS36WarningSelection", "TestS37AtomicWarningEdit",
+        "TestU20ServerSettings", "TestU21ServerSettingsBoundaries", "TestU22ServerSettingsFailures",
+        "TestU22ServerSettingsFailures/detached", "TestU22ServerSettingsFailures/write-failed",
+        "TestU22ServerSettingsFailures/malformed", "TestU22ServerSettingsFailures/unknown-version",
+        "TestU24WelcomeLifecycle", "TestU25WelcomeSkip", "TestU26WelcomeRollback", "TestU26WelcomeRollback/orphan",
+        "TestU25WelcomeSkip/skip", "TestU25WelcomeSkip/same", "TestU25WelcomeSkip/custom",
+        "TestU25WelcomeSkip/existing", "TestU27WelcomeRequests",
+        "TestU23ServerSettingsConcurrent", "TestN09ServerName", "TestA40ServerNameIsolation",
         "TestN05RecurringIncident", "TestN06BacklogAndApproval", "TestN07ExtendedOutage",
         "TestA30SharedApproval", "TestA31ConcurrentTabs", "TestA32LostCommandReply",
         "TestA33RecoveryOptIn", "TestA34PrivateCycle", "TestA35AccessEvidence", "TestA36RecoveryBudget",
@@ -105,6 +144,8 @@ def check_go():
         "TestS13LateReader", "TestS14MissedRecovery", "TestS15ConcurrentDashboard", "TestA26InFlightPreflight", "TestA27EmptyPlan",
         "TestF05InterruptedScan", "TestF06ScanBaseline", "TestF07RootReplacement",
         "TestR05Retention", "TestR07QueueChurn",
+        "TestR11HistoryRollback", "TestR12HistoryDays", "TestR13HistoryPersistence",
+        "TestR14HistoryTransaction", "TestR15HistoryPrivacy",
         "TestA15ProjectionKeepsEveryDrive",
         "TestA16SplitConfig",
         "TestA17SplitReservations",
@@ -141,6 +182,20 @@ def check_go():
         run("go", "build", "-buildvcs=false", "-trimpath", "-o", exe, "./cmd/diskbeacon")
         if run(exe, "-version", capture=True).strip() != (ROOT / "VERSION").read_text().strip():
             raise ValueError("binary version drift")
+        result = run(sys.executable, "-B", "scripts/baseline.py", "--current", exe, capture=True)
+        print(result, end="")
+        if result.splitlines().count("D28 single-volume and JSON restart, saved rules, scan, history and incident passed") != 1:
+            raise ValueError("Missing populated installation evidence")
+        if result.splitlines().count("D29 saved server name, restart, reset and independent drive history passed") != 1:
+            raise ValueError("Missing server settings upgrade evidence")
+        if result.splitlines().count("D31 first-run and returning account checks passed") != 1:
+            raise ValueError("Missing first-run evidence")
+        if result.splitlines().count("D32 discovery opt-in and removal preserved both populated installations") != 1:
+            raise ValueError("Missing discovery upgrade evidence")
+        if result.splitlines().count("D33 drive choices stayed empty on both upgrades") != 1:
+            raise ValueError("Missing drive selection upgrade evidence")
+        if result.splitlines().count("D34 warning choices preserved both upgrades") != 1:
+            raise ValueError("Missing warning preference upgrade evidence")
 
 
 def check_go_suites(required):
@@ -188,12 +243,12 @@ def check_python():
     tests = unittest.defaultTestLoader.discover(str(ROOT / "tests"))
     required = {
         "test_limit_counts_utf8_bytes", "test_drift_or_ambiguous_yaml",
-        "test_build_and_setup", "test_public_quick_start", "test_optimized_checks_refused", "test_reset_instructions",
+        "test_release_discovery", "test_portainer_profile", "test_discovery_guide", "test_build_and_setup", "test_public_quick_start", "test_optimized_checks_refused", "test_reset_instructions",
         "test_unique_examples", "test_example_arithmetic", "test_private_paths_and_literals",
         "test_examples_and_attribution", "test_diagnostics_never_echo_content_or_filenames",
         "test_exact_notice_contacts", "test_docker_tokens", "test_private_blob_rejection",
         "test_private_source_never_archived", "test_isolated_test_network", "test_required_isolated_results",
-        "test_empty_go_packages",
+        "test_empty_go_packages", "test_required_browser_results",
         "test_image_metadata_and_unknown_binary", "test_working_copy_does_not_follow_links",
         "test_index_and_commit_use_object_contents", "test_development", "test_stable_and_candidate",
         "test_precedence_is_numeric", "test_invalid_versions", "test_bad_tags_and_rollback",
@@ -225,6 +280,27 @@ def check_python():
         raise ValueError(f"Python failures, skips or missing passing scenarios: {sorted(required)}")
 
 
+def check_browser_results(browser):
+    for result in ("U18 drive identities, partial scans and critical guidance passed",
+                   "U19 explicit ntfy send and failed resend passed",
+                   "U20 server settings, conflicting edits and logout passed",
+                   "U24 first-run guidance, interruption and private skip passed",
+                   "U28 scoped discovery, refresh and stale inventory passed",
+                   "U29 drive selection, stale edits and local monitoring passed",
+                   "U30 warning preference, stale draft and interrupted reply passed",
+                   "U35 offline Portainer setup, host choices and access guidance passed",
+                   "U36 private refresh and explicit folder choices passed",
+                   "U37 NAS stack and scoped folder selection passed",
+                   "U38 website alerts and both download clients passed",
+                   "U39 confirmed drive move and stale selection passed",
+                   "U40 history range, cursor and isolation passed",
+                   "U41 comparison anchors and extrema passed",
+                   "U42 bounded snapshot explorer passed",
+                   "U43 persistent arrival and deferral passed"):
+        if browser.splitlines().count(result) != 1:
+            raise ValueError(f"Missing browser regression evidence for {result}")
+
+
 def main():
     run(sys.executable, "-B", "scripts/privacy.py")
     run(sys.executable, "-B", "scripts/source.py")
@@ -233,13 +309,16 @@ def main():
     run(sys.executable, "-B", "scripts/docs.py")
     check_python()
     run("go", "vet", "tests/testdata/diskguest.go")
+    run("go", "vet", "tests/testdata/containerprobe.go")
     check_go()
-    run(sys.executable, "-B", "tests/browser.py")
+    browser = run(sys.executable, "-B", "tests/browser.py", capture=True)
+    print(browser, end="")
+    check_browser_results(browser)
     audit = run(sys.executable, "-B", "tests/accessibility.py", capture=True)
     print(audit, end="")
     for theme in ("light", "dark"):
         for width in (320, 1280):
-            if audit.count(f"{theme} {width} 20 views ") != 1:
+            if audit.count(f"{theme} {width} 58 views ") != 1:
                 raise ValueError(f"Missing accessibility run for {theme} at {width}px")
     if "Accessibility and session checks passed" not in audit:
         raise ValueError("Missing accessibility result")

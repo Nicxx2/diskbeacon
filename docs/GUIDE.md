@@ -55,6 +55,178 @@ The password check and setup share a limit of eight failed attempts per minute. 
 
 **Signing out** clears the private view. When storage is available, the browser shares a pending flag with other tabs on that origin. It contains no credentials. If the server reply is lost, use **Retry sign out** after reconnecting. Assume the old session may still be active until confirmed. Clear site cookies before leaving a shared browser. Signing out does not stop monitoring or disarm previously authorised protection.
 
+## Automatic discovery in Portainer
+
+**Fresh Linux stack only.** Use standalone Docker, a recent Linux kernel (5.12 or later), recursive read-only binds, openat2 and statx. Avoid Swarm and Docker Desktop. For an existing installation, [back up and upgrade in place](#upgrading-an-earlier-install) first. Do not replace a configured stack with a fresh project.
+
+- **Once published** · First check [Docker Hub tags](https://hub.docker.com/r/nicxx2/diskbeacon/tags) for `0.2.0-rc.1`. Only after the tag is available, download [its setup page](releases/0.2.0-rc.1/portainer.html) and allow image pulls. Both services use the same version. The 0.1.0 image cannot run this profile.
+- **Offline review** · Import just the matching local image archive for your CPU, or [build the local image](#development) on the endpoint. Use the [local setup page](portainer.html) with `diskbeacon:local` and leave image pulls disabled. Importing another archive with the same name can replace that local tag.
+
+1. Save the matching setup page and open it locally in a modern browser. Keep that tab open. It works offline. If you use a phone on your own secure LAN, choose **On my trusted home network**. This publishes HTTP on all interfaces. Keep it behind a firewall and use HTTPS through a trusted proxy on shared networks. The default stays on the server’s loopback interface.
+2. Review **Storage**. Leave only existing folders that are safe to share with the reader checked. You can uncheck all three for the system drive alone. For other locations, expand **NAS & custom locations** before copying. Choose **Copy stack YAML**.
+3. In Portainer choose **Stacks → Add stack → Web editor**. Use a fresh name, paste the YAML and deploy with the pull setting above. The two services use different volumes. Wait for the reader and DiskBeacon to start.
+4. Open DiskBeacon on port **18787**. For LAN access use the server’s address. Return to the builder and select **Copy setup code**. Paste it into DiskBeacon and create the administrator. Close the builder and clear your clipboard. The stack contains a verifier, so reading it cannot supply the private setup code.
+5. On **Your server**, name the server and select **Choose drives**. Select individual drives or **Select all**, then **Monitor selected**. You can also skip this step. **Overview → Manage drives** lets you change your choices later. Capacity and history start for selected drives. Low-space warnings start off until you enable them. Drive discovery never enables folder scans, phone messages or download control.
+
+**What appears?** The reader checks the host mount list every ten minutes in the background. Use **Refresh** to check sooner. It looks for mounted filesystems, including supported ext4, XFS, Btrfs, ZFS, NFS and SMB roots. It excludes pseudo-filesystems, typical system internals, unsupported subvolume binds, unmounted devices and ambiguous mounts. It combines aliases by device within a snapshot. Separate filesystems may share a pool. Up to 64 candidates appear. Capacity is measured only for selected drives. Sleep behaviour depends on the device and kernel.
+
+**What gets shared?** Only the networkless reader sees the host mount list, one system file (`/etc/os-release`) and the selected read-only storage trees under `/mnt`, `/media` and `/srv` or the extra locations you selected. Read-only access can still expose filenames and readable contents to that process. Exclude sensitive folders, secrets and private state. The reader uses mount metadata and filesystem counters. The web service receives names, types, opaque identifiers and measurements via a private socket. It has no host storage binds. The reader verifies the system file against the host root filesystem. A separate system file mount or a different root layout can make that drive unavailable.
+
+### NAS and custom locations
+
+For the usual Linux folders, leave the extra options closed. Otherwise, add an existing mount such as `/volume1` or its parent such as `/tank`. Choose a quick button or enter one absolute Linux directory per line. Use the real path on the Docker host. Never enter an SMB address, credentials, a device name or a symlink. Mount network shares on Linux first. Network filesystems support capacity checks only.
+
+Use up to eight additional locations. Use short paths with English letters, digits, spaces, underscores, dots or hyphens. Private and system paths, hidden names, duplicate or overlapping trees and paths longer than 180 bytes are refused. For example, to share only `/srv/Media`, uncheck `/srv` first. A directory is a share boundary. It does not create another drive or another pool of free space.
+
+**One system disk?** To analyse your local data, share only the data directories you trust, for example `/data` and `/backups`. Uncheck any unused defaults. Set **System drive → Allow shared folder scans**. After deployment enable **Allow folder scans** for the system drive on the website. **Scan all shared** covers shared data on that filesystem. **Choose folders** lets you select individual shares. The rest of the OS stays outside the scan. The default **Space only** measures system capacity without enabling scans.
+
+**Changing the shares.** Adding a new mount inside an already shared tree usually needs no stack edit. A new path outside it requires a deliberate change in Portainer. For an existing preview, back up stopped state, keep both volumes and the same project, and review the new reader binds and flags against the old stack. Keep existing settings and setup verifier. Replace both services with matching builds, then verify drive identities and scan permissions. To roll back use the previous stack, image and matching stopped backup. Do not mix reader and web versions. This preview does not migrate a 0.1.0 stack.
+
+### Adding drives after setup
+
+1. Mount the drive in Linux under a folder you shared when installing, for example `/mnt/Archive`. DiskBeacon never formats or mounts disks.
+2. Open **Overview → Manage drives** after the next background check or choose **Refresh** in storage discovery. The web service checks every ten minutes with no browser open. **Refreshing drive access** means you can leave the page. A private reader may restart itself. The web service checks again after 30 seconds.
+3. Choose the new drive. For space and history, choose **Monitor selected**. You can rename it and set warnings on the website. A reader restart may change how Linux identifies an existing mount. Use **Check drive identity** and confirm the original only if you recognise it. Choose **Monitor as new** for a replacement.
+
+**Optional file and folder insights.** Select only eligible local drives you want to scan and check **Allow folder scans**. Changing the selection clears this choice. You can also expand a monitored drive in **Manage drives** and allow scans later. Choose **Scan whole drive** for one data drive. For a smaller report, open **What’s using space? → Choose folders**. Select up to 32 top-level folders and choose **Scan selected**. Subfolders are included. The picker reads at most 4,096 entries and offers up to 128 eligible folders. A missing or replaced selection needs a fresh choice. No scan starts just from opening the picker. **Largest files** lists up to ten relative names by allocated size. Results can differ from apparent sizes. A scan can wake sleeping disks.
+
+The reader checks metadata within the selected filesystem, skips symbolic links, hidden entries and common private or NAS service folders, and avoids crossing mount boundaries. Hard links count once across a selection. Compare changes using the same scope on two complete scans. It keeps up to 100 top-level groups and omits file paths longer than 512 bytes from the largest-file list. Permissions, limits and unsupported names may leave gaps. A scan stops after two million entries or ten minutes. Check the incomplete warning before drawing conclusions. Results and comparisons are held in memory. Turning scans off or stopping the drive clears its report. Only allow scans where the administrator should see file and folder names. Mounts named with `dev-disk-by-` use a private label such as **Storage a1b2c3d4**. You can rename these and enable scans on verified local drives. The system file bind itself and network drives support capacity checks only. Download control remains separate.
+
+**How access refresh works.** The generated stack uses `-refresh-mounts` and `-folder-insights` on the isolated reader. Its private binds remain read-only. After two matching mount lists, a clean reader exit lets Docker’s `unless-stopped` policy re-open the shared trees. No stack edit or web restart is needed on supported engines. The reader waits until an active scan finishes. To prevent restart loops, unchanged failures are suppressed and attempts are limited to one per minute and three per hour. A small private retry record contains a digest and timestamps. The existing `-host-reader` mode alone does neither automatic refresh nor scans. A website cannot grant Linux permissions or access to unshared folders.
+
+### When a drive needs attention
+
+- **Needs access** means Linux sees a mount but the reader cannot verify a matching bind. Allow time for automatic refresh. If access stays unavailable, check the selected share, reader status and Docker support for recursive read-only mounts. A restricted runtime may still require an operator to recreate the reader. Preserve both volumes. Refresh and check drive identity. For other locations check [NAS and custom locations](#nas-and-custom-locations) or use a dedicated [scoped installation](#storage-discovery-in-the-02-development-build). Never grant privileged mode or share the whole host.
+- **No list or stale readings** can indicate a missing reader, blocked access to the Linux mount table, a changed identity or a slow device. Check the two service statuses and permissions. The app retries a failed inventory after 30 seconds. A failed check is never proof that a drive is empty. Remounts, replacements and reboots may need review.
+- **Stack fails to start** if a selected source is missing, the image is absent, a bind is prohibited or the port is occupied. No source folders are created. Deselect missing shares in the builder. Keep the system file and mount table private. On hosts blocking these binds use the existing scoped or single-drive setup.
+- **Lost the setup tab?** Before creating the first account you can generate a fresh stack and update the same services, preserving both volumes. Use its matching code. Reloading the builder alone changes the code. After setup, the saved admin wins. The [plain template](../compose.portainer.yaml) omits the generated verifier and uses the existing local setup-code procedure below.
+- **Existing installation?** Keep your current stack and state. This profile is a separate opt-in installation. Never point two instances at the same state. Back up stopped state, stack and configuration together. Restore the matching state and original image for rollback. There is no schema conversion or automatic import into this profile.
+
+## First-run guide in the 0.2 development build
+
+1. **Create your admin account.** If you used the offline stack builder, select **Copy setup code** in its original tab. Otherwise expand **Where do I find my code?** for installation-specific instructions. If Portainer supports running a custom executable with arguments, use the DiskBeacon container’s console and run `/diskbeacon -data /data/state -setup-code` with the default state path. If the console requires a shell, use the command in the Docker quick start on the host. The image does not include a shell. Keep the code private.
+2. **Your server.** Keep the suggested name or enter a new display name. Review the storage already configured for DiskBeacon. Choose **Open dashboard** or **Review drive rules** to save and continue. If you change your mind after typing, **Skip for now** discards the draft and finishes setup.
+
+Expand **Low-space warnings** to choose individual drives. Each switch saves immediately, even if you skip the name. You can leave this step for later and use [Rules](#low-space-warnings). Phone alerts require a separate connection and a drive configured at startup. With discovery enabled you can also choose **Manage drives** now or later. Each drive selection is saved immediately, independently of your server name. You can open the dashboard with no monitored drives.
+
+An interrupted guide resumes after sign-in. Draft names only last while the page is open. If another tab changes the name, review the current value before saving. Existing accounts skip the guide. A storage fault or pending protection work takes priority so safety controls remain accessible.
+
+### Low-space warnings
+
+In **Rules**, choose a drive and set **Low-space warnings**. Choose **Save rules** to apply your changes. Repeat for any other drive. For example, to warn at **15 GB** free, select **GB** and enter **5** for Critical, **15** for Warning and **20** for Recovery. With the default timing, readings are taken every 30 seconds. Recovery requires at least 20 GB free and enough free inodes for five continuous minutes.
+
+- **Off** keeps capacity, the chart and past activity. No new low-space or inode warnings or matching recovery notices are generated. Missing, stale or changed storage still needs attention. A message already in flight can arrive. After you turn warnings back on, the next reading can open one current incident.
+- **Edit limits and timing** is available even with warnings off. A switch alone preserves saved thresholds, scan safeguards, download reserves and recovery waits. Changing actual limits can affect protection. Review edited values before saving. Existing phone notifications require an approved connection and a startup drive.
+- **Upgrades** retain configured drives, their warning behaviour and any previously saved limits. A newly selected or replacement drive added on the website starts with warnings off. A stopped drive keeps its choice on resume. Startup drives default to warnings on. No database migration or Compose changes are needed for this preference. Before upgrading, back up stopped state and configuration together. Restore that matching backup for rollback. Older builds do not honour this preference.
+- **Trouble saving?** If another tab changed a rule, choose **Reload rules** to review the saved version. After a lost reply check the current settings before retrying. Wait for a current reading after an outage. If a smaller drive invalidates GB limits, enter lower limits or choose percent after verifying the original storage.
+
+## Storage discovery in the 0.2 development build
+
+**What can DiskBeacon see?** For [automatic host discovery](#automatic-discovery-in-portainer), use the offline builder above. For a dedicated directory, follow this section. With discovery enabled, the first-run guide shows a count. On **Overview**, expand **Other storage** to see additional locations. With no configured drives, the list appears directly. **Refresh** checks again. The dashboard can stay closed between visits.
+
+Discovery lists mount names and filesystem types. It never starts monitoring by itself. After the one-time setup below you can choose any eligible drive already visible in that scope without changing the stack.
+
+### Choose drives on the website
+
+1. Open **Manage drives** during first sign-in or on **Overview**. Tick one or more names, or use **Select all**. Choose **Monitor selected**. You can also close the list and decide later.
+2. On **Overview**, select the drive to check available space, inodes, history and local incidents. New drives added here start with low-space warnings off. Turn them on under **Rules**.
+3. In **Manage drives**, expand a monitored drive to rename it or **Stop monitoring**. Its rules and history stay in private storage subject to normal retention. In **Stopped**, expand it and choose **Resume monitoring** only if it is the original drive.
+4. **Ignore** hides an available mount. **Ignored → Restore** puts it back in the list without starting checks. A different mount can appear again at the same path.
+
+**What stays separate?** Drives selected here have local capacity checks only. Adding one grants no folder scans, phone alerts or download commands. Startup entries take priority. Their rules remain editable, while their paths, names and permissions stay under deployment control. The combined limit is 64 monitors. The private list holds 128 choices including stopped, ignored and archived entries.
+
+### New storage after setup
+
+The first complete list after setup sets a quiet baseline. Later eligible locations appear in **Overview → Manage drives** even if your browser was closed. Choose **Monitor selected**, **Remind tomorrow** (24 hours) or **Ignore**. A reminder returns on the dashboard while that location is available. You can restore ignored choices later.
+
+For an optional phone alert, edit the website ntfy connection. Under **Drives and alerts** select **New storage detected** and complete the test and save steps. It can be the only event, even before monitoring a drive. DiskBeacon can group arrivals into one message. The message carries the server name and omits storage paths. If delivery fails, the dashboard remains the place to review arrivals. Deferring a location does not send another notification.
+
+The list remembers up to 256 location and filesystem-type pairs. Reconnecting at the same place usually stays quiet. A location can be new after a move or after many other mounts. A replacement at the same location can look familiar. Always check identity separately. An incomplete list or a reader outage cannot confirm an arrival. Newly shared paths outside the original deployment still require a stack change.
+
+### Reconnecting a drive
+
+**After a restart**, an unchanged monitor checks the original mount and root again. A brief disconnection hides the old reading until a fresh check succeeds. A missing reader can also interrupt checks. Restore access and refresh storage before treating a drive as removed.
+
+- **Same location, changed mount** · In **Manage drives → Check drive identity**, choose **Confirm original drive** only after you recognise the original. A reboot or container recreation can change the mount even when the data is unchanged.
+- **New location** · Expand the missing drive and look for **Did this drive move?** Choose the new location and select **Confirm and reconnect**. DiskBeacon checks only that choice. A confirmed original keeps its name, rules, warnings, subscriptions and retained history. Allow folder scans separately if you still want them.
+- **Replacement** · At the old location, expand **Is this a replacement? → Monitor as new**. At a different location, add a new monitor. The replacement starts with warnings off and its own history. Previous records stay private under the original ID. Review notification preferences separately.
+
+**If you’re unsure, leave it disconnected.** Exact copies can share every visible identifier. An identical label, size or filesystem ID cannot prove which physical device you have. If DiskBeacon cannot confirm an original, check the host’s mount and the reader’s access. Never confirm a copy to recover history.
+
+<details>
+<summary>When is a location change available?</summary>
+
+The original must be absent from a complete inventory. An available location must have the same supported filesystem type. A move requires saved and current matching metadata from an ext4, XFS or Btrfs data root, including a nonzero filesystem ID, root inode and creation time. The system file, network shares and roots without enough metadata keep the stricter same-location check. A known conflict blocks a move. No search of unselected drives takes place.
+
+Older preview records without this evidence still work at their original location. Stopping and resuming an original at its verified location can enrol its metadata for future moves. This resets folder permission. Keep the web app and reader on matching builds. Upgrade with a stopped state backup. For rollback restore that backup and the matching old build together. Deployment-defined IDs, download mappings and marker checks stay separate.
+
+</details>
+
+**When saving fails**, check that all selected drives are mounted and readable. Refresh storage and review the list. A failed verification starts none of the batch. If a network response was lost, check what the dashboard saved before trying again. A detached state directory needs review and restart.
+
+### Try it with a local build
+
+The published 0.1.0 image does not accept this option. For a test with no monitored drives, use a separate state directory and a configuration containing `{"Server":"Home NAS","Volumes":[]}`. On native Linux, append `-discover-root /srv/disks` to your normal command if that is your dedicated storage parent. For example, with your own paths and local build, run
+
+```sh
+./diskbeacon -data ./test-state -config ./diskbeacon.json -discover-root /srv/disks
+```
+
+For the [local Docker build](#build-a-local-docker-image), keep your existing command arguments and add `-discover-root` and the **container** folder as two more arguments. Here is a complete example for an isolated test project with a fresh named volume. It requires recent Compose with inline configs and a pre-existing, dedicated directory containing only storage safe to share with this container. Replace `/srv/disks` as needed. Review the mount permissions first.
+
+```yaml
+services:
+  diskbeacon:
+    image: diskbeacon:local
+    pull_policy: never
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports: ["127.0.0.1:8787:8787"]
+    command: ["-config", "/config.json", "-data", "/data/state", "-listen", "0.0.0.0:8787", "-discover-root", "/storage"]
+    configs:
+      - source: settings
+        target: /config.json
+    volumes:
+      - state:/data
+      - type: bind
+        source: /srv/disks
+        target: /storage
+        read_only: true
+        bind:
+          create_host_path: false
+    restart: unless-stopped
+configs:
+  settings:
+    content: |
+      {"Server":"Home NAS","Volumes":[]}
+volumes:
+  state:
+```
+
+Use [first sign-in](#first-sign-in) on the Docker host. In Portainer, the local image must already exist on that endpoint and the stack must support inline configs. A loopback port is only reachable on the host. Use a trusted HTTPS proxy for remote access.
+
+**Keep the boundary small.** A read-only mapping can still expose readable contents to processes in the container. Never share the host root, devices, Docker socket, state or secrets. Verify nested mounts are also read-only. This depends on the kernel and runtime. If you cannot guarantee it, use individual approved read-only mappings or leave discovery off. DiskBeacon reads only its own Linux mount table for discovery. The authenticated dashboard receives relative names, which may themselves be sensitive.
+
+### When a drive is missing
+
+- Only **mounted filesystem roots below** the chosen folder are candidates. The parent itself, ordinary folders, file binds, non-root subvolume binds, unmounted devices, runtime filesystems and overlays are excluded. Use a canonical directory, without symlinks. Examples include ext4, XFS, Btrfs roots, ZFS datasets, exFAT, NTFS3, NFS and SMB. A name cannot establish whether a disk is solid-state, healthy or independent of another location.
+- Docker normally uses private mounts. A drive mounted later on the host may need a container recreation before it appears. Refresh cannot change Docker permissions. One-way propagation can expose new **writable** submounts, even under a read-only parent. The example deliberately leaves it off.
+- The list updates at startup and every ten minutes. Manual checks share one worker and have a 15-second cooldown. The last successful list stays labelled if a check fails or stalls. Wait for a successful check before drawing conclusions. A restart rebuilds the list.
+- Configured locations take priority. For a given device number in this snapshot, one visible name is shown. This can hide aliases. Shared pools can still appear more than once. Never add the free space together. At most 64 locations are displayed. Unclear, overmounted or unsafe names can be hidden.
+- Keep existing flags, volume IDs, mount paths and private state on an upgrade. To turn discovery off, remove the two discovery arguments and restart. Remove any test-only mapping separately. Existing web choices are dormant until the same scope returns. Back up stopped state before upgrades. No database migration or rule change is needed. See [upgrade and rollback](#upgrading-an-earlier-install).
+
+## Change the server name in the 0.2 development build
+
+Sign in and select the name at the top of the page. The pencil appears on hover or keyboard focus and stays visible on touch screens. Enter a short, recognisable name such as **Home NAS**, then choose **Save name**. No restart is needed. The name appears in the dashboard, future alert titles and new protection records. Keep private details out of the name. A notification already in progress can retain the earlier name.
+
+The initial name comes from the deployment. A saved name stays in the private state volume across restarts. To follow the deployment again, select the server name and choose **Use configured name**. This restores the current value of `-server` or `Server` and picks up future changes to that value after restart. DiskBeacon leaves the hostname, Compose file, drive identities, thresholds and connection permissions alone.
+
+Names can use up to 120 UTF-8 bytes. Control and directional formatting characters are rejected. If another tab saved first or a reply was lost, close the dialog and reopen it to check the saved name. A lost connection keeps your draft until you cancel or sign out. A read-only session has no edit button.
+
+**Upgrading from 0.1.0.** Follow the [backup procedure](#backup-and-recovery) while stopped. Keep the same state directory and configuration. The new build adds a private settings record on first open. The administrator database stays at schema 2. No YAML migration is required. A matching stopped backup and the prior binary or image are the rollback path. The public 0.1.0 image does not include this editor.
+
 ## Password recovery
 
 Anyone able to write the private database or control the Docker engine can replace the administrator password. Restrict both. Stop the service and back up its state first. The offline tool takes one line from standard input, preserves the username and never reopens registration. It refuses to modify a running instance.
@@ -81,9 +253,30 @@ For the older bind-mounted setup, use `docker compose -f compose.config.yaml` an
 - **Offline** means the browser lost contact with DiskBeacon. It checks again automatically. The last readings stay visible, but navigation and controls are unavailable until a fresh response arrives. You can still sign out. An open rules form keeps its draft for the selected drive. Removing that drive closes the form.
 - Available space is the filesystem's reported unprivileged capacity. Used and reserved blocks are shown separately. Other applications can have different quotas, privileges and write permissions. An observed reading does not certify mount identity, disk health or writer access.
 - Rules use decimal GB or whole percentages. Defaults are 5% critical, 10% warning and 12% recovery, with 30-second samples and five minutes of sustained recovery. Free inode thresholds are 2%, 5% and 7% when available. Saved per-drive rules take precedence over startup defaults.
-- Incident history stores up to 200 transitions. The available-space chart starts after two changed, comparable readings at least 15 minutes apart. It shows up to seven days. No periodic writes for unchanged capacity. Future points and points older than the chart window stay off the dashboard. After the clock moves back, new valid readings can replace the affected history.
-- A manual scan reads metadata, counts allocated blocks and keeps up to 100 largest top-level groups. A directory can be busy, partially readable or contain nested mounts. Skipped entries produce partial results. A single scan is bounded to 10 minutes, 2 million entries, 64 levels, 4096 groups and 100,000 hard-link identities. Changes require two complete comparable scans. An interrupted or partial scan leaves the previous complete comparison available. Wait five seconds before retrying. A scan that finds the configured root has changed cannot become the next comparison. Shared extents, hard links and snapshots can make estimates differ from capacity.
+- Incident history stores up to 200 transitions. The 0.1.0 available-space chart starts after two changed, comparable readings at least 15 minutes apart. It shows up to seven days. The [development build](#capacity-history-in-the-02-development-build) adds longer views. No periodic writes for unchanged capacity. Future points and points older than the chart window stay off the dashboard. After the clock moves back, new valid readings can replace the affected history.
+- A manual scan reads metadata, counts allocated blocks and keeps up to 100 largest top-level groups. A directory can be busy, partially readable or contain nested mounts. Skipped entries produce partial results. An incomplete scan with no readable files cannot prove a folder is empty. Scanning pauses during critical space or inode pressure. If the status stays critical after you free some space, wait for a reading above both warning limits. Check free inodes too. A single scan is bounded to 10 minutes, 2 million entries, 64 levels, 4096 groups and 100,000 hard-link identities. Changes require two complete comparable scans. An interrupted or partial scan leaves the previous complete comparison available. Wait five seconds before retrying. A scan that finds the configured root has changed cannot become the next comparison. Shared extents, hard links and snapshots can make estimates differ from capacity.
 - `/healthz` reports process liveness only. Check the dashboard for storage state. If local state fails, resolve the issue and restart. A corrupt or newer database fails startup. Read-only mode remains available for diagnosis.
+
+### Explore the latest scan in the 0.2 development build
+
+Under **What’s using space?**, expand a folder with an arrow. Each row shows allocated space. Changes need two comparable complete scans. A nested row can show its change when both reports are still in memory. Open **Largest files** for up to ten file paths. Opening a row uses saved results without scanning again.
+
+The report shows up to 100 groups and a sample of up to 128 nested folders. Missing rows may reflect scope, permissions, hidden names, link accounting or a detail limit. File names and nested rows disappear after a restart. Scan again to refresh them. Persistent summaries for configured drives keep the existing top-level groups. A system scan covers the shared areas only.
+
+### Capacity history in the 0.2 development build
+
+Select **Compare readings** to jump to a saved low or high. Choose **Compare from here**, then tap another point or use the arrow keys to see how much more or less space was free. **Clear comparison** removes the reference. Changing the drive or time range clears it too. If a pinned sample expires or changes, select a new one.
+
+Open **Overview → Capacity → Available space**. Tap or click the chart to see the nearest saved reading in your local time. Use the two arrows below it to step through crowded readings. With the keyboard, focus the chart and use the arrow keys, Home, End or Page Up and Page Down. Your selection stays on that reading during updates. Switching drives clears it.
+
+| Range | What you see |
+| --- | --- |
+| **24h** or **7d** | Saved changes in the last day or week, up to 672 points. The change shown is the difference between the first and last saved readings in view. |
+| **30d** or **1y** | The lowest and highest saved readings for each UTC day, including today. The longest view covers 365 days. The heading shows the lowest saved value in view. |
+
+The large gauge shows current space. History starts with the first reading and saves a changed reading at most once every 15 minutes. A brief dip between saves may be absent. A gap can mean unchanged space or no observations. An isolated reading shows its value without a connecting line. No folder scan or download action runs when you browse history.
+
+An upgrade keeps the existing week and builds the longer record as you go. Older discarded readings cannot be reconstructed. A detected change in total capacity starts a fresh comparison. A replacement monitor has its own record. No new YAML, credentials or background job are required.
 
 ## Using a published Docker image
 
@@ -153,6 +346,16 @@ With rootless Docker, account for the daemon’s UID mapping when provisioning `
 
 ## Upgrading an earlier install
 
+**Already using 0.1.0?** Keep the same stack, volume, drive IDs, paths and startup options. After the backup, change only the image version. Your account and monitored drives stay in place. The new two-service Portainer setup is a separate installation profile. It does not import your existing drive configuration. Do not mix `-host-discovery` with `-single-volume` or `-config`. If you want to discover mounted drives inside a directory already shared with your existing configuration, see the `-discover-root` example above.
+
+**0.2 development builds** · Stop DiskBeacon and [back up its state](#backup-and-recovery) with the matching configuration first. Keep the same volume and drive IDs. The SQLite schema stays at version 2. To roll back, restore the stopped backup and configuration with the earlier image.
+
+**Check the actual drives before the first upgraded start.** Version 0.1.0 did not save an identity for unmarked drives. A previous scan can reveal a different device or directory inode. Without that evidence the first successful reading establishes the reference. The app cannot prove what was attached before the upgrade.
+
+For an unmarked drive the reference combines the configured path with filesystem and root directory metadata, including birth time when available. It ignores ordinary content changes, display names and temporary mount numbers. This is a best-effort check. A device number change may require review, and some cloned or remapped storage can look identical. It grants no download permissions.
+
+For a drive added on the website, see [Choose drives on the website](#choose-drives-on-the-website). If **Storage identity changed** appears on a configured drive, check the host mount, path and Docker mapping. Restore the original mapping and restart to recover its history. Give a replacement its own new ID in the JSON configuration. Keep the original state volume. Until identity matches, previous readings and folder results are hidden and changes to drive rules are blocked. Removing a previously enrolled marker cannot turn its ID into a new unmarked drive.
+
 **0.1.0 from 0.1.0-rc.1** · The application uses the same storage schema, API and configuration. No password reset is needed. Disable protection, let pending commands finish and [back up the stopped service](#backup-and-recovery). Check [Docker Hub](https://hub.docker.com/r/nicxx2/diskbeacon/tags) for the published version before changing the image. Keep the same Compose project, state volume and storage paths. Use the existing account, verify the footer version and check the actual mount and native client queues before rearming. If first-run setup appears, stop and check the state volume. To roll back, use the RC1 image with a separate restored copy of its stopped backup.
 
 **First candidate (0.1.0-rc.1)** · Coming from the audited 0.1.0-dev build? There is no new database migration, API change or required configuration change. Disable protection and let any in-flight command finish. Stop the service and [back up the entire state and configuration](#backup-and-recovery). Keep the same Compose project, state volume and mounts. Sign in with the existing account, check the version in the dashboard footer and review drives, holds and queues before rearming. If setup appears unexpectedly, stop and check the volume. To roll back, use the earlier build and an independent copy of its stopped backup.
@@ -175,6 +378,8 @@ Newly claimed accounts remember a one-way fingerprint of the random setup code s
 
 If startup fails, check the volume name, mount, ownership, permissions, remaining space, inode count and quota. Preserve the affected state and restore a matching stopped backup to a separate private location. Never delete a lock, journal or setup key to force registration. A wholly empty replacement volume still looks like a new installation. **Stop immediately if an existing installation asks for first-run setup.** For rollback restore the prior executable or image together with its original backup. Keep download protection disarmed until every pending action has been checked.
 
+**Phase 10** adds optional daily summaries in the existing settings table. Back up the stopped private state first. Keep setup and storage files unchanged. To roll back, restore that backup with the matching earlier version. Do not mix a newer database with an old writer.
+
 **Phase 9** keeps the existing configuration, administrator, storage markers and SQLite schema. Back up the stopped service’s state and configuration together. Restore both with the matching earlier binary to roll back. Protection starts disarmed. If a volume check is overdue by more than two sampling intervals, a successful reading starts a fresh recovery wait. A delayed or failed check can keep a download waiting longer. This is expected. Check the drive, server clock and available space before intervening.
 
 **Phase 8** requires no database migration or new settings. A processing notice can remain visible after SABnzbd removes an item from the download queue. Both clients wait for processing to end and capacity to recover. If a slow torrent check ends in an uncertain result, inspect that exact job before acknowledging. Never add another copy to clear the warning. Keep the existing state, credentials, mounts and marker files when upgrading. Roll back using the stopped service’s pre-upgrade backup and matching configuration.
@@ -186,6 +391,35 @@ The earlier key-only review build used a JSON bind and `./data`. The new default
 Use the original `admin.key` or configured `-key-file` once to create the account. The old key alone no longer signs in. Creating the account saves a salted password hash and advances the SQLite schema from 1 to 2 in a single transaction. Earlier builds reject that database. To roll back, stop the service and restore the old binary **and its pre-upgrade state backup** together. If a previously configured installation unexpectedly shows first-run setup, stop and check the volume, project name, backup and paths first.
 
 ## Optional connections
+
+### Website setup in the 0.2 development build
+
+After signing in, open **Connections → Add connection**. To receive only **New storage detected** alerts, enable discovery and select that event. You can leave the drive list empty. For drive alerts and client estimates, choose a drive to monitor first. Choose only the services you use. You can connect them in any order. If a service already has an entry in the startup configuration, it keeps its original server-managed setup instead.
+
+**Get a phone alert with ntfy**
+
+1. Subscribe to a topic in the ntfy app. Use a protected topic or a long, unpredictable name on a public server. On a shared service, anyone with access to the topic could see the messages.
+2. Select **ntfy** and enter the topic. The default server is `https://ntfy.sh`. Expand **Server and access token** for a different server or authentication. Paste only the token.
+3. Review **Drives and alerts**. Select the drives you want to hear about. Choose low space, critical space, unavailable and recovery events independently. For a first alert at 15 GB, enable warnings in **Rules**, choose GB and try 5 critical, 15 warning and 20 recovery on a drive large enough for those limits.
+4. Choose **Test connection**, then **Send test notification**. Check your device and select **Save connection** within five minutes. A receipt means the server accepted the message. Delivery to your phone still depends on your subscription and device settings.
+
+Only new incidents are eligible. The first complete drive inventory stays quiet. New storage alerts omit location names. Review pending arrivals on Overview even if an external message failed. Muting pressure on a drive leaves outage detection intact. Adding another drive does not subscribe it automatically. Messages include the server label and drive label. Give discovered drives short, non-sensitive display names. An unnamed discovery uses a generic label or its position in the selection.
+
+**See downloads**
+
+- Choose **qBittorrent**. Enter the Web UI base URL, username and password. For **SABnzbd**, enter the service base URL and full API key. Use the base path if behind a proxy. DiskBeacon adds the API route itself.
+- Select the download drive. Enter the absolute folder as the download client sees it, for example `/downloads`. Choose **Test connection** and **Save connection**. Repeat for the other client if needed. No queue command is authorised. Incomplete paths or capacity evidence can leave jobs marked **Needs review**.
+- A discovery-only stack can observe queues. Download commands still require the [separate verified storage setup](PROTECTION.md#boundaries). Eligible deployments can expand **Protection options** to set a positive GB buffer, staging drive and path, and optional SABnzbd processing allowances. Enable a mode separately after checking both mappings. Private automatic recovery remains deployment-only.
+
+**If something goes wrong**
+
+- Use a trusted network and HTTPS to protect both browser and service credentials. The address must be reachable **from DiskBeacon**. A Docker service name works on a shared network. Plain HTTP is restricted to private addresses and remains pinned to the tested address. If that address changes, edit and retest. Loopback, link-local addresses, redirects, URL credentials, queries and fragments are rejected. Use a trusted certificate or the existing server-managed configuration for dedicated loopback clients.
+- **Edit** requires entering credentials again. A new test replaces the previous test for that service. A failed edit leaves the current saved service in place. If a tab is stale, reopen the editor. Review pending work and disable protection before changing download clients. **Disconnect** removes the saved entry. Revoke the original credential at the service if necessary.
+- **Review drive mapping** means the configured drive route changed or disappeared. Check the intended drive before editing and retesting. No previous permission follows the new route. For a service you want to move into startup JSON, disconnect the website entry before adding the deployment entry.
+- Keep `connections.key` private, mode 0600. It is generated when storing website connections. Back up the entire stopped state directory including this file before upgrading. Restore the matching key and database together if startup reports a key error. Anyone with both can recover credentials. For rollback, restore the previous image, configuration and its matching stopped backup. Older builds cannot run these new connections.
+
+### Server-managed connections
+
 
 The default configuration makes no outbound requests. Select **Connections → Add connection** to see available integrations. An administrator first provisions allowed destinations in the startup JSON. The dashboard then tests and saves each connection explicitly. The following is an illustrative `Providers` array. Use only the entries you need, with your own trusted addresses. Store actual credentials in separate protected files mounted read-only where applicable.
 
@@ -201,7 +435,7 @@ Keep each SecretFile outside the monitored tree on a private, local filesystem. 
 
 Use HTTPS and omit the trailing slash. Plain HTTP is permitted only for an explicit private or loopback IP and provides no transport encryption. Avoid credentials on untrusted networks. Each secret file contains one token, password or key. ntfy can omit its secret for a deliberately anonymous server. Protect topic names. Changing endpoints, credentials or provider settings requires a new test and save. No saved connection is needed to monitor storage.
 
-- **ntfy** checks the health endpoint. Only an explicit test message demonstrates publish acceptance. Saving enables incident notifications with server name, drive name and capacity. A drive has one pending alert. A newer incident replaces it. DiskBeacon tries up to three times on HTTP 429 and 503 and checks the drive state and saved connection before retrying. Changing or disconnecting the saved connection invalidates old queued alerts. An in-flight message may still arrive. It cannot guarantee delivery to a phone or replay missed alerts while offline.
+- **ntfy** · Choose **Test connection**, then **Send test notification**. Check your phone and choose **Save connection**. In the 0.2 development build, a new save requires a matching server receipt within five minutes of the health check. A failed send or a new test clears the receipt. Retest after a credential change. Previously saved connections continue to work. Saving enables incident notifications with server name, drive name and capacity. A drive has one pending alert. In the 0.2 development build, its low-space preference also controls pressure messages. Outages remain enabled. A newer incident replaces it. DiskBeacon tries up to three times on HTTP 429 and 503 and checks the drive state and saved connection before retrying. Changing or disconnecting the saved connection invalidates old queued alerts. An in-flight message may still arrive. It cannot guarantee delivery to a phone or replay missed alerts while offline.
 - **qBittorrent and SABnzbd** start with read-only estimates. For opt-in controls on supported versions, follow [the protection guide](PROTECTION.md). Each adapter accepts a final volume and an optional [temporary volume](PROTECTION.md#working-on-an-ssd-and-finishing-on-another-drive). The monitor-only projection groups matching device observations, accounts for active work before waiting candidates and subtracts the critical reserve and largest configured outside buffer per pool. This illustrates fit only. It cannot establish true future capacity. SABnzbd repair and extraction peaks, ambiguous paths and unknown active writers require review. Existing jobs may change during an observation.
 - No production client compatibility is claimed. Preserve client-native safeguards. Use only isolated test clients while evaluating this build.
 

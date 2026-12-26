@@ -52,6 +52,8 @@ def exercise(browser, theme, width, axe):
     auth = "setup"
     logout_failed = False
     cleanups = []
+    finishes = []
+    web_editor = False
 
     def serve(route):
         req = route.request
@@ -67,6 +69,20 @@ def exercise(browser, theme, width, axe):
             if auth:
                 return route.fulfill(status=401, json={"setup":auth == "setup", "error":"Sign in to continue."})
             return route.fulfill(json=d)
+        if path == "api/settings/server":
+            if req.method == "POST" and req.post_data_json["Action"] == "finish":
+                finishes.append(req.post_data_json)
+                if d.pop("Welcome", None) != req.post_data_json["Revision"]:
+                    issues.append("stale first-run write")
+                d["Server"] = req.post_data_json.get("Name", d["Server"])
+                return route.fulfill(json=dict(Name=d["Server"], Default="Home NAS", Custom=True, Revision="c"*64))
+            return route.fulfill(json=dict(Name=d["Server"], Default="Configured name", Custom=True, Revision="a"*64))
+        if path=="api/settings/drives" and req.post_data_json["Action"]=="folder-list":
+            return route.fulfill(json=dict(Options=[dict(ID="a"*64,Name="Downloads"),dict(ID="b"*64,Name="Photos")]))
+        if path == "api/settings/connection" and req.post_data_json["Action"] == "open":
+            return route.fulfill(json=dict(Revision="a"*64, Protected=["data"]))
+        if path == "api/providers" and web_editor:
+            return route.fulfill(json=[])
         if path == "api/providers":
             return route.fulfill(json=[dict(Kind="ntfy", URL="https://notify.example")])
         if path == "api/control" and req.post_data_json["Action"] == "prune":
@@ -77,7 +93,7 @@ def exercise(browser, theme, width, axe):
             return route.fulfill(json=True)
         if path == "api/logout":
             return route.abort()
-        if path == "api/rules":
+        if path in ("api/rules", "api/settings/warnings"):
             return route.fulfill(status=400, json={"error":"Use ascending limits."})
         issues.append("unexpected API request")
         return route.abort()
@@ -112,9 +128,78 @@ def exercise(browser, theme, width, axe):
         verify(contrast(rgb(".hero .secondary", "outlineColor"), background) >= 3,
                "focus visibility over gradient")
 
+    def check_dialog_text(selector):
+        # The native dialog is in the browser's top layer. Check the actual
+        # opaque surface and hit-test each line in addition to running axe.
+        field = page.locator(selector)
+        verify(field.is_visible(), selector+" missing")
+        verify(field.evaluate("""e => {
+          const dialog = e.closest('dialog[open]');
+          if (!dialog || !dialog.matches(':modal')) return false;
+          const opaque = c => c.startsWith('rgb(');
+          if (!opaque(getComputedStyle(dialog).backgroundColor) || !opaque(getComputedStyle(e).color))
+            return false;
+          for (let p=e; p; p=p.parentElement) {
+            const s=getComputedStyle(p);
+            if (s.opacity!=='1' || s.filter!=='none' || s.backgroundImage!=='none') return false;
+            if (p===dialog) break;
+            if (s.backgroundColor!=='rgba(0, 0, 0, 0)') return false;
+          }
+          const range = document.createRange();
+          range.selectNodeContents(e);
+          const lines = Array.from(range.getClientRects()).filter(r=>r.width && r.height);
+          return lines.length>0 && lines.every(r=>[.05,.5,.95].every(x=>
+            document.elementFromPoint(r.x+r.width*x, r.y+r.height/2)===e));
+        }"""), selector+" obscured or unknown surface")
+        surface = "#" + field.evaluate("e => e.closest('dialog[open]').id")
+        verify(surface in ("#drive-dialog", "#server-dialog", "#folder-dialog"), "unknown dialog")
+        ratio = contrast(rgb(selector, "color"), rgb(surface, "backgroundColor"))
+        verify(ratio >= 4.5, selector+" text contrast "+str(ratio))
+
+    def check_scrolled_contrast(selector):
+        # A long picker scrolls below its fixed header. A clipped line
+        # cannot establish contrast. Bring that exact control into view,
+        # prove that it is unobstructed and require an actual axe pass.
+        target = page.locator(selector)
+        if target.count() != 1:
+            return False
+        return target.evaluate("""async e => {
+          const box = e.closest('#drive-choices');
+          if (!box || !box.closest('dialog:modal') || box.scrollHeight <= box.clientHeight) return false;
+          e.scrollIntoView({block:'center', behavior:'instant'});
+          await new Promise(resolve => requestAnimationFrame(resolve));
+          const bounds = box.getBoundingClientRect(), r = e.getBoundingClientRect();
+          if (!r.width || !r.height || r.top < bounds.top - 1 || r.bottom > bounds.bottom + 1) return false;
+          const range = document.createRange();
+          range.selectNodeContents(e);
+          const lines = Array.from(range.getClientRects()).filter(t=>t.width && t.height);
+          if (!lines.length || !lines.every(t=>[.05,.5,.95].every(x=>
+            e.contains(document.elementFromPoint(t.x+t.width*x, t.y+t.height/2))))) return false;
+          const result = await axe.run(e, {runOnly:{type:'rule',values:['color-contrast']}});
+          return !result.violations.length && !result.incomplete.length &&
+            result.passes.some(rule=>rule.id==='color-contrast' && rule.nodes.length>0);
+        }""")
+
     def check(view):
         states.append(view)
         verify(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), view+" overflow")
+        measured = []
+        if view in ("server settings", "invalid server name"):
+            measured.append("#server-hint")
+            if view == "invalid server name":
+                measured.append("#server-error")
+        if view in ("select drives", "host access", "explicit folder access", "new storage"):
+            measured.append("#drive-hint")
+        if view == "host access":
+            measured.extend(("#drive-access > p:nth-child(3)", "#drive-access > p:nth-child(4)"))
+        if view == "explicit folder access":
+            measured.append("#scan-help")
+        if view == "select folders":
+            measured.append("#folder-context")
+        for selector in measured:
+            if view in ("host access", "explicit folder access"):
+                page.locator(selector).evaluate("e => e.scrollIntoView({block:'center',behavior:'instant'})")
+            check_dialog_text(selector)
         if not axe:
             return
         page.mouse.move(0, 0)
@@ -125,12 +210,20 @@ def exercise(browser, theme, width, axe):
             values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa','best-practice']}});
           return {passes:result.passes.length, pending:result.incomplete.map(x=>x.id),
             other:result.incomplete.flatMap(x=>x.nodes.filter(n=>!document.querySelector(n.target[0])
-              ?.closest('.hero')).map(n=>n.target)),
+              ?.closest('.hero')).map(n=>[x.id,n.target,n.any.map(a=>a.data?.messageKey)])),
             failed:result.violations.map(v=>[v.id,v.nodes.length,v.nodes[0].target])};
         }""")
         verify(results["passes"] >= 10, view+" missing rule results")
-        if results["other"]:
-            issues.append((view, "unreviewed elements", results["other"]))
+        for rule, targets, reasons in results["other"]:
+            # axe 4.10 can count the dashboard behind the native dialog as
+            # overlapping. Only that specific incomplete result has a separate
+            # measurement. All violations and other unknowns still fail.
+            if rule == "color-contrast" and len(targets) == 1 and targets[0] in measured and reasons == ["elmPartiallyObscuring"]:
+                continue
+            if (rule == "color-contrast" and len(targets) == 1 and reasons == ["elmPartiallyObscured"]
+                    and check_scrolled_contrast(targets[0])):
+                continue
+            issues.append((view, "unreviewed element", rule, targets, reasons))
         manual.update(results["pending"])
         if results["failed"]:
             issues.append((view, results["failed"]))
@@ -162,9 +255,290 @@ def exercise(browser, theme, width, axe):
     expect(page.locator("input[name=username]")).to_be_focused()
     check("login")
     auth = ""
+    d["Welcome"] = "a"*64
+    page.goto(BASE)
+    draft = page.locator("#welcome-name")
+    expect(page.locator("#welcome-title")).to_be_focused()
+    expect(draft).to_have_value("Home NAS")
+    check("welcome")
+    draft.fill("界"*41)
+    click("Open dashboard")
+    expect(draft).to_be_focused()
+    expect(page.locator("#welcome-error")).to_contain_text("120")
+    check("welcome validation")
+    draft.fill("Private draft")
+    auth = "unavailable"
+    poll()
+    expect(page.locator("#welcome-rules")).to_be_disabled()
+    expect(page.locator("#welcome-skip")).to_be_disabled()
+    expect(page.locator("#welcome-logout")).to_be_enabled()
+    check("welcome offline")
+    auth = ""
+    d["Volumes"] = []
+    poll()
+    expect(page.locator("#welcome-rules")).to_be_hidden()
+    expect(page.locator("#welcome-empty")).to_be_visible()
+    expect(draft).to_have_value("Private draft")
+    check("welcome empty")
+    locations = {"Items":[{"Name":"Network archive", "Filesystem":"nfs4"}],
+                 "Checked":"2026-01-01T10:00:00Z", "Checking":False, "Limited":False, "Unavailable":False}
+    d["Discovery"] = locations
+    poll()
+    expect(page.locator("#welcome-discovery")).to_contain_text("1 location found")
+    expect(draft).to_have_value("Private draft")
+    check("welcome discovery")
+    items=locations["Items"]
+    locations.update(Host=True,Items=[dict(Name="System drive",Filesystem="ext4"),dict(Name="mnt/Backup",Filesystem="nfs4")])
+    d["Management"]=dict(Revision="f"*64,Rows=[dict(ID=str(i+1)*64,Relative=item["Name"],
+        Mode="access" if i else "available", Available=not i, **item) for i,item in enumerate(locations["Items"])])
+    poll()
+    expect(page.locator("#welcome-found")).to_contain_text("Needs access")
+    check("host welcome")
+    click("Choose drives")
+    page.locator("#drive-access summary").click()
+    expect(page.locator("[name=pick]")).to_have_count(1)
+    check("host access")
+    page.keyboard.press("Escape")
+    locations.update(Refreshing=True,Insights=True)
+    locations["Items"][1]["Filesystem"]="ext4"
+    d["Management"]["Rows"][1].update(Mode="available",Available=True,CanInspect=True,Filesystem="ext4")
+    poll()
+    click("Choose drives")
+    page.locator("[name=pick]").last.check()
+    allow=page.get_by_label("Allow folder scans",exact=True)
+    expect(allow).not_to_be_checked()
+    allow.focus()
+    page.keyboard.press("Space")
+    expect(allow).to_be_checked()
+    check("explicit folder access")
+    page.keyboard.press("Escape")
+    locations.pop("Refreshing")
+    d["Management"]["Rows"][1]["New"]=True
+    poll()
+    click("Choose drives")
+    expect(page.locator("[data-edit=later]")).to_be_visible()
+    check("new storage")
+    d["Management"]["Rows"][1].pop("New")
+    locations["Refreshing"]=True
+    locations.pop("Refreshing")
+    locations.pop("Insights")
+    page.keyboard.press("Escape")
+    locations.pop("Host")
+    locations.update(Items=items)
+    rows = [dict(ID=str(i)*64, Relative=name, Name=name, Mode=mode, Filesystem="ext4", Available=True)
+            for i,(name,mode) in enumerate([("Archive","available"),("Photos","available"),("Media","watch"),
+                                            ("Backup","paused"),("Library","ignored")],1)]
+    d["Management"] = {"Revision":"a"*64, "Rows":rows}
+    poll()
+    click("Manage drives")
+    expect(page.locator("#drive-title")).to_be_focused()
+    page.locator("#drive-all").check()
+    check("select drives")
+    page.locator(".drive-edit summary").first.focus()
+    page.keyboard.press("Enter")
+    label = page.locator(".drive-edit input").first
+    label.fill("Demo")
+    poll()
+    expect(label).to_be_focused()
+    expect(label).to_have_value("Demo")
+    check("rename monitored drive")
+    page.keyboard.press("Escape")
+    expect(page.locator("#welcome-manage")).to_be_focused()
+    expect(draft).to_have_value("Private draft")
+    click("Manage drives")
+    page.locator("#drive-stopped > summary").click()
+    page.locator("#drive-stopped .drive-edit > summary").click()
+    page.locator("#drive-ignored summary").click()
+    expect(page.locator("#drive-done")).to_be_in_viewport()
+    check("stopped and ignored drives")
+    page.keyboard.press("Escape")
+    rows[2]["Mode"] = "review"
+    poll()
+    click("Manage drives")
+    page.locator("#drive-review-list .drive-edit > summary").click()
+    page.locator("#drive-review-list details details summary").click()
+    expect(page.locator("#drive-review-list [data-edit=new]")).to_be_visible()
+    check("replacement drive")
+    page.keyboard.press("Escape")
+    rows[2].update(Mode="watch", Movable=True, Available=False)
+    rows[0]["Relative"] = "Archive/" + "A"*200
+    poll()
+    click("Manage drives")
+    page.locator(".drive-edit > summary").first.click()
+    page.locator(".drive-move > summary").click()
+    choice = page.locator("select[name=destination]")
+    choice.select_option(index=1)
+    submit = page.locator("[data-reconnect] button")
+    expect(submit).to_be_enabled()
+    submit.focus()
+    expect(page.locator(".move-path")).to_have_text(rows[0]["Relative"])
+    check("reconnect original drive")
+    page.keyboard.press("Escape")
+    expect(page.locator("#drive-choices")).to_be_empty()
+    d = sample()
+    d["Welcome"] = "b"*64
+    d["Server"] = "New label"
+    d["Volumes"] = [dict(d["Volumes"][0], Name="<img>"+"x"*115, ID=str(i)) for i in range(64)]
+    poll()
+    expect(draft).to_have_value("Private draft")
+    expect(page.locator("#welcome-open")).to_be_disabled()
+    expect(page.locator("#welcome-drives li")).to_have_count(64)
+    expect(page.locator("#welcome-drives img")).to_have_count(0)
+    expect(page.locator("#welcome-drives li:visible")).to_have_count(3)
+    expect(page.locator("#welcome-attention")).to_have_text("64 drives need attention")
+    click("Show all 64")
+    expect(page.locator("#welcome-drives li:visible")).to_have_count(64)
+    poll()
+    expect(page.locator("#welcome-drives li:visible")).to_have_count(64)
+    click("Use current name")
+    expect(draft).to_have_value("New label")
+    page.locator("#welcome-help summary").focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("#welcome-limits")).to_be_visible()
+    expect(page.locator("#welcome-limits li:visible")).to_have_count(64)
+    check("welcome limits")
+    click("Show fewer")
+    expect(page.locator("#welcome-limits li:visible")).to_have_count(3)
+    auth = "login"
+    poll()
+    expect(page.locator("#login")).to_be_visible()
+    expect(draft).to_have_value("")
+    expect(page.locator("#welcome-drives")).to_be_empty()
+    expect(page.locator("#welcome-limits")).to_be_empty()
+    verify(not finishes, "unexpected finish on logout")
+    auth = ""
+    d = sample()
+    d["Welcome"] = "b"*64
+    page.reload()
+    draft.fill("  Test server  ")
+    page.locator("#welcome-rules").focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("#rules")).to_be_visible()
+    verify(finishes == [dict(Action="finish", Revision="b"*64, Name="Test server")], "wrong first-run action")
+    expect(page.locator("#host")).to_have_text("Test server")
+    expect(draft).to_have_value("")
+    # An urgent protection control must remain available even with a pending guide.
+    d = sample()
+    clients(d)
+    d["Welcome"] = "a"*64
+    open_dashboard()
+    expect(page.locator("#welcome")).to_be_hidden()
+    d = sample()
+    d.update(Welcome="a"*64, Degraded=True)
+    open_dashboard()
+    expect(page.locator("#warnings")).to_contain_text("Local state is unavailable")
+    expect(page.locator("#welcome")).to_be_hidden()
+    d = sample()
     open_dashboard()
     check("dashboard")
     palette()
+    timeline = page.locator("#timeline")
+    timeline.focus()
+    page.keyboard.press("Home")
+    expect(timeline).to_have_attribute("aria-valuenow","0")
+    page.keyboard.press("ArrowRight")
+    poll()
+    expect(timeline).to_be_focused()
+    expect(timeline).to_have_attribute("aria-valuenow","1")
+    expect(page.locator("#picked")).to_contain_text("164 GB")
+    check("selected history reading")
+    page.locator(".compare summary").press("Enter")
+    page.locator("[data-action=reading-pin]").press("Enter")
+    page.locator("[data-action=reading-low]").press("Enter")
+    expect(page.locator("#difference")).to_contain_text("80 GB less free")
+    check("compare readings")
+    page.locator(".compare summary").press("Enter")
+    for item in ["Photos/", "Trips/", "Coast/"]:
+        page.locator(".branch summary").filter(has_text=item).press("Enter")
+    poll()
+    expect(page.locator(".branch summary").filter(has_text="Coast/")).to_be_focused()
+    check("nested folders")
+    page.locator(".branch summary").first.press("Enter")
+    click("24h")
+    expect(page.locator('[data-action="range-1"]')).to_have_attribute("aria-pressed","true")
+    check("short history")
+    click("7d")
+    d["Volumes"][0]["Managed"]=True
+    d["Management"]=dict(Revision="f"*64,Rows=[dict(ID=d["Volumes"][0]["ID"],System=True,CanInspect=True,Insights=True,Mode="watch")])
+    poll()
+    check("shared system folders")
+    click("Choose folders")
+    expect(page.locator("#folder-title")).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(page.locator("#folder-list input").first).to_be_focused()
+    page.keyboard.press("Space")
+    poll()
+    expect(page.locator("#folder-start")).to_be_enabled()
+    check("select folders")
+    page.keyboard.press("Escape")
+    expect(page.locator("[data-action=pick-folders]")).to_be_focused()
+    d=sample()
+    poll()
+    edit_name = page.locator("#host button")
+    edit_name.focus()
+    page.keyboard.press("Enter")
+    field = page.get_by_label("Server name", exact=True)
+    expect(field).to_be_focused()
+    field.fill("An unsaved draft")
+    poll()
+    expect(field).to_be_focused()
+    expect(field).to_have_value("An unsaved draft")
+    check("server settings")
+    auth = "unavailable"
+    poll()
+    expect(page.locator("#server-save")).to_be_disabled()
+    expect(page.locator("#server-reset")).to_be_disabled()
+    expect(page.locator("#server-status")).to_contain_text("Connection lost")
+    auth = ""
+    poll()
+    expect(field).to_have_value("An unsaved draft")
+    expect(page.locator("#server-status")).to_be_empty()
+    expect(page.locator("#server-save")).to_be_enabled()
+    field.fill("界"*41)
+    click("Save name")
+    expect(page.locator("#server-error")).to_contain_text("120")
+    check("invalid server name")
+    page.keyboard.press("Escape")
+    expect(edit_name).to_be_focused()
+    expect(field).to_have_value("")
+    d["Readonly"] = True
+    poll()
+    expect(edit_name).to_have_count(0)
+    d["Readonly"] = False
+    poll()
+    d["Scans"]["data"]["Files"]=[dict(Name="Storage/<img>"+"x"*200,Bytes=123456,Previous=None)]
+    poll()
+    page.locator("#largest-files summary").focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("#largest-files li")).to_have_count(1)
+    expect(page.locator("#largest-files img")).to_have_count(0)
+    check("largest files")
+    d["Scans"]["data"].pop("Files")
+    # Keep the Phase 1 edge screens in the permanent three-engine run.
+    d["Scans"]["data"].update(Partial=True, Skipped=1, Entries=0, Folders=[], Message="")
+    poll()
+    expect(page.locator("#panel")).to_contain_text("Scan incomplete")
+    expect(page.locator("#panel")).not_to_contain_text("No allocated files found")
+    check("partial scan")
+    d["Volumes"][0].update(State="Critical", Reason="Below recovery limit")
+    poll()
+    expect(page.locator("#panel")).to_contain_text("Scanning is paused")
+    expect(page.locator("[data-action=scan]")).to_have_count(0)
+    check("critical scan")
+    d["Volumes"][0]["WarningsOff"] = True
+    poll()
+    expect(page.locator(".hero")).to_contain_text("Low-space warnings off")
+    expect(page.locator("#status")).to_have_text("Monitoring active")
+    expect(page.locator("#panel")).to_contain_text("Scanning is paused")
+    expect(page.locator("[data-action=scan]")).to_have_count(0)
+    check("silent scan protection")
+    d["Volumes"][0].update(State="Unavailable", Reason="Mount unavailable")
+    poll()
+    expect(page.locator(".hero")).to_contain_text("Mount unavailable")
+    expect(page.locator("#status")).to_have_text("1 drive needs attention")
+    check("unavailable while muted")
+    d = sample()
+    poll()
     summary = page.locator("#identity summary")
     summary.focus()
     page.keyboard.press("Enter")
@@ -179,6 +553,24 @@ def exercise(browser, theme, width, axe):
     verify(page.locator('[data-action=growth]').get_attribute("aria-pressed") == "true", "sort state unavailable")
     click("Drive rules")
     check("rules")
+    toggle = page.get_by_role("switch", name="Low-space warnings", exact=True)
+    toggle.focus()
+    page.keyboard.press("Space")
+    poll()
+    expect(toggle).to_be_focused()
+    expect(toggle).not_to_be_checked()
+    expect(page.locator("#rule-fields")).to_be_hidden()
+    check("warnings disabled")
+    click("Edit limits and timing")
+    expect(page.locator("#rules select")).to_be_focused()
+    expect(toggle).not_to_be_checked()
+    check("quiet safety limits")
+    toggle.focus()
+    page.keyboard.press("Space")
+    expect(page.locator("#rule-fields")).to_be_visible()
+    page.locator("#limits-guide summary").click()
+    check("warning limit help")
+    page.locator("#limits-guide summary").click()
     critical = page.get_by_label("Critical", exact=True)
     critical.fill("7")
     poll()
@@ -209,12 +601,31 @@ def exercise(browser, theme, width, axe):
     poll()
     click("Connections")
     check("storage only")
+    web_editor = True
+    for name in ("ntfy","qBittorrent","SABnzbd"):
+        click("Add connection")
+        click(name)
+        expect(page.locator("#service")).to_be_visible()
+        if name == "ntfy":
+            check("website alerts")
+        for summary in page.locator("#service summary").all():
+            summary.click()
+        check("website options "+name)
+        click("Back")
+    web_editor = False
     click("Add connection")
     verify(page.evaluate("document.activeElement===document.querySelector('#content')"), "picker lost focus")
     check("picker")
     click("ntfy")
     click("Test connection")
+    send = page.get_by_role("button", name="Send test notification")
+    save = page.get_by_role("button", name="Save connection")
+    expect(save).to_have_count(0)
+    send.focus()
     check("verified")
+    page.keyboard.press("Enter")
+    expect(save).to_be_enabled()
+    check("accepted notification")
     auth = "login"
     poll()
     expect(page.locator("#entry")).to_be_visible()
@@ -303,6 +714,45 @@ def exercise(browser, theme, width, axe):
     d["Volumes"] = []
     poll()
     check("empty")
+    d["Discovery"] = locations
+    poll()
+    page.locator("#discovery-help summary").focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("#discovery-help p").first).to_be_visible()
+    check("storage discovery")
+    locations.update(Limited=True, Unavailable=True)
+    locations["Items"][0]["Name"] = "<img>" + "x"*248
+    poll()
+    expect(page.locator(".discovery img")).to_have_count(0)
+    expect(page.locator("#discovery-help summary")).to_be_focused()
+    check("stale discovery")
+    d["Management"] = {"Revision":"e"*64, "Rows":rows}
+    poll()
+    click("Manage drives")
+    page.locator(".drive-edit summary").first.click()
+    label.fill("Private label")
+    auth = "unavailable"
+    poll()
+    expect(page.locator("#drive-status")).to_contain_text("Connection lost")
+    verify(page.locator("#drive-choices").evaluate("e => e.inert"), "offline drive changes enabled")
+    auth = "login"
+    poll()
+    expect(page.locator("#drive-dialog")).to_be_hidden()
+    expect(page.locator("#drive-choices")).to_be_empty()
+    auth = ""
+    d.pop("Management")
+    d.pop("Discovery")
+    open_dashboard()
+    poll()
+    edit_name.click()
+    expect(field).to_be_focused()
+    field.fill("Unsaved")
+    auth = "login"
+    poll()
+    expect(page.locator("#server-dialog")).to_be_hidden()
+    expect(field).to_have_value("")
+    expect(page.locator("#host")).to_be_empty()
+    auth = ""
     d = sample()
     d["Readonly"] = True
     open_dashboard()
@@ -344,7 +794,7 @@ def exercise(browser, theme, width, axe):
     expect(page.locator("#session")).to_be_hidden()
     verify(page.title()=="DiskBeacon", "late poll restored a private title")
     page.close()
-    verify(len(set(states)) == 20 and len(states) == 20, "missing or repeated browser state")
+    verify(len(set(states)) == 58 and len(states) == 58, "missing or repeated browser state")
     verify(not manual.difference({"color-contrast"}), "new rule needs manual assessment")
     print(theme, width, len(states), "views", "manual review", sorted(manual), "issues", issues, flush=True)
     return issues

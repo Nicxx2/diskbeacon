@@ -9,6 +9,27 @@
     <script src="/app.js" defer></script>
   </head>
   <body>
+    <dialog class="card" id="folder-dialog" aria-labelledby="folder-title" aria-describedby="folder-context">
+      <h2 tabindex="-1" id="folder-title">Choose folders</h2>
+      <p id="folder-context"></p>
+      <div id="folder-list" role="group" aria-labelledby="folder-title"></div>
+      <p id="folder-status" role="status"></p>
+      <div class="actions">
+        <button id="folder-back" type="button" class="secondary">Cancel</button>
+        <button id="folder-start" type="button" class="primary" disabled>Scan selected</button>
+      </div>
+    </dialog>
+    <dialog class="card" id="drive-dialog" aria-labelledby="drive-title">
+      <div class="spread">
+        <h2 tabindex="-1" id="drive-title">Manage drives</h2>
+        <button id="drive-done" type="button">Done</button>
+      </div>
+      <p id="drive-hint">Choose which drives to show on your dashboard.</p>
+      <p id="drive-status" role="status"></p>
+      <button id="drive-review" type="button" class="secondary" hidden>Review current list</button>
+      <p id="drive-feedback" tabindex="-1" role="alert"></p>
+      <div id="drive-choices" class="stack"></div>
+    </dialog>
     <div id="session" hidden>
       <a class="skip" href="#content">Skip to content</a>
       <header>
@@ -32,6 +53,29 @@
         </div>
       </main>
       <footer class="wrap spread"><span id="build"></span><span id="privacy"></span></footer>
+      <dialog class="card" id="server-dialog" aria-labelledby="server-title">
+        <form id="server-form" class="stack" method="post">
+          <div class="row">
+            <span class="server-mark" aria-hidden="true"></span>
+            <h2 id="server-title">Server settings</h2>
+          </div>
+          <label>Server name
+            <input id="server-name" required autocomplete="off" spellcheck="false"
+              dir="auto" aria-describedby="server-hint" autofocus />
+          </label>
+          <p id="server-hint">Choose a name you’ll recognise on the dashboard and in notifications. Avoid private details.</p>
+          <div id="server-default" hidden>
+            <p>Configured name · <bdi></bdi></p>
+            <button type="button" id="server-reset">Use configured name</button>
+          </div>
+          <div id="server-status" role="status"></div>
+          <div id="server-error" tabindex="-1" role="alert"></div>
+          <div class="actions">
+            <button type="submit" id="server-save" class="primary">Save name</button>
+            <button type="button" id="server-cancel" class="secondary">Cancel</button>
+          </div>
+        </form>
+      </dialog>
     </div>
     <main id="entry" hidden>
       <section id="reconnect" class="card stack" hidden>
@@ -46,7 +90,10 @@
         <button id="retry-logout" class="primary" type="button" hidden>Retry sign out</button>
       </section>
       <form id="login" class="card" method="post">
-        <div class="brand"><img src="/icon.svg" width="40" height="40" alt="" />DiskBeacon</div>
+        <div class="spread">
+          <div class="brand"><img src="/icon.svg" width="36" height="36" alt="" />DiskBeacon</div>
+          <small class="setup-only step" hidden>1 of 2</small>
+        </div>
         <div>
           <h1 id="auth-title">Sign in</h1>
           <p id="auth-hint"></p>
@@ -62,11 +109,13 @@
               autocomplete="one-time-code"
           /></label>
           <details id="code-help">
-            <summary>Where do I find my code?</summary>
-            On the server, run this from your Compose directory
+            <summary><span aria-hidden="true">?</span> Where do I find my code?</summary>
+            <strong>Stack builder</strong> · Use the private code shown when you copied your stack.<br />
+            <strong>Portainer</strong> · Open this container’s Console and select a custom command if available.
+            <code>/diskbeacon -data /data/state -setup-code</code>
+            <strong>Docker Compose</strong> · Run in your Compose directory.
             <code>docker compose exec diskbeacon /diskbeacon -data /data/state -setup-code</code>
-            For a native install or custom configuration, use <strong>admin.key</strong> in your private state
-            directory or your configured code file.
+            <strong>Native or custom</strong> · Use admin.key in the private state directory or your configured code file.
           </details>
         </div>
         <label
@@ -94,7 +143,7 @@
             autocomplete="current-password"
           />
           <small id="pass-hint" class="setup-only" hidden
-            >Use 12 to 128 characters. Save it in your password manager.</small
+            >Use 12 to 128 characters.</small
           >
         </label>
         <label class="setup-only" hidden
@@ -102,6 +151,47 @@
         /></label>
         <div role="alert" id="auth-error"></div>
         <button class="primary">Sign in</button>
+      </form>
+      <form id="welcome" class="card" method="post" hidden aria-labelledby="welcome-title">
+        <div class="spread">
+          <div class="brand"><img src="/icon.svg" width="36" height="36" alt="" />DiskBeacon</div>
+          <small class="step">2 of 2</small>
+        </div>
+        <div>
+          <h1 id="welcome-title" tabindex="-1">Your server</h1>
+          <p>Choose a name for your dashboard and alerts. You can change it later.</p>
+        </div>
+        <label>Display name
+          <input id="welcome-name" required autocomplete="off" spellcheck="false" dir="auto" />
+        </label>
+        <section aria-labelledby="welcome-storage">
+          <div class="spread">
+            <h2 id="welcome-storage">Monitored storage</h2>
+            <button id="welcome-more" type="button" aria-expanded="false" aria-controls="welcome-drives welcome-limits" hidden></button>
+          </div>
+          <small id="welcome-attention"></small>
+          <ul id="welcome-drives" aria-labelledby="welcome-storage"></ul>
+          <p id="welcome-empty" hidden>No drives configured yet. Add a read-only storage path to your installation to start monitoring.</p>
+          <p id="welcome-discovery"></p>
+          <ul id="welcome-found" hidden aria-label="Detected drives"></ul>
+          <button type="button" class="secondary" id="welcome-manage" hidden>Manage drives</button>
+          <details id="welcome-help">
+            <summary><span aria-hidden="true">?</span> Low-space warnings</summary>
+            <p>Choose which drives should warn you. Switches save immediately. You can change limits in Rules.</p>
+            <ul id="welcome-limits"></ul>
+          </details>
+        </section>
+        <div id="welcome-status" role="status"></div>
+        <button type="button" id="welcome-reload" hidden>Use current name</button>
+        <div id="welcome-error" tabindex="-1" role="alert"></div>
+        <div class="welcome-actions">
+          <button type="submit" class="primary" id="welcome-open">Open dashboard</button>
+          <button type="submit" id="welcome-rules" class="secondary">Review drive rules</button>
+        </div>
+        <div class="spread">
+          <button type="button" id="welcome-skip">Skip for now</button>
+          <button type="button" id="welcome-logout">Sign out</button>
+        </div>
       </form>
     </main>
     <div id="notice" role="status" hidden></div>

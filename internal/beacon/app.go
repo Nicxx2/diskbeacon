@@ -15,21 +15,26 @@ import (
 func randomID() string { var b [32]byte; rand.Read(b[:]); return hex.EncodeToString(b[:]) }
 
 type App struct {
-	cfg       Config
-	targets   []*target
-	links     []*link
-	scans     scans
-	state     *State
-	guard     *controller
-	key       string
-	version   string
-	ctx       context.Context
-	stop      context.CancelFunc
-	wg        sync.WaitGroup
-	sessions  auth
-	read      Reader
-	preflight func(context.Context, []controlSource, string) bool
-	now       func() time.Time
+	web           webConnections
+	cfg           Config
+	discovery     *discovery
+	drives        *driveManager
+	profile       atomic.Pointer[serverProfile]
+	targets       []*target
+	links         []*link
+	scans         scans
+	state         *State
+	guard         *controller
+	key           string
+	setupVerifier string
+	version       string
+	ctx           context.Context
+	stop          context.CancelFunc
+	wg            sync.WaitGroup
+	sessions      auth
+	read          Reader
+	preflight     func(context.Context, []controlSource, string) bool
+	now           func() time.Time
 }
 
 func New(c Config, dir, keyPath, version string) (*App, error) {
@@ -96,6 +101,10 @@ func New(c Config, dir, keyPath, version string) (*App, error) {
 				return nil, e
 			}
 			if result.ID == v.ID {
+				result = result.persistent()
+				if t.expectedRoot == "" && t.expected == "" && v.Marker == "" {
+					t.legacyRoot = result.Identity
+				}
 				a.scans.results[v.ID] = result
 				if !result.Partial {
 					a.scans.complete[v.ID] = result
@@ -127,6 +136,12 @@ func New(c Config, dir, keyPath, version string) (*App, error) {
 			}
 			a.links = append(a.links, l)
 		}
+		if e = a.loadWebConnections(); e != nil {
+			return nil, e
+		}
+		if e = a.loadServerProfile(); e != nil {
+			return nil, e
+		}
 	}
 	return a, nil
 }
@@ -153,11 +168,33 @@ func (slot *alertSlot) send(ctx context.Context, l *link, server string, clock f
 	item := slot.pending.Swap(nil)
 	l.deliverCurrent(ctx, server, item.view, func() bool {
 		return l.approval.Load() == item.approval && slot.pending.Load() == nil &&
-			slot.target.currentState(clock) == item.view.State
+			slot.target.alertCurrent(item.view, clock)
 	}, time.Second)
 }
 
 func (a *App) Start() {
+	a.web.mu.Lock()
+	a.web.started = true
+	for _, c := range a.web.current() {
+		a.startWeb(c)
+	}
+	a.web.mu.Unlock()
+	if d := a.discovery; d != nil {
+		if a.drives != nil {
+			d.after = a.drives.observeLocations
+			a.sessions.Lock()
+			active := a.sessions.admin != nil && !a.profile.Load().Welcome
+			a.sessions.Unlock()
+			if active {
+				a.drives.enableNotices()
+			}
+		}
+		d.request(time.Now())
+		go d.run(a.ctx)
+		if a.drives != nil {
+			a.drives.start()
+		}
+	}
 	var ntfy *link
 	for _, l := range a.links {
 		if l.p.Kind == "ntfy" {
@@ -167,7 +204,7 @@ func (a *App) Start() {
 	ready := make(chan *alertSlot, len(a.targets))
 	for _, l := range a.links {
 		if l.p.BufferGB > 0 {
-			a.wg.Go(a.controlLoop)
+			a.startProtection()
 			break
 		}
 	}
@@ -185,7 +222,7 @@ func (a *App) Start() {
 				if ntfy != nil {
 					approval = ntfy.approval.Load()
 				}
-				if a.state.observe(v) != nil && ntfy != nil {
+				if a.publishReading(t, v) && ntfy != nil {
 					slot.queue(ready, v, approval)
 				}
 			})
@@ -199,7 +236,7 @@ func (a *App) Start() {
 					case <-a.ctx.Done():
 						return
 					case slot := <-ready:
-						slot.send(a.ctx, l, a.cfg.Server, a.now)
+						slot.send(a.ctx, l, a.serverName(), a.now)
 					}
 				}
 			})
@@ -218,7 +255,21 @@ func (a *App) Start() {
 	}
 }
 func (a *App) Close() {
-	a.stop()
+	if a.drives != nil {
+		a.drives.mu.Lock()
+		a.stop()
+		a.drives.mu.Unlock()
+	} else {
+		a.stop()
+	}
+	a.web.mu.Lock()
+	for k := range a.web.drafts {
+		a.web.forget(k)
+	}
+	for _, c := range a.web.current() {
+		c.link.client.CloseIdleConnections()
+	}
+	a.web.mu.Unlock()
 	a.wg.Wait()
 	if a.state != nil {
 		a.state.Close()
@@ -235,6 +286,9 @@ func (a *App) target(id string) *target {
 func (a *App) change(t *target, r Rules) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if t.awaitingIdentity() {
+		return errors.New("Verify the original storage before changing drive rules.")
+	}
 	if e := r.Validate(t.obs.Total); e != nil {
 		return e
 	}
@@ -244,13 +298,17 @@ func (a *App) change(t *target, r Rules) error {
 	if e := a.state.save("rules/"+t.v.ID, r); e != nil {
 		return errors.New("Settings could not be saved. Check local state.")
 	}
+	t.rulesRevision = randomID()
+	t.installRules(r)
+	return nil
+}
+func (t *target) installRules(r Rules) {
 	t.rules = r
 	t.tr.Since = time.Time{}
 	select {
 	case t.wake <- struct{}{}:
 	default:
 	}
-	return nil
 }
 func (a *App) scan(t *target) error {
 	s := &a.scans
@@ -298,14 +356,20 @@ func (a *App) scan(t *target) error {
 		s.results[t.v.ID] = result
 		if !result.Partial {
 			s.complete[t.v.ID] = result
-			a.state.save("scan/"+t.v.ID, result)
+			a.state.save("scan/"+t.v.ID, result.persistent())
 		}
 	}()
 	return nil
 }
 
 type dashboard struct {
+	AsOf                        time.Time
+	Trend                       *trend            `json:",omitempty"`
+	WebLinks                    map[string]string `json:",omitempty"`
 	Server, Version, Scanning   string
+	Management                  *driveMenu     `json:",omitempty"`
+	Discovery                   *discoveryView `json:",omitempty"`
+	Welcome                     string         `json:",omitempty"`
 	Readonly, Degraded, Pending bool
 	Volumes                     []View
 	Events                      []Event
@@ -318,8 +382,16 @@ type dashboard struct {
 
 func (a *App) dashboard() dashboard {
 	now := a.now()
-	d := dashboard{Server: a.cfg.Server, Version: a.version, Volumes: []View{}, Connections: []LinkInfo{}, Events: []Event{}, Readonly: a.state == nil}
+	profile := a.profile.Load()
+	d := dashboard{AsOf: now.UTC(), Server: a.profileName(profile), Version: a.version, Volumes: []View{}, Connections: []LinkInfo{}, Events: []Event{}, Readonly: a.state == nil}
 	if a.state != nil {
+		if a.discovery != nil {
+			view := a.discovery.snapshot(time.Now)
+			d.Discovery = &view
+		}
+		if profile != nil && profile.Welcome {
+			d.Welcome = profile.Revision
+		}
 		d.Degraded, d.Events, d.History = a.state.snapshot()
 		for id, points := range d.History {
 			d.History[id] = visiblePoints(points, now)
@@ -337,6 +409,18 @@ func (a *App) dashboard() dashboard {
 		// Read the clock under the volume lock, after the latest sample.
 		t.mu.Lock()
 		v := t.lockedView(a.now())
+		if t.awaitingIdentity() {
+			// Hide prior evidence without mutating the shared state snapshot.
+			delete(d.History, v.ID)
+			delete(d.Scans, v.ID)
+			events := make([]Event, 0, len(d.Events))
+			for _, event := range d.Events {
+				if event.ID != v.ID || event.State == "Unavailable" && event.Reason == v.Reason {
+					events = append(events, event)
+				}
+			}
+			d.Events = events
+		}
 		if x, ok := d.Scans[v.ID]; ok {
 			if t.obs.Identity != x.Identity || x.At.After(now) {
 				delete(d.Scans, v.ID)
@@ -367,8 +451,23 @@ func (a *App) dashboard() dashboard {
 	}
 	var jobs []Job
 	hasClient := false
-	for _, l := range a.links {
+	web := a.web.current()
+	for k, c := range web {
+		if d.WebLinks == nil {
+			d.WebLinks = map[string]string{}
+		}
+		d.WebLinks[k] = c.revision
+	}
+	for _, l := range web.with(a.links) {
 		if !l.mu.TryLock() {
+			// Website connections are immutable until swapped. Keep disconnect
+			// available while a remote poll is slow, without using old queue data.
+			if l.p.web != nil {
+				d.Connections = append(d.Connections, LinkInfo{Kind: l.p.Kind, Status: "Checking…", Volume: l.p.Volume, BufferGB: l.p.BufferGB, TempVolume: l.p.TempVolume})
+				if l.p.BufferGB > 0 {
+					d.Protection = a.guard.current.Load()
+				}
+			}
 			d.Pending = true
 			continue
 		}
@@ -410,6 +509,7 @@ func (a *App) dashboard() dashboard {
 		p := plan(pools, jobs)
 		d.Projection = &p
 	}
+	a.appendDrives(&d)
 	return d
 }
 func adminKey(dir, path string) (string, error) {

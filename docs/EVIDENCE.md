@@ -2,6 +2,84 @@
 
 The original checkpoints used Linux AMD64 with Go 1.26.12, Python 3.12 and Chromium through Playwright 1.62.0. Client tests used isolated simulations or disposable real clients with synthetic data. Application details in [README](../README.md) and test IDs in [TESTING](TESTING.md).
 
+## 0.2.0-rc.1 · Installation review
+
+The first staged bundle lacked the discovery setup page and still linked to older one-drive and two-drive downloads. D41 now checks all three against the release version, including mismatched and floating image references. The public quick start stays on the last verified image. See the [upgrade notes](GUIDE.md#upgrading-an-earlier-install) before changing an existing stack.
+
+The release review uses disposable clients, temporary storage and emulated Linux guests. It cannot certify physical disk sleep, a particular NAS or Portainer installation, native ARM64 behaviour, assistive technology or a production registry write. Keep these distinctions in release notes.
+
+## 0.2 development · Phases 11 to 15
+
+A45 reproduced a missed priority window with each client first. A split job could be short on two pools while the planner counted overtakes on just one. The regression checks both pools and single counting. S65–S66 and N16 use controlled inventory and a local notification receiver. F13 exercises real temporary files and hard links. F14 checks the reader boundary. D28 checks exact durable summaries and the lifetime of the new file list. U41–U43 run the embedded UI against synthetic readings. See the [complete checks](TESTING.md#phases-11-to-15).
+
+These results cover the local development scope. A Docker rehearsal uses disposable local tags. It cannot verify current registry access, external approvals, hardware sleep, physical recovery or the experience of people using assistive technology.
+
+## 0.2 development · Phase 10
+
+The previous implementation retained a future point after the clock returned to an unchanged earlier value. R11 reproduces this across a database reopen. The [capacity history tests](TESTING.md#phase-10-capacity-history) check atomic persistence and a bounded 400-day replay using synthetic observations. The live gauge can precede its first history commit. Persistence checks wait for the committed sample. Browser fixtures exercise selection without external storage. Accelerated time does not establish a year of physical server uptime.
+
+## 0.2 development · Phase 9
+
+The earlier build reproduced two [drive identity cases](TESTING.md#phase-9-drive-identity). Reusing an inventory reference could reveal stale capacity after a brief gap. Changing the Linux device number could also make a verified original impossible to confirm. The new tests exercise both cases and interrupt the second database write during a move. H08 moved an actual ext4 filesystem in an isolated ARM64 Linux guest, left the old private bind visible and verified the monitor ID and revoked scan access after confirmation and restart. This is emulation. No hardware identifiers were collected. A clone with identical metadata still needs operator judgement.
+
+## 0.2 development · Phase 8
+
+Use the [website connection matrix](TESTING.md#phase-8-website-connections). The local tests cover a health-only ntfy response, an unconfirmed publish, replay after changing a draft, stale drive choices, unapproved destinations, protected settings and concurrent client removal. A slow service previously hid Disconnect, a changed deployment path could inherit an old approval, and a previous status message could cover an editor on a narrow phone. C08, C10 and U38 guard those boundaries. A44 uses the pinned clients. Browser interaction fixtures and synthetic notification receipts cannot establish public provider delivery.
+
+## 0.2 development · Phase 7.2
+
+The [scope checks](TESTING.md#phase-72-nas-and-scan-scope) cover the offline builder, client requests and reader. In an isolated ARM64 Linux guest the generated stack saw a synthetic NAS mount and a separate system disk. Its all-shared report contained two expected files. Selecting one share returned just its file. A separate ext4 guest checked hard links and folder replacement. This does not qualify a physical NAS, a Portainer version or sleeping hardware.
+
+## 0.2 development · Phase 7.1
+
+The [access tests](TESTING.md#phase-71-automatic-access) separate mount visibility from Docker restart behaviour. The guest exercises a real filesystem and models the change in binds. The image probe exercises the restart policy with a directory swap. Neither alone proves hardware hotplug. Folder reports check a known allocated file, a link outside the share and revocation without retaining filenames in SQLite. Public examples stay on 0.1.0.
+
+## 0.2 development · Phase 7
+
+The [automatic discovery checks](TESTING.md#phase-7-automatic-host-discovery) separate browser, socket, mount and image evidence. U35 runs the offline HTML in an intercepted secure browser origin, creates a real local admin and injects sample rows for the visual checks. H04 runs both processes in a disposable emulated ARM64 guest and exercises real ext4 mounts. S46 checks a single file bind in private Linux namespaces. D35 exercises image isolation without sharing actual host storage.
+
+These checks do not qualify a real Portainer server, hardware sleep, physical hotplug, native ARM64 or every NAS configuration. Published installation examples stay at 0.1.0.
+
+## 0.2 development · Phase 6
+
+The unchanged Phase 5 checker passed before development. The [warning tests](TESTING.md#phase-6-per-drive-warnings) first reproduced a missing preference, then an outage that could suppress the first warning after re-enabling, a redundant database write and a drive whose saved limits exceeded its reduced capacity. All four scenarios now have regression coverage. A repeated race run found that the simulated outage in S39 ended when a background reading arrived. The corrected fixture holds the device offline across scheduled checks and passed 100 race repetitions. The focused set passed another five repetitions under the race detector.
+
+Populated 0.1.0 single-volume and JSON upgrades passed D34 on Linux AMD64 and emulated ARM64. The browser exercised separate drive choices, stale drafts and a lost reply. Loopback delivery and simulated client checks do not qualify a real notification provider or physical hardware. Muting pressure alerts leaves outages and safety decisions active. The separate local validation report records the full test matrix and limitations. This is a development checkpoint.
+
+## 0.2 development · Phase 5
+
+The unchanged Phase 4 checker passed before the [drive management](TESTING.md#phase-5-drive-management) changes. Initial tests reproduced missing selection, interference between unrelated checks and a missing route to confirm an original mount. The final focused run and five race repetitions passed. S32 used a private tmpfs topology with a simulated eligible filesystem type. H03 used an actual read-only ext4 bind under emulated ARM64, including a process restart and stop at both disk speeds. D33 preserved empty choices during both populated launch modes with the trusted 0.1.0 binaries.
+
+Browser fixtures caught a resumed drive leaving the previous drive on screen. The overview now opens the intended drive. Long lists retain the title and Done button on ordinary screens. Accessibility tests measure the active modal surface and scroll partially clipped controls into view for individual contrast checks. A simulated detached state directory correctly kept refusing edits until restart. The regression requires that lockout.
+
+Discovery visibility still depends on the deployment. These checks cover local capacity monitoring. Physical identity across hardware changes, HDD wake behaviour, native ARM64 and hands-on accessibility remain unverified. No release is implied.
+
+## 0.2 development · Phase 4
+
+The Phase 3 baseline passed before development. The [discovery checks](TESTING.md#phase-4-storage-discovery) found that a stacked discovery root could look empty and that a truncated result retained the full array. Both cases failed before their fixes and pass in the targeted suite and under the race detector. The browser fixture was moved outside the deliberately restricted device tree. An emulated ARM64 freshness failure led to S25, which reproduced a stale status when the clock was read before concurrent publication. Snapshot and clock now share one lock. A private mount namespace tested Linux mount changes. The supported filesystem type in that replay is simulated.
+
+This work covers visible filesystem roots only. It does not qualify whole-host discovery, persistent drive identity, physical drive sleep, native ARM64 hardware or any public release. The approved stable version remains unchanged.
+
+## 0.2 development · Phase 3
+
+The unmodified Phase 2 checker passed before the four new first-run tests reproduced the missing behaviour. The [first-run checks](TESTING.md#phase-3-first-run-guidance) cover new and returning accounts, failed writes, concurrent edits, lost requests and the distinction between confirming a default and choosing an override. A trigger on the profile update exercised rollback during account creation.
+
+The live Chromium fixture caught a signed-in reload that missed the pending step. A 64-drive fixture exposed partially obscured text in a nested scrolling list. The revised interface resumes from authenticated state, initially shows three drives and expands on request. [Accessibility checks](SECURITY-ACCESSIBILITY.md#development-checks-for-02) include the expanded list without exceptions for hidden text. Browser simulations and the container command probe do not establish hands-on Portainer or screen-reader coverage.
+
+## 0.2 development · Phase 2
+
+The unchanged Phase 1 checker passed before five new settings tests reproduced the missing API. A separate 320-pixel check then reproduced a clipped short name. The corrected header and a synthetic browser session covered simultaneous tabs, a committed save with a lost response, cancelled edits, reset and sign-out.
+
+The [settings checks](TESTING.md#phase-2-server-settings) exercised database detachment, failed commits, malformed profiles and concurrent saves. A loopback ntfy fixture checked the new title. A separate test retained both controllers, holds, staged bytes and earlier action names with zero client calls during edits. No live credentials or production clients were used.
+
+Populated 0.1.0 upgrades passed D28, D29 and D11 on native Linux AMD64 and emulated ARM64. The UI contrast measurement rejected a deliberately invisible validation message in a disposable copy. See [accessibility coverage](SECURITY-ACCESSIBILITY.md#development-checks-for-02) for the scanner limitation. This evidence does not qualify physical ARM hardware, a specific NAS, assistive technology or a release.
+
+## 0.2 development · Phase 1
+
+The unchanged local checker passed before the [seven reproductions](BASELINE.md#phase-1-regressions-from-010) failed on the earlier runtime. Focused Go regressions now pass with synthetic APIs and temporary storage. The browser checks include live local account setup, simulated ntfy responses, scan states and a self-contained preview. The first preview run exposed its old health-only save flow. It now requires an explicit simulated send.
+
+Populated 0.1.0 copies passed D28 and D11 with the development executables on native Linux AMD64 and emulated ARM64. The AMD64 rehearsal included process suspension. A 0.1.0 unmarked installation without a prior scan has no historic root evidence to compare on first upgrade. Review the [upgrade guide](GUIDE.md#upgrading-an-earlier-install) before testing. This is local development evidence only.
+
 ## 0.1.0 release scope
 
 The initial stable version covers the storage dashboard and existing optional connections. The application code is unchanged from 0.1.0-rc.1 apart from its embedded version. Controls are experimental, disabled on startup and require separate opt-in. The simple Docker bind is for observation only. The public installation example pins the verified version.

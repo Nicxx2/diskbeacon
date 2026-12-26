@@ -174,6 +174,14 @@ def exercise(root):
               f"max {max(latency)*1000:.2f}ms, CPU {cpu:.2f}% of one core, sampled RSS peak {peak[0]/2**20:.1f} MiB, "
               f"FD {initial[1]} to {end[1]} peak {peak[1]}, peak threads {peak[2]}", flush=True)
         require(peak[0] < 128 << 20 and end[1] <= initial[1] + 4 and p95 < .5, "Resource budget exceeded")
+    # Compare every original field after restart. The 1,000 nested
+    # directories also have to exercise the exact live detail cap.
+    branches = result.pop("Branches", [])
+    expected = {f"{i}/{j}/" for i in range(10) for j in range(100)}
+    require(result.pop("Clipped", False) is True and len(branches) == 128
+            and len({row["Name"] for row in branches}) == 128
+            and all(row["Name"] in expected and row["Bytes"] == 0 and row["Previous"] is None
+                    for row in branches) and not result.get("Files"), "Unexpected live folder detail")
     with monitor(root, account) as (api, _):
         restored = api("dashboard")
         require(restored["Scans"]["tree"] == result and restored["Events"] == data["Events"]
@@ -188,10 +196,13 @@ if __name__ == "__main__":
     namespace = os.readlink("/proc/self/ns/mnt")
     parser = argparse.ArgumentParser()
     parser.add_argument("--idle", action="store_true", help="15-minute idle run on an unchanged private filesystem")
+    parser.add_argument("--discovery", action="store_true", help="include metadata discovery during the private idle run")
     args = parser.parse_args()
+    if args.discovery and not args.idle:
+        parser.error("--discovery needs --idle")
     original = os.environ.get("DISKBEACON_TEST_NAMESPACE")
     if not original:
-        with tempfile.TemporaryDirectory() as work:
+        with tempfile.TemporaryDirectory(dir="/tmp" if args.discovery else None) as work:
             subprocess.run(["go", "build", "-buildvcs=false", "-o", Path(work) / "db", "./cmd/diskbeacon"],
                            check=True)
             subprocess.run(["unshare", "--user", "--map-root-user", "--mount", "--propagation", "private",
@@ -208,7 +219,7 @@ if __name__ == "__main__":
             storage = Path.cwd() / "steady"
             storage.mkdir()
             ramdisk(storage, 8, 128)
-            measure(Path.cwd(), storage, 900)
+            measure(Path.cwd(), storage, 900, discovery=args.discovery)
         else:
             prepare(Path.cwd())
             exercise(Path.cwd())

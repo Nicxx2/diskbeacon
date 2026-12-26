@@ -44,7 +44,7 @@ func (g *controller) withoutReceipt(token string) ([]receipt, bool) {
 }
 func (a *App) remember(f *submission, previous string) error {
 	g := a.guard
-	for _, l := range a.links {
+	for _, l := range a.allLinks() {
 		if l.p.Kind == f.Kind && l.saved != f.Client {
 			return notReady
 		}

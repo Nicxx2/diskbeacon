@@ -74,6 +74,14 @@ curl -sf -c /tmp/session --data-urlencode "password=$pass" -d username=admin "$u
 curl -sf -b /tmp/session --data-urlencode 'json={"temp_path_enabled":true,"temp_path":"/stage"}' "$url/app/setPreferences" >/dev/null
 """)
 
+def website(q,s,split):
+    result = docker("exec","-e","DISKBEACON_ISOLATED=yes","-e",
+                    "DISKBEACON_LAYOUT="+("split" if split else "single"),s,
+                    "/tmp/clientlab","-test.run=^TestA44WebOffline$","-test.v","-test.timeout=60s",check=False)
+    if result.returncode or result.stdout.count(b"--- PASS: TestA44WebOffline (") != 1:
+        raise RuntimeError("Website client setup failed")
+    print("A44 website setup and independent removal passed",flush=True)
+
 def exercise(q,s,split):
     layout="split" if split else "single"
     proc=subprocess.Popen(["docker","exec","-e","DISKBEACON_ISOLATED=yes","-e","DISKBEACON_LAYOUT="+layout,s,"/tmp/clientlab",
@@ -125,6 +133,7 @@ printf '[misc]\\ndownload_dir = /pool/data/incomplete\\ncomplete_dir = /pool/dat
 """.replace("/pool/data/incomplete","/stage/incomplete" if split else "/pool/data/incomplete")+supervise("python3 /app/sabnzbd/SABnzbd.py -f /tmp/sab.ini -s 127.0.0.1:9292 -b 0"))
             docker("cp",str(probe),s+":/tmp/clientlab")
             ready(q,s,split)
+            website(q,s,split)
             exercise(q,s,split)
         finally:
             for name in (s,q):
