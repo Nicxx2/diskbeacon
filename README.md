@@ -6,13 +6,13 @@
 <p align="center"><strong>How much room is left? What filled up since yesterday?</strong></p>
 <p align="center">A self-hosted storage dashboard for your Linux home server, NAS or VPS.</p>
 
-[See it in action](#see-it-in-action) · [Portainer](#portainer) · [Docker Compose](#docker-compose) · [Setup guide](docs/GUIDE.md) · [Changelog](CHANGELOG.md)
+[Start with Portainer](#portainer) · [Manual Docker Compose](#docker-compose) · [Setup guide](docs/GUIDE.md) · [Changelog](CHANGELOG.md)
 
 > **Release 0.2.0** · Linux AMD64 and ARM64 · [Docker Hub tags](https://hub.docker.com/r/nicxx2/diskbeacon/tags)
 
-**New here?** [Set up drive discovery in Portainer](#portainer) or [monitor a specific folder with Docker Compose](#docker-compose). You can add alerts and download clients later.
+**New installation?** [Generate your Portainer stack](#portainer), paste it once and choose drives in the browser. Storage monitoring works on its own.
 
-**Upgrading?** [Back up your state and configuration](docs/GUIDE.md#upgrading-an-earlier-install) while stopped. Keep your existing stack, volumes, drive IDs and paths. Verify your drives before restarting. Change only the image version, on both services if you use the reader.
+**Already running DiskBeacon?** [Upgrade your existing stack](docs/GUIDE.md#upgrading-an-earlier-install). Back up the stopped state including keys, keep your project, volumes, drive IDs and paths, and update the image on both services if you use the reader. Updating the image keeps your current storage setup.
 
 ## See it in action
 
@@ -21,6 +21,24 @@ Yesterday’s backup ran. Your storage warning just appeared. You have **84 GB l
 ![DiskBeacon shows 84 GB free on Data NVMe, two other drives and the available space graph](docs/screenshots/overview.png)
 
 *Screenshots show DiskBeacon with sample storage readings. All server and folder names are fictional.*
+
+## Portainer
+
+**[Download the offline setup page](https://github.com/Nicxx2/diskbeacon/raw/v0.2.0/docs/releases/0.2.0/portainer.html)** · Automatic drive discovery for a new [standalone Docker stack on Linux](docs/GUIDE.md#automatic-discovery-in-portainer).
+
+Save the link above as `portainer.html` and open the file in your browser. If you see source code, go back and use **Save link as** or **Download link**. **Keep the setup tab open.** Reloading it generates a different private code.
+
+1. **Choose access.** On the server, keep the default. For a phone or another computer on your private network, choose **On my trusted home network**. This opens unencrypted HTTP on all interfaces. Keep it off the public internet.
+2. **Choose storage.** Under **Storage**, uncheck any missing or private folders. Uncheck all three to see just the system drive’s capacity. For other mounted storage, open **NAS & custom locations**.
+3. **Deploy.** Choose **Copy stack YAML**. In Portainer, open **Stacks → Add stack → Web editor**, name your stack, paste the YAML and select **Deploy the stack**.
+4. **Create your admin account.** Open `http://YOUR-SERVER:18787` using your server’s LAN address, or `http://127.0.0.1:18787` on the server. Return to the original tab, select **Copy setup code**, then paste it into DiskBeacon.
+5. **Pick your drives.** Name your server, select the drives to watch, choose **Monitor selected** and turn on warnings only where you want them. You can also skip this and use **Overview → Manage drives** later.
+
+**That’s it for Portainer.** On a trusted home network you can do this without a terminal, an `.env` file or YAML edits. Skip the manual Docker Compose section.
+
+**Adding a drive?** Mount it under a shared folder. Check **Manage drives** after ten minutes or choose **Refresh**. Storage outside those folders needs a stack edit. The isolated reader has read-only access to the folders you share.
+
+**Want folder reports?** For system drive folders, open **NAS & custom locations**, share the data folders and select **System drive → Allow shared folder scans** before copying the YAML. In DiskBeacon, enable **Allow folder scans** for each local drive you want to scan. Network shares support capacity checks only.
 
 <details>
 <summary><strong>📸 Find the folder that grew, adjust drive rules, and see the phone layout</strong></summary>
@@ -68,131 +86,6 @@ For a real local reading on Linux AMD64 or ARM64, run `sh try-local.sh` from the
 
 </details>
 
-## Portainer
-
-**New Linux stack?** [Download the offline setup page](https://github.com/Nicxx2/diskbeacon/raw/v0.2.0/docs/releases/0.2.0/portainer.html). Open the saved file in your browser and keep that tab open for your private setup code. Use standalone Docker on [a supported Linux host](docs/GUIDE.md#automatic-discovery-in-portainer).
-
-1. For access on the server, keep the default. To use your phone on a private LAN, choose **On my trusted home network**. This opens unencrypted HTTP on all interfaces. Keep it off the public internet.
-2. Uncheck any missing or private folders. Use **NAS & custom locations** for other mounted storage. For system capacity alone, uncheck all folders. Choose **Copy stack YAML**, paste into **Stacks → Add stack → Web editor** and deploy.
-3. Open `http://127.0.0.1:18787` on the server. For home network access, replace `127.0.0.1` with your server’s LAN address.
-4. Return to the setup tab and choose **Copy setup code**. Paste it into DiskBeacon, create your admin account, name the server and choose drives. You can skip warnings for any drive.
-
-**Optional connections** · Set up ntfy, qBittorrent or SABnzbd under **Connections**. Download control needs separately verified storage mappings.
-
-**Adding a drive later?** Mount it under a shared location. Check **Overview → Manage drives** after ten minutes or choose **Refresh**. A location outside those shares needs a stack edit. Folder scans cover only shared local data you allow. Network shares support capacity checks only.
-
-**Already installed?** [Upgrade your existing stack](docs/GUIDE.md#upgrading-an-earlier-install). Do not use the fresh setup to replace it.
-
-### Alternative · Manual single-drive stack
-
-Use the following steps only for the single-drive Compose example. Skip them if you used the offline setup page.
-
-<details>
-<summary><strong>Monitor one folder on port 8787 instead</strong></summary>
-
-Use **Stacks → Add stack → Web editor** on a standalone Docker endpoint. This example uses a private loopback port and needs terminal access. Paste the single-drive Compose YAML below and add `BEACON_STORAGE` under **Environment variables**. Set it to the existing folder on the Docker host. You can also set `BEACON_SERVER` and `BEACON_DRIVE` here. Deploy the stack and wait for the container to become healthy.
-
-Find the container name in Portainer. In a terminal on the Docker host, replace `CONTAINER_NAME` below, then follow step 4 under Docker Compose. The image has no interactive shell.
-
-```sh
-docker exec CONTAINER_NAME /diskbeacon -data /data/state -setup-code
-```
-
-Keep the stack name and its named volume when updating. A new volume starts with an empty dashboard and asks for a new administrator.
-
-</details>
-
-## Docker Compose
-
-For a manual setup, choose a file below or copy the YAML in step 2. If you used the offline Portainer setup, you can skip this section.
-
-**One file, no `.env` needed** · [One drive](https://github.com/Nicxx2/diskbeacon/raw/v0.2.0/docs/releases/0.2.0/compose.one-drive.yaml) · [Two drives](https://github.com/Nicxx2/diskbeacon/raw/v0.2.0/docs/releases/0.2.0/compose.two-drives.yaml)
-
-For a fresh Linux installation, download one of the **0.2.0** examples above. Save it as `compose.yaml` in a new directory, edit the quoted paths at the top and **skip to step 3**. If the file opens as text, copy the full contents. Check that the right drives are mounted and readable by UID 65532. Never use `/` or the private state directory.
-
-The two-drive example runs a pinned BusyBox container called `prepare` to write the inline settings to a separate volume. It has no network access and cannot see your drives or account. A successful exit is expected. Both files were tested with Docker Compose 2.40.3 on Linux AMD64. For automatic discovery, use the Portainer instructions above.
-
-<details>
-<summary><strong>Adding another drive to an existing Compose installation</strong></summary>
-
-**Adding a second drive?** If you use ntfy or download clients, keep your advanced configuration. For the one-drive quick start, stop DiskBeacon and back up the state volume first. Switch to the two-drive file. Keep the same project, volume, first drive path and ID `data`. Carry over your custom labels and run `docker compose up -d --force-recreate --wait`. Sign in with your existing account.
-
-**Adding a third drive?** In the two-drive file, copy the `x-backup` line, its read-only bind and its entry in `Volumes`. Use a unique name like `media` in place of `backup` in all three copies, including `&media`, `*media` and `/storage/media`. Set the new host path and display name. Separate the last two entries with a comma. Keep existing IDs and paths unchanged. Validate and recreate the container after backing up.
-
-</details>
-
-### Copy and paste with a storage variable
-
-Use a recent Docker Compose v2 on Linux. The example monitors one folder and its filesystem. It mounts the folder read-only and stores your account and history in a separate Docker volume. No download client or external account is required.
-
-**Just want the image?** You can pull it directly. Compose also pulls this version in step 3.
-
-```sh
-docker pull nicxx2/diskbeacon:0.2.0
-```
-
-**1. Choose a folder.** In a new project directory, create a file named `.env` with this one line. Replace the example with an existing absolute path on the Docker host. Check that the right drive is mounted and UID 65532 can read and traverse the folder. Never use `/` or a directory containing DiskBeacon’s private state.
-
-```dotenv
-BEACON_STORAGE=/srv/archive
-```
-
-**2. Save this as `compose.yaml`** beside `.env`. You can leave the server and drive names at their defaults or set `BEACON_SERVER` and `BEACON_DRIVE` in the same file.
-
-```yaml
-services:
-  diskbeacon:
-    image: nicxx2/diskbeacon:0.2.0
-    pull_policy: missing
-    command:
-      - -single-volume
-      - /storage/data
-      - -server
-      - "${BEACON_SERVER:-Home NAS}"
-      - -drive
-      - "${BEACON_DRIVE:-Data}"
-      - -data
-      - /data/state
-      - -listen
-      - "0.0.0.0:8787"
-    ports:
-      - "127.0.0.1:8787:8787"
-    volumes:
-      - diskbeacon_state:/data
-      - type: bind
-        source: "${BEACON_STORAGE:?Set BEACON_STORAGE to an existing absolute storage path}"
-        target: /storage/data
-        read_only: true
-        bind:
-          create_host_path: false
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    restart: unless-stopped
-
-volumes:
-  diskbeacon_state:
-```
-
-**3. Start DiskBeacon.** Run these commands in the project directory. The last command prints the one-time setup code for a new installation.
-
-```sh
-docker compose config -q
-docker compose pull diskbeacon
-docker compose up -d --wait
-docker compose exec diskbeacon /diskbeacon -data /data/state -setup-code
-```
-
-**4. Create your administrator account.** Open [http://127.0.0.1:8787](http://127.0.0.1:8787) on the Docker host. Paste the code, choose a username and set a password of 12 to 128 characters. Keep the code and password out of YAML, stack variables and logs.
-
-**Using a remote NAS or VPS?** The port is private to the server. On your computer, replace `user@your-nas` with your SSH login and run the following command. Leave it running and open the same local link on your computer. Keep this HTTP port off the public internet.
-
-```sh
-ssh -N -L 8787:127.0.0.1:8787 user@your-nas
-```
-
-If setup loses the connection, choose **Retry dashboard** to check your session. **If a previous installation asks for a new administrator, stop and check the original project and state volume.** Keep both when updating. If **Retry sign out** appears, the dashboard is hidden but the session may still be active. Retry before leaving a shared device.
-
 ## 🚦 Will the next download fit?
 
 Run **qBittorrent**, **SABnzbd** or both. When they share a disk, DiskBeacon gives them a single budget. If a 75 GB download has 3 TB free at its destination but only 18 GB left in its temporary budget, it waits. The dashboard shows **57 GB short** on the drive that matters. Smaller jobs can still get through.
@@ -201,7 +94,7 @@ This experimental feature is off by default. **Dry run** previews holds. **Pause
 
 **Want hands-off recovery?** On [dedicated private Linux clients](docs/PROTECTION.md#private-automatic-recovery), **Auto pause & resume** can restart a download DiskBeacon paused in this session after every affected drive recovers. Choose **Keep paused** to override it. Leave this option off if you or another app use the native controls. Neither client identifies who last paused a job.
 
-**After a restart**, check the native queue first. DiskBeacon remembers waiting items without storing their files. Re-enable Auto queue and choose **Reattach original** or **Forget receipt**. The simple Docker setup monitors a direct bind. Commands require a [verified child mount](docs/PROTECTION.md#protecting-a-docker-mount).
+**After a restart**, check the native queue first. DiskBeacon remembers waiting items without storing their files. Re-enable Auto queue and choose **Reattach original** or **Forget receipt**. The discovery stack can observe queues. Commands require a [verified child mount](docs/PROTECTION.md#protecting-a-docker-mount).
 
 <details>
 <summary><strong>See both queues and configure protection</strong></summary>
@@ -263,6 +156,106 @@ If DiskBeacon finds signs of an existing installation but the database is gone, 
 If a drive stops responding, DiskBeacon keeps its last good reading and waits for stable checks when it returns. Interrupted folder scans now keep the last complete comparison. The [workload tests](docs/TESTING.md#phase-9-workloads-and-recovery) exercise a million files, drive failures and two busy download queues.
 
 Earlier work added shared download budgets, selective holds, first-run admin setup, one-drive Compose, drive rules, a capacity chart, incident history, folder growth comparisons, ntfy alerts and read-only download estimates. [See the changelog](CHANGELOG.md) for all changes and [the roadmap](ROADMAP.md) for work in progress.
+
+</details>
+
+## Docker Compose
+
+**Manual setup only.** Use this alternative for fixed paths on a Linux host with terminal access. If you already deployed the generated Portainer stack on port `18787`, you’re done.
+
+<details>
+<summary><strong>Show manual YAML, storage paths and terminal commands for port 8787</strong></summary>
+
+**Manual examples without an `.env` file** · [One drive](https://github.com/Nicxx2/diskbeacon/raw/v0.2.0/docs/releases/0.2.0/compose.one-drive.yaml) · [Two drives](https://github.com/Nicxx2/diskbeacon/raw/v0.2.0/docs/releases/0.2.0/compose.two-drives.yaml)
+
+Save your choice as `compose.yaml` in a new directory. Edit the quoted paths at the top, then **skip to step 3**. Check that the right drives are mounted and readable by UID 65532. Never share `/` or DiskBeacon’s private state. In the two-drive example, the networkless `prepare` helper writes the settings and exits. This is expected.
+
+**One drive with an `.env` file**
+
+The following example monitors one folder and its filesystem. It requires an existing host path, uses port `8787` on the server only and stores the account and history in a named volume. It does not discover drives.
+
+**1. Choose a folder.** In a new project directory, create a file named `.env` with this one line. Replace the example with an existing absolute path on the Docker host. Check that the right drive is mounted and UID 65532 can read and traverse the folder. Never use `/` or a directory containing DiskBeacon’s private state.
+
+```dotenv
+BEACON_STORAGE=/srv/archive
+```
+
+**2. Save this manual single-drive YAML as `compose.yaml`** beside `.env`. You can leave the server and drive names at their defaults or set `BEACON_SERVER` and `BEACON_DRIVE` in the same file.
+
+```yaml
+services:
+  diskbeacon:
+    image: nicxx2/diskbeacon:0.2.0
+    pull_policy: missing
+    command:
+      - -single-volume
+      - /storage/data
+      - -server
+      - "${BEACON_SERVER:-Home NAS}"
+      - -drive
+      - "${BEACON_DRIVE:-Data}"
+      - -data
+      - /data/state
+      - -listen
+      - "0.0.0.0:8787"
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - diskbeacon_state:/data
+      - type: bind
+        source: "${BEACON_STORAGE:?Set BEACON_STORAGE to an existing absolute storage path}"
+        target: /storage/data
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+volumes:
+  diskbeacon_state:
+```
+
+**3. Start DiskBeacon.** Run these commands in the project directory with a recent Docker Compose v2. The last command prints the one-time setup code for a new installation.
+
+```sh
+docker compose config -q
+docker compose pull diskbeacon
+docker compose up -d --wait
+docker compose exec diskbeacon /diskbeacon -data /data/state -setup-code
+```
+
+**4. Create your administrator account.** Open [http://127.0.0.1:8787](http://127.0.0.1:8787) on the Docker host. Paste the code, choose a username and set a password of 12 to 128 characters. Keep the code and password out of YAML, stack variables and logs.
+
+**Using a remote NAS or VPS?** The port is private to the server. On your computer, replace `user@your-nas` with your SSH login and run the following command. Leave it running and open the same local link on your computer. Keep this HTTP port off the public internet.
+
+```sh
+ssh -N -L 8787:127.0.0.1:8787 user@your-nas
+```
+
+If setup loses the connection, choose **Retry dashboard** to check your session. **If a previous installation asks for a new administrator, stop and check the original project and state volume.** Keep both when updating. If **Retry sign out** appears, the dashboard is hidden but the session may still be active. Retry before leaving a shared device.
+
+**Using this manual YAML in Portainer?** Set `BEACON_STORAGE` under **Environment variables** to the existing host folder and deploy. Find the container name in Portainer. Replace `CONTAINER_NAME` in the command below, run it on the Docker host and follow step 4. The image has no interactive shell.
+
+```sh
+docker exec CONTAINER_NAME /diskbeacon -data /data/state -setup-code
+```
+
+**Only need the image?** Step 3 already pulls this version. To pull it separately, run the following command.
+
+```sh
+docker pull nicxx2/diskbeacon:0.2.0
+```
+
+</details>
+
+<details>
+<summary><strong>Adding another drive to an existing Compose installation</strong></summary>
+
+**Adding a second drive?** If you use ntfy or download clients, keep your advanced configuration. For the one-drive quick start, stop DiskBeacon and back up the state volume first. Switch to the two-drive file. Keep the same project, volume, first drive path and ID `data`. Carry over your custom labels and run `docker compose up -d --force-recreate --wait`. Sign in with your existing account.
+
+**Adding a third drive?** In the two-drive file, copy the `x-backup` line, its read-only bind and its entry in `Volumes`. Use a unique name like `media` in place of `backup` in all three copies, including `&media`, `*media` and `/storage/media`. Set the new host path and display name. Separate the last two entries with a comma. Keep existing IDs and paths unchanged. Validate and recreate the container after backing up.
 
 </details>
 

@@ -78,6 +78,19 @@ class DocumentationTests(unittest.TestCase):
                     self.assertNotIn("Source 0.2.0", body)
                     self.assertNotIn("Use HTTPS on shared networks", body)
                     self.assertEqual(body.count("Download the offline setup page"), 1)
+                    start, manual = body.split("\n## Docker Compose\n")
+                    self.assertIn("Copy stack YAML", start)
+                    self.assertIn("Copy setup code", start)
+                    self.assertIn("18787", start)
+                    self.assertNotIn("BEACON_STORAGE", start)
+                    self.assertNotIn("```yaml", start)
+                    self.assertIn("BEACON_STORAGE", manual)
+                    self.assertIn("Manual setup", manual.split("```yaml")[0])
+                    self.assertEqual(body.count("/portainer.html)"), 1)
+                    if name == "README.md":
+                        before, after = manual.split("```yaml")
+                        self.assertGreater(before.rfind("<details>"), before.rfind("</details>"))
+                        self.assertIn("</details>", after.split("```\n", 1)[1])
                     for file in ("portainer.html", "compose.one-drive.yaml", "compose.two-drives.yaml"):
                         self.assertIn("/raw/v"+v+"/docs/releases/"+v+"/"+file, body)
                     self.assertEqual(body, docs.release_page(body, v, "example/local"))
@@ -171,6 +184,8 @@ class DocumentationTests(unittest.TestCase):
                 original = (root/file).read_text()
                 check_compose(original, yaml)
                 for bad in (original.replace(image, "diskbeacon:local"),
+                            original.replace("/portainer.html)", "/missing.html)"),
+                            original.replace(f"/raw/v{version}/", "/raw/main/"),
                             original.replace("docker pull "+image, "docker pull nicxx2/diskbeacon"),
                             original.replace("create_host_path: false", "create_host_path: true"),
                             original.replace("docker compose pull diskbeacon", "docker compose build"),

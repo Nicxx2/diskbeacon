@@ -61,6 +61,8 @@ def public_install(root):
     for name in ("README.md", "DOCKERHUB.md"):
         page = (root/name).read_text()
         check_compose(page, yaml)
+        if release.rank(version) >= release.rank("0.2.0-rc.1") and pin_downloads(page, version, REPOSITORY) != page:
+            raise ValueError(f"{name} must link to the published installers for {version}")
         lines = page.splitlines()
         for line in (f"docker pull {IMAGE}:{version}", "BEACON_STORAGE=/srv/archive",
                      "docker compose config -q", "docker compose pull diskbeacon", "docker compose up -d --wait",
@@ -109,43 +111,24 @@ def install_files(root, version):
     return files
 
 
-def release_page(body, version, repository):
-    """Keep the live quick start usable while preparing the next release offline."""
+def pin_downloads(body, version, repository):
+    """Keep each installer link on the same release as its image."""
     folder = f"https://github.com/{repository}/raw/v{version}/docs/releases/{version}/"
-    body, count = re.subn(r"https://github\.com/[^/]+/[^/]+/raw/[^/]+/docs/releases/[^/]+/(compose\.(?:one-drive|two-drives)\.yaml)",
-                          lambda m: folder+m[1], body)
-    if count != 2 or "## Portainer\n" not in body:
-        raise ValueError("Check the two download links and Portainer section")
-    body = re.sub(r"download one of the \*\*[^*]+\*\* examples", f"download one of the **{version}** examples", body)
-    body = re.sub(r"^> \*\*(?:Candidate source|Source) .*\n\n", "", body, flags=re.M)
-    intro = f"""**New Linux stack?** [Download the offline setup page]({folder}portainer.html). Open the saved file in your browser and keep it open until you finish.
-
-1. To open DiskBeacon on your phone, choose **On my trusted home network**. This publishes unencrypted HTTP on all interfaces. On shared networks, keep the default and use an SSH tunnel.
-2. Share only existing, trusted storage folders. For system capacity alone, uncheck all three. Choose **Copy stack YAML**, paste into **Stacks → Add stack → Web editor** and deploy.
-3. Open DiskBeacon on port **18787**. Copy the private code from the same setup page, create your account and select drives. Warnings are optional. New mounts under shared folders can appear automatically.
-4. Use **Connections** for ntfy, qBittorrent or SABnzbd. Download control requires separately verified mappings. The setup page never grants those rights.
-
-For upgrades keep your project, state and configuration. Back up while stopped. Use the existing installation method.
-
-### Alternative · Manual single-drive stack
-
-Use the following steps only for the single-drive Compose example. Skip them if you used the offline setup page.
-
-"""
-    # A pinned public page may already contain the previous release's setup steps.
-    heading = "## Portainer\n\n"
-    if body.count(heading) != 1:
+    # Keep the reviewed instructions in the two public pages. Replacing the
+    # whole introduction used to lose setup steps and expose manual YAML.
+    if body.count("## Portainer\n") != 1:
         raise ValueError("Check the Portainer heading")
-    before, after = body.split(heading)
-    if after.startswith("**New Linux stack?**"):
-        end = "Skip them if you used the offline setup page.\n\n"
-        if after.count(end) != 1:
-            raise ValueError("Check the end of the Portainer installation steps")
-        after = after.split(end, 1)[1]
-    body = before + heading + intro + after
-    body = re.sub(r"^You can use ntfy even if .*", "Choose **Connections → Add connection → ntfy**. Select drives and events, test the connection, send one test notification and save.", body, flags=re.M)
-    body = body.replace("For custom layouts or notifications,", "For deployment-managed connections or custom layouts,")
+    for name in ("portainer.html", "compose.one-drive.yaml", "compose.two-drives.yaml"):
+        url = r"https://github\.com/[^/\s]+/[^/\s]+/raw/[^/\s]+/docs/releases/[^/\s]+/" + re.escape(name) + r"(?=\))"
+        body, count = re.subn(url, folder + name, body)
+        if count != 1:
+            raise ValueError(f"Expected one download link for {name}")
     return body
+
+
+def release_page(body, version, repository):
+    body = pin_downloads(body, version, repository)
+    return re.sub(r"^> \*\*(?:Candidate source|Source) .*\n\n", "", body, flags=re.M)
 
 
 def render(destination, version, repository, root=ROOT):
