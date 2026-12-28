@@ -4,7 +4,7 @@
 
 ### 0.2.1 development plan
 
-[0.2.1-rc.1 passed release verification](docs/EVIDENCE.md#021-release-candidate). See [0.2.1 setup and upgrades](docs/GUIDE.md#diskbeacon-021) and the [release policy](docs/RELEASES.md). Each phase preserves the [full baseline](docs/BASELINE.md#run-at-each-phase-boundary) and adds permanent tests. Phase 8 reviews the local changes. Keep publication and any hardware or independent review decisions separate.
+[0.2.1 is published for Linux AMD64 and ARM64](docs/EVIDENCE.md#021-release). See [0.2.1 setup and upgrades](docs/GUIDE.md#diskbeacon-021) and the [release policy](docs/RELEASES.md). Each phase preserves the [full baseline](docs/BASELINE.md#run-at-each-phase-boundary) and adds permanent tests. Phase 8 reviews the local changes. Keep publication and any hardware or independent review decisions separate.
 
 | Phase | Goal | Evidence needed |
 | --- | --- | --- |

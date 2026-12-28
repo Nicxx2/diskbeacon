@@ -1,6 +1,6 @@
 # DiskBeacon setup and administration
 
-[Back to the quick start](../README.md#docker-compose) · [First sign-in](#first-sign-in) · [Forgot your password?](#password-recovery) · [Upgrade guide](#upgrading-an-earlier-install)
+[Back to the quick start](../README.md#portainer) · [First sign-in](#first-sign-in) · [Forgot your password?](#password-recovery) · [Upgrade guide](#upgrading-an-earlier-install)
 
 A local Linux storage dashboard with optional alerts, download estimates and opt-in protection. [Pull the published Docker image](#using-a-published-docker-image) or run a local build.
 
@@ -57,7 +57,7 @@ Run with a dedicated, local state directory outside all monitored paths. Its par
 
 ## First sign-in
 
-Open the local dashboard. Use the single-use setup code from `data/admin.key` for a native installation, or run the command in the [Docker quick start](../README.md#docker-compose). The native binary also supports `-data ./data -setup-code` while setup is pending. With `-key-file`, supply a protected file containing 32 random bytes encoded in 64 hex characters and use that value directly. Never place the password in an environment variable or pass it as a command argument.
+Open the local dashboard. Use the single-use setup code from `data/admin.key` for a native installation, or follow the [setup instructions for your Docker stack](#first-run-guide-in-02). The native binary also supports `-data ./data -setup-code` while setup is pending. With `-key-file`, supply a protected file containing 32 random bytes encoded in 64 hex characters and use that value directly. Never place the password in an environment variable or pass it as a command argument.
 
 Choose a case-sensitive username of 1–64 ASCII letters, digits, dots, underscores or hyphens, beginning with a letter or digit. Choose a separate password of 12–128 characters. Save both in a password manager. The server stores one administrator with a random 16-byte salt and a PBKDF2-HMAC-SHA256 hash using 600,000 iterations. The original code file stays private on disk but cannot create another account or sign in after setup. A pre-setup backup still permits its original code. Protect all backups.
 
@@ -354,17 +354,21 @@ An upgrade keeps the existing week and builds the longer record as you go. Older
 
 ## Using a published Docker image
 
-The [one-drive quick start](../README.md#docker-compose) and [compose.yaml](../compose.yaml) use a published image. Supply just `BEACON_STORAGE` in your private `.env` file or Portainer stack. The path must be an existing absolute directory on the Docker host. Verify the drive is mounted before starting.
+For a new installation with discovery, use the [Portainer quick start](../README.md#portainer). Its two-service stack needs no storage variable. To keep an existing installation, [upgrade in place](#upgrading-an-earlier-install).
 
-1. For a fresh install, save the quick-start YAML as `compose.yaml`. For an existing installation, stop and back up first. Keep the same Compose project name, custom settings and state volume. Do not switch a bind-mounted installation to this template.
+### Manual single-drive installation
+
+The repository’s [compose.yaml](../compose.yaml) keeps the original fixed-path layout. Supply just `BEACON_STORAGE` in your private `.env` file or Portainer stack. The path must be an existing absolute directory on the Docker host. Verify the drive is mounted before starting.
+
+1. For a fresh single-drive install, save the [manual file](../compose.yaml) as `compose.yaml`. For an existing installation, stop and back up first. Keep the same Compose project name, custom settings and state volume. Do not switch a bind-mounted installation to this template.
 2. Run `docker compose config -q`, then `docker compose pull diskbeacon` and `docker compose up -d --wait`. Follow [first sign-in](#first-sign-in) on a new installation. An existing account should still work.
 3. For an upgrade, review the release notes, check the [published tags](https://hub.docker.com/r/nicxx2/diskbeacon/tags) and edit the image tag after taking a stopped backup. Keep the old image digest and matching backup for rollback. Use a specific version without the Git tag’s leading `v`. The unversioned image name requests `latest`, which is reserved for stable releases.
 
-**Prefer a version variable?** The separate [compose.hub.yaml](../compose.hub.yaml) template requires `DISKBEACON_VERSION` as well as `BEACON_STORAGE`. Use that template if your stack already manages its version this way. The quick-start YAML pins the image directly and ignores `DISKBEACON_VERSION`.
+**Prefer a version variable?** The separate [compose.hub.yaml](../compose.hub.yaml) template requires `DISKBEACON_VERSION` as well as `BEACON_STORAGE`. Use that template if your stack already manages its version this way. The manual file pins the image directly and ignores `DISKBEACON_VERSION`.
 
 ### Build a local Docker image
 
-For development, run this from the source directory on a Linux host with BuildKit. In a separate project directory, copy the quick-start YAML and replace the image line with `image: diskbeacon:local` and the pull policy with `pull_policy: never`. Keep your test storage and state separate from any existing installation.
+For development, run this from the source directory on a Linux host with BuildKit. In a separate project directory, copy the [manual single-drive file](../compose.yaml) and replace the image line with `image: diskbeacon:local` and the pull policy with `pull_policy: never`. Keep your test storage and state separate from any existing installation.
 
 ```sh
 docker build --label "org.opencontainers.image.version=$(cat VERSION)" -t diskbeacon:local .
@@ -374,7 +378,7 @@ Set `BEACON_STORAGE` in the test project’s `.env` and run `docker compose up -
 
 ## Docker with a configuration file
 
-Use a recent Docker Compose v2 with support for `--wait`, `pull_policy` and `create_host_path`. For the common one-drive setup, use the [quick start](../README.md#docker-compose). The required value is `BEACON_STORAGE`. If you also want custom display names, copy [the example environment](../.env.example) to `.env` and edit its values. Running `docker compose config -q` checks syntax. Verify the actual host mount before starting. All normal checks and scans run under UID 65532 in the image. Grant only the read and traverse permissions needed. Never mount the host root or Docker socket. Use a recent Linux kernel with read-only submount support, and avoid writable nested mounts.
+Use a recent Docker Compose v2 with support for `--wait`, `pull_policy` and `create_host_path`. For a fixed path, use the [manual single-drive file](#manual-single-drive-installation). The required value is `BEACON_STORAGE`. If you also want custom display names, copy [the example environment](../.env.example) to `.env` and edit its values. Running `docker compose config -q` checks syntax. Verify the actual host mount before starting. All normal checks and scans run under UID 65532 in the image. Grant only the read and traverse permissions needed. Never mount the host root or Docker socket. Use a recent Linux kernel with read-only submount support, and avoid writable nested mounts.
 
 ### One file for one or more drives
 
@@ -548,7 +552,7 @@ Stop DiskBeacon before copying the entire private data directory, deployment con
 
 ### Single-drive Docker backup
 
-These Bash examples apply only to the unmodified named-volume [quick start](../README.md#docker-compose). First save your Compose file, private `.env`, exact local image ID and source bundle separately. Store everything outside the project and monitored folders. Protect these files like passwords. Disable protection and confirm the original project and account. Run from that project's directory.
+These Bash examples apply only to the unmodified [manual single-drive installation](#manual-single-drive-installation) with a named volume. First save your Compose file, private `.env`, exact local image ID and source bundle separately. Store everything outside the project and monitored folders. Protect these files like passwords. Disable protection and confirm the original project and account. Run from that project's directory.
 
 ```bash
 (

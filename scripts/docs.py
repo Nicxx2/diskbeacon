@@ -31,7 +31,8 @@ def check_compose(markdown, template):
     blocks = re.findall(r"^```yaml\n(.*?)^```$", markdown, re.M | re.S)
     if blocks != [template]:
         raise ValueError("copy the complete compose.yaml verbatim in one YAML block")
-    if "docker compose exec diskbeacon /diskbeacon -data /data/state -setup-code" not in markdown:
+    command = ("-pair-code" if '"-setup-volume"' in template else "-data /data/state -setup-code")
+    if "docker compose exec diskbeacon /diskbeacon " + command not in markdown:
         raise ValueError("missing setup command")
 
 
@@ -47,9 +48,8 @@ def banner(version):
     return f"> **{label} {version}**"
 
 
-def public_install(root):
-    """The public pin stays on the last verified image during release preparation."""
-    yaml = (root/"compose.yaml").read_text()
+def manual_pin(root, yaml):
+    """Preserve existing single-drive projects when the public installer changes."""
     tags = re.findall(r"^    image: " + re.escape(IMAGE) + r":(\S+)$", yaml, re.M)
     if len(tags) != 1:
         raise ValueError("Pin a single DiskBeacon image")
@@ -58,8 +58,15 @@ def public_install(root):
         raise ValueError("No release notes for the public image")
     if yaml != hub_template(root).replace(PIN, version):
         raise ValueError("Only the Hub version placeholder may differ from compose.yaml")
+    return version
+
+
+def legacy_install(root, pages):
+    """Validate the frozen fixed-path installer used for historical release renders."""
+    yaml = (pages/"compose.yaml").read_text()
+    version = manual_pin(root, yaml)
     for name in ("README.md", "DOCKERHUB.md"):
-        page = (root/name).read_text()
+        page = (pages/name).read_text()
         check_compose(page, yaml)
         if release.rank(version) >= release.rank("0.2.0-rc.1") and pin_downloads(page, version, REPOSITORY) != page:
             raise ValueError(f"{name} must link to the published installers for {version}")
@@ -84,6 +91,44 @@ def public_install(root):
                         or ("/blob/" in link and not link.startswith(ref+"/"))):
                     raise ValueError("Review Hub screenshot and documentation links")
     return version, yaml
+
+
+def public_install(root):
+    """Validate the released two-service profile independently of the next VERSION."""
+    version = manual_pin(root, (root/"compose.yaml").read_text())
+    if "-rc." in version or release.rank(version) <= release.rank("0.2.0"):
+        raise ValueError("The fresh-install stack requires a verified stable version")
+    folder = root/"docs/releases"/version
+    stack = (folder/"compose.yaml").read_text()
+    pin = IMAGE+":"+version
+    body = (root/"README.md").read_text()
+    if body != (root/"DOCKERHUB.md").read_text():
+        raise ValueError("Keep both installation pages identical")
+    check_compose(body, stack)
+    if (stack.count("    image: "+pin+"\n") != 2 or stack.count("    pull_policy: missing\n") != 2
+            or "${" in stack or '"-setup-volume", "/pairing/private"' not in stack):
+        raise ValueError("Check both published image pins and the private setup volume")
+    if body.count(banner(version)) != 1 or any(term in body for term in (
+            "diskbeacon:local", "docker build ", "pull_policy: never", IMAGE+":latest", "DISKBEACON_VERSION", "BEACON_STORAGE")):
+        raise ValueError("Review fresh-install label and image")
+    lines = body.splitlines()
+    for line in ("docker pull "+pin, "docker compose config -q", "docker compose up -d --wait",
+                 "docker compose exec diskbeacon /diskbeacon -pair-code"):
+        if lines.count(line) != 1:
+            raise ValueError("Missing or repeated fresh-install step")
+    raw = f"https://raw.githubusercontent.com/{REPOSITORY}/v{version}/"
+    ref = f"https://github.com/{REPOSITORY}/blob/v{version}/"
+    download = f"https://github.com/{REPOSITORY}/raw/v{version}/docs/releases/{version}/"
+    links = re.findall(r"\]\(([^)]+)\)", body)
+    for link in links:
+        if link != "http://127.0.0.1:18787" and not link.startswith((raw, ref, download)):
+            raise ValueError("Review published installation link")
+    for name in ("portainer.html", "compose.one-drive.yaml", "compose.two-drives.yaml"):
+        if links.count(download+name) != 1 or not (folder/name).is_file():
+            raise ValueError("Check manual downloads against the public tag")
+    if ref+"docs/GUIDE.md" not in links or raw+"docs/screenshots/overview.png" not in links:
+        raise ValueError("Missing guide or screenshot")
+    return version, stack
 
 
 def install_files(root, version):
@@ -215,7 +260,8 @@ def render_legacy(destination, version, repository, root=ROOT):
     """Produce release-specific copy from the reviewed templates. No remote writes."""
     release.tag_version("v"+version)
     check_repository(repository)
-    current, _ = public_install(root)
+    legacy = root/"tests/fixtures/manual"
+    current, _ = legacy_install(root, legacy)
     yaml = hub_template(root).replace(PIN, version)
     ref = f"https://github.com/{repository}/blob/v{version}"
     raw = f"https://raw.githubusercontent.com/{repository}/v{version}"
@@ -224,7 +270,7 @@ def render_legacy(destination, version, repository, root=ROOT):
     if discovery:
         pages.update(install_files(root, version))
     for name in ("README.md", "DOCKERHUB.md"):
-        body = (root/name).read_text().replace(IMAGE+":"+current, IMAGE+":"+version)
+        body = (legacy/name).read_text().replace(IMAGE+":"+current, IMAGE+":"+version)
         body = body.replace(banner(current), banner(version))
         if discovery:
             body = release_page(body, version, repository)
@@ -275,7 +321,18 @@ def check(root=ROOT):
             if (root/"docs/releases"/candidate/name).read_bytes() != body.encode():
                 raise ValueError("Regenerate and inspect the release installer")
     discovery_template((root/"docs/GUIDE.md").read_text())
-    _, yaml = public_install(root)
+    version, yaml = public_install(root)
+    legacy_install(root, root/"tests/fixtures/manual")
+    if version == candidate:
+        import tempfile
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            render(folder, version, REPOSITORY, root)
+            for name in ("README.md", "DOCKERHUB.md"):
+                if (folder/name).read_bytes() != (root/name).read_bytes():
+                    raise ValueError("Public pages differ from the stable release render")
+            if (folder/"compose.yaml").read_text() != yaml:
+                raise ValueError("Check the stable release stack against the templates")
     files = {name: (root / name).read_bytes() for name in LIMITS}
     check_lengths(files)
     env = (root / ".env.example").read_text()
@@ -286,6 +343,10 @@ def check(root=ROOT):
     readme = (root / "README.md").read_text()
     assets = re.findall(r'<img\b[^>]*\bsrc="([^"]+)"', readme)
     assets += re.findall(r"!\[[^\]]+\]\(([^)]+)\)", readme)
+    prefix = f"https://raw.githubusercontent.com/{REPOSITORY}/v{version}/"
+    if not all(name.startswith(prefix+"docs/screenshots/") for name in assets):
+        raise ValueError("Pin screenshots to the public release")
+    assets = [name.removeprefix(prefix) for name in assets]
     for name in assets:
         path = (root / name).resolve()
         if not path.is_relative_to(root.resolve()) or not path.is_file():

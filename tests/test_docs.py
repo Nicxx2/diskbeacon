@@ -285,6 +285,10 @@ class DocumentationTests(unittest.TestCase):
         for path in ("README.md","DOCKERHUB.md"):
             page = (ROOT/path).read_text().splitlines()
             self.assertNotIn(build, page)
+            self.assertEqual(page.count("docker compose exec diskbeacon /diskbeacon -pair-code"), 1)
+            self.assertEqual(page.count("docker compose up -d --wait"), 1)
+            page = (ROOT/"tests/fixtures/manual"/path).read_text().splitlines()
+            self.assertNotIn(build, page)
             self.assertEqual(page.count("docker compose pull diskbeacon"), 1)
             self.assertEqual(page.count("docker compose up -d --wait"), 1)
         dockerfile = (ROOT/"Dockerfile").read_text()
@@ -302,11 +306,55 @@ class DocumentationTests(unittest.TestCase):
         from pathlib import Path
         import tempfile
         import shutil
+        version, yaml = docs.public_install(docs.ROOT)
+        image = "nicxx2/diskbeacon:"+version
+        self.assertEqual(yaml.count("image: "+image+"\n"), 2)
+        self.assertNotIn("${", yaml)
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            for name in ("compose.yaml", "compose.hub.yaml", "CHANGELOG.md"):
+                shutil.copyfile(docs.ROOT/name, root/name)
+            release = "docs/releases/"+version
+            shutil.copytree(docs.ROOT/release, root/release)
+            pages = [root/name for name in ("README.md", "DOCKERHUB.md")]
+            original = (docs.ROOT/"README.md").read_text()
+            for page in pages:
+                page.write_text(original)
+                check_compose(original, yaml)
+            self.assertEqual(docs.public_install(root), (version, yaml))
+            for page in pages:
+                with self.assertRaises(ValueError):
+                    page.write_text(original+"drift")
+                    docs.public_install(root)
+                page.write_text(original)
+            for before, after in ((image, "diskbeacon:local"), ("/portainer.html)", "/missing.html)"),
+                                  ("/raw/v"+version+"/", "/raw/main/"), ("/v"+version+"/docs/screenshots/", "/main/docs/screenshots/"),
+                                  ("docker pull "+image, "docker pull nicxx2/diskbeacon"), ("create_host_path: false", "create_host_path: true"),
+                                  ("-pair-code", "-setup-code"), ("18787:8787", "8787:8787"), ("-setup-volume", "-setup-sha256")):
+                with self.subTest(before=before):
+                    self.assertIn(before, original)
+                    for page in pages:
+                        page.write_text(original.replace(before, after))
+                    with self.assertRaises(ValueError):
+                        docs.public_install(root)
+            for page in pages:
+                page.write_text(original)
+            for bad in ("latest", "v"+version, "0.1.0-dev", "999.0.0", "0.2.1-rc.1"):
+                with self.subTest(tag=bad), self.assertRaises(ValueError):
+                    (root/release/"compose.yaml").write_text(yaml.replace(image, "nicxx2/diskbeacon:"+bad, 1))
+                    docs.public_install(root)
+
+    def test_legacy_quick_start(self):
+        from scripts import docs
+        from pathlib import Path
+        import tempfile
+        import shutil
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
             for name in ("README.md", "DOCKERHUB.md", "compose.yaml", "compose.hub.yaml", "CHANGELOG.md"):
-                shutil.copyfile(docs.ROOT/name, root/name)
-            version, yaml = docs.public_install(root)
+                source = docs.ROOT if name in ("compose.hub.yaml", "CHANGELOG.md") else docs.ROOT/"tests/fixtures/manual"
+                shutil.copyfile(source/name, root/name)
+            version, yaml = docs.legacy_install(root, root)
             image = "nicxx2/diskbeacon:" + version
             self.assertIn("image: "+image+"\n", yaml)
             self.assertIn("pull_policy: missing", yaml)
@@ -325,19 +373,19 @@ class DocumentationTests(unittest.TestCase):
                             original.replace("127.0.0.1:8787:8787", "8787:8787")):
                     with self.subTest(page=file), self.assertRaises(ValueError):
                         (root/file).write_text(bad)
-                        docs.public_install(root)
+                        docs.legacy_install(root, root)
                 (root/file).write_text(original)
             hub = root/"DOCKERHUB.md"
             body = hub.read_text()
             for wrong in ("../", "https://raw.githubusercontent.com/example/local/v0.0.1/"):
                 hub.write_text(body.replace(f"https://raw.githubusercontent.com/{docs.REPOSITORY}/v{version}/", wrong))
                 with self.assertRaises(ValueError):
-                    docs.public_install(root)
+                    docs.legacy_install(root, root)
             hub.write_text(body)
             for bad in ("latest", "v"+version, "0.1.0-dev", "999.0.0"):
                 with self.subTest(tag=bad), self.assertRaises(ValueError):
                     (root/"compose.yaml").write_text(yaml.replace(image, "nicxx2/diskbeacon:"+bad))
-                    docs.public_install(root)
+                    docs.legacy_install(root, root)
 
     def test_optimized_checks_refused(self):
         for script in ("scripts/clients.py","tests/browser.py","scripts/check.py"):

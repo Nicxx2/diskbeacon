@@ -2,6 +2,18 @@
 
 The original checkpoints used Linux AMD64 with Go 1.26.12, Python 3.12 and Chromium through Playwright 1.62.0. Client tests used isolated simulations or disposable real clients with synthetic data. Application details in [README](../README.md) and test IDs in [TESTING](TESTING.md).
 
+## 0.2.1 release
+
+[Release verification](https://github.com/Nicxx2/diskbeacon/actions/runs/52302413806) passed for [v0.2.1](https://github.com/Nicxx2/diskbeacon/tree/v0.2.1) at `e7f4f4c2a5c794d7d215e9959e5a3300f0cdbcd7`. The two independent public pulls passed before promotion. On 2026-12-28 both `0.2.1` and `latest` matched the verified index and the two platform manifests. The `0.2.0` tag retained its [earlier digest](#020-release).
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Index | `f989288cfdd5ac1482eb21e37faf2d1555048a157a07d7c5782509238254376f` |
+| Linux AMD64 | `66b4ff9509f3ceefeed53c3791e6dc7c80a607e5a49363667f7d30a12ead93ec` |
+| Linux ARM64 | `474b7159d4c577b3b12d1d878e0d25611e3dbb58c8298ab6811ad3af127e6bc1` |
+
+The downloaded bundle passed all 21 checksums. The seven installation files matched the release render. Both executable hashes matched the [CycloneDX inventory](releases/0.2.1/sbom.cdx.json) and independent builds from the source ZIP. See the [installation stack](releases/0.2.1/compose.yaml) and [qualification scope](QUALIFICATION.md).
+
 ## 0.2.1 release candidate
 
 [Tag v0.2.1-rc.1](https://github.com/Nicxx2/diskbeacon/tree/v0.2.1-rc.1) points to `7eef97e9cc74188a63e5db502a4a4bdf4e4aeac8`. The [release workflow](https://github.com/Nicxx2/diskbeacon/actions/runs/52290075932) verified the tag, built the two Linux images, published the version and pulled both platforms. Stable promotion was skipped. The published index and both manifests matched the verified bundle.

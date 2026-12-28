@@ -1,276 +1,164 @@
-<p align="center">
-  <img src="internal/beacon/web/icon.svg" width="72" alt="">
-</p>
+# DiskBeacon
 
-<h1 align="center">DiskBeacon</h1>
-<p align="center"><strong>How much room is left? What filled up since yesterday?</strong></p>
-<p align="center">A self-hosted storage dashboard for your Linux home server, NAS or VPS.</p>
+**Running low on space?** DiskBeacon shows how much space is left on your Linux server, which folders grew and when to act.
 
-[Start with Portainer](#portainer) · [Setup guide](docs/GUIDE.md) · [Changelog](CHANGELOG.md)
+![Storage dashboard with 84 GB free on Data NVMe and a graph of available space](https://raw.githubusercontent.com/Nicxx2/diskbeacon/v0.2.1/docs/screenshots/overview.png)
 
-> **Source 0.2.1** · [Setup and upgrades](docs/GUIDE.md#diskbeacon-021). The installation below uses the verified 0.2.0 image.
+*Example dashboard with sample data.*
 
-> **Release 0.2.0** · Linux AMD64 and ARM64 · [Docker Hub tags](https://hub.docker.com/r/nicxx2/diskbeacon/tags)
-
-![DiskBeacon shows 84 GB free on Data NVMe, two other drives and the available space graph](docs/screenshots/overview.png)
-
-*Example dashboard with sample readings.*
-
-**Monitor storage on its own.** Choose drives, compare free space over time and scan shared folders on demand. Add phone alerts or download protection when you need them.
-
-**Already running DiskBeacon?** [Upgrade your existing stack](docs/GUIDE.md#upgrading-an-earlier-install). Back up the stopped state including keys, keep your project, volumes, drive IDs and paths, and update the image on both services if you use the reader.
+| In the dashboard | What you can do |
+| --- | --- |
+| Drives | Choose what to monitor. Tap the graph to compare readings. |
+| Files | Scan shared folders on demand and see what grew. |
+| Alerts | Set limits per drive and optionally send alerts to your phone with ntfy. |
 
 ## Portainer
 
-**[Download the offline setup page](https://github.com/Nicxx2/diskbeacon/raw/v0.2.0/docs/releases/0.2.0/portainer.html)** · Automatic drive discovery for a new [standalone Docker stack on Linux](docs/GUIDE.md#automatic-discovery-in-portainer).
+> **Release 0.2.1** · Fresh installations only.
 
-Save the link above as `portainer.html` and open the file in your browser. If you see source code, go back and use **Save link as** or **Download link**. **Keep the setup tab open.** Reloading it generates a different private code.
+**Already installed?** [Upgrade your existing stack](https://github.com/Nicxx2/diskbeacon/blob/v0.2.1/docs/GUIDE.md#upgrading-an-earlier-install). Stop it and back up the state volume and keys first. Keep the same project, state volume, mounts and drive IDs. Update both image versions together if you use the reader.
 
-1. **Choose access.** On the server, keep the default. For a phone or another computer on your private network, choose **On my trusted home network**. This opens unencrypted HTTP on all interfaces. Keep it off the public internet.
-2. **Choose storage.** Under **Storage**, uncheck any missing or private folders. Uncheck all three to see just the system drive’s capacity. For other mounted storage, open **NAS & custom locations**.
-3. **Deploy.** Choose **Copy stack YAML**. In Portainer, open **Stacks → Add stack → Web editor**, name your stack, paste the YAML and select **Deploy the stack**.
-4. **Create your admin account.** Open `http://YOUR-SERVER:18787` using your server’s LAN address, or `http://127.0.0.1:18787` on the server. Return to the original tab, select **Copy setup code**, then paste it into DiskBeacon.
-5. **Pick your drives.** Name your server, select the drives to watch, choose **Monitor selected** and turn on warnings only where you want them. You can also skip this and use **Overview → Manage drives** later.
+**Trusted LAN only.** Use standalone Docker on Linux AMD64 or ARM64 with port `18787` free. This opens unencrypted HTTP on all interfaces, including IPv6 where enabled. Keep it off the public internet.
 
-That completes setup. [Manual Docker Compose](#docker-compose) is an alternative for fixed paths.
+The isolated reader gets read-only access to `/mnt`, `/media` and `/srv`. Check that these folders, `/etc/os-release` and `/proc/1/mountinfo` exist. Only share folders the reader may access. For other paths, use **Custom storage** below. Missing folders stop deployment. Use Linux 5.12 or newer to keep nested mounts read-only.
 
-**Adding a drive?** Mount it under a shared folder. Check **Manage drives** after ten minutes or choose **Refresh**. Storage outside those folders needs a stack edit. The isolated reader has read-only access to the folders you share.
+**1. Paste once.** Open **Stacks → Add stack → Web editor**. Name the stack, paste everything below, restrict access to administrators and choose **Deploy the stack**.
 
-**Want folder reports?** For system drive folders, open **NAS & custom locations**, share the data folders and select **System drive → Allow shared folder scans** before copying the YAML. In DiskBeacon, enable **Allow folder scans** for each local drive you want to scan. Network shares support capacity checks only.
+```yaml
+# Fresh Linux stacks on a trusted LAN only. Port 18787 opens on all interfaces.
+# Only the isolated reader sees /mnt, /media and /srv. Review their contents before sharing.
+services:
+  reader:
+    image: nicxx2/diskbeacon:0.2.1
+    pull_policy: missing
+    command: ["-host-reader", "-refresh-mounts", "-folder-insights", "-system-folders"]
+    user: "65532:65532"
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "/diskbeacon", "-reader-health"]
+      interval: 30s
+      timeout: 4s
+      retries: 3
+    volumes:
+      - reader_link:/data
+      - type: bind
+        source: /proc/1/mountinfo
+        target: /inventory
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /etc/os-release
+        target: /sources/system
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /mnt
+        target: /sources/mnt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /media
+        target: /sources/media
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /srv
+        target: /sources/srv
+        read_only: true
+        bind:
+          create_host_path: false
+  diskbeacon:
+    image: nicxx2/diskbeacon:0.2.1
+    pull_policy: missing
+    depends_on: [reader]
+    command: ["-host-discovery", "-setup-volume", "/pairing/private", "-data", "/data/state", "-listen", "0.0.0.0:8787"]
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    ports: ["18787:8787"]
+    volumes:
+      - diskbeacon_state:/data
+      - setup:/pairing
+      - type: volume
+        source: reader_link
+        target: /reader
+        read_only: true
+        volume:
+          nocopy: true
+volumes:
+  diskbeacon_state:
+  reader_link:
+  setup:
+```
+
+**2. Create your account.** Open `http://YOUR-SERVER:18787` using your server’s LAN address. In Portainer, open **Volumes → Browse** on the volume ending in `_setup`. Download `private/setup.txt`, choose **Use file** in DiskBeacon and create your admin account. Delete the download.
 
 <details>
-<summary><strong>📸 Find the folder that grew, adjust drive rules, and see the phone layout</strong></summary>
+<summary>No Browse button or expired code?</summary>
 
-### What changed overnight?
+**No Browse button?** Open **diskbeacon → Console → Use custom command** in Portainer. Set **User** to `65532:65532`, run `/diskbeacon -pair-code` and paste the result into **Setup code**. Keep it private.
 
-Run **Scan folders**. After two comparable scans, sort by **Change**. In this example, Photos is the largest folder, but Backups grew by **58 GB**. That’s where to look first.
-
-![Folder results sorted by growth with Backups up 58 GB and Temporary down 3 GB](docs/screenshots/folders.png)
-
-### Give each drive its own limits
-
-Use percentages on a small drive and GB on your big archive. Set the recovery wait so one brief rise in free space won’t clear the alert too early.
-
-![Drive rules with separate warning, critical and recovery thresholds and a five-minute wait](docs/screenshots/rules.png)
-
-### From first sign-in to a quick check on your phone
-
-<p align="center">
-  <a href="docs/screenshots/setup.png"><img src="docs/screenshots/setup.png" width="46%" alt="Create the first local administrator with a one-time setup code"></a>
-  <a href="docs/screenshots/phone.png"><img src="docs/screenshots/phone.png" width="34%" alt="Dark mode storage warning on a phone with drive selector and capacity gauge"></a>
-</p>
+**Code expired?** The code lasts 15 minutes from startup. If setup was interrupted, try signing in first. Restart just the unclaimed **diskbeacon** container and get a new code.
 
 </details>
 
-## ⚡ At a glance
+**3. Choose your drives.** Name your server, tap **Choose drives**, tick the drives you want and tap **Monitor selected**. You can also choose **Decide later**. If no drives are ready, choose **Open dashboard**. Return to **Overview → Manage drives** at any time. Warnings and folder scans start off.
 
-| You want to… | DiskBeacon helps you… |
-| --- | --- |
-| Catch a full disk early | Check free space, reserved blocks and free inodes. See when the last reading was taken. |
-| Know when a drive disappears | Spot missing, changed or stale storage and review recent incidents. |
-| Find what grew | Explore large folders and files in a scan. Compare two points on the free-space graph or check daily highs and lows for up to a year. |
-| Keep routine checks light | Check filesystem counters every 30 seconds by default. Folder scans run only when you ask. |
-| Get a phone alert | Add **ntfy** on its own. Alerts identify the server and drive that need attention. |
-| Keep files safe | Mount only the folders you choose, read-only. DiskBeacon never deletes, moves or tidies your files. |
+## On the website
 
-Storage monitoring works by itself. No cloud account, external scripts or download clients required.
+- **Overview** shows space and history. Newly mounted drives under shared folders are checked about every 10 minutes. Use **Refresh** to check sooner.
+- **What’s using space?** lets you allow scans, then scan all eligible folders or choose a few. The system drive covers shared folders only. Network storage supports capacity checks.
+- **Rules** controls low-space warnings per drive. **Connections** is optional. Add ntfy, qBittorrent or SABnzbd when you need them. New clients start in monitor-only mode.
 
 <details>
-<summary><strong>🧪 Try it without configuring a drive</strong></summary>
+<summary>See setup and folder results</summary>
 
-[Build an offline tour](docs/GUIDE.md#try-it-locally) with sample data. Try the controls and reload to reset everything.
+![Choose which detected drives to monitor on a phone](https://raw.githubusercontent.com/Nicxx2/diskbeacon/v0.2.1/docs/screenshots/choose-drives.png)
 
-For a real local reading on Linux AMD64 or ARM64, run `sh try-local.sh` from the extracted directory. The launcher creates a temporary folder with sample files, prints the setup-code command and starts the [local dashboard](http://127.0.0.1:8787). Each run starts a fresh trial. Stop with Ctrl+C.
+![Folders sorted by change between two comparable scans](https://raw.githubusercontent.com/Nicxx2/diskbeacon/v0.2.1/docs/screenshots/folders.png)
 
 </details>
 
 <details>
-<summary><strong>Optional download protection</strong></summary>
+<summary>Custom storage, NAS and private access</summary>
 
-### Will the next download fit?
-
-Run **qBittorrent**, **SABnzbd** or both. When they share a disk, DiskBeacon gives them a single budget. If a 75 GB download has 3 TB free at its destination but only 18 GB left in its temporary budget, it waits. The dashboard shows **57 GB short** on the drive that matters. Smaller jobs can still get through.
-
-This experimental feature is off by default. **Dry run** previews holds. **Pause only** stops eligible downloads under pressure. **Auto queue** also submits trusted `.torrent` and `.nzb` files queued in DiskBeacon after a stable fit. These modes leave restarts to you. Keep the original files and native space limits.
-
-**Want hands-off recovery?** On [dedicated private Linux clients](docs/PROTECTION.md#private-automatic-recovery), **Auto pause & resume** can restart a download DiskBeacon paused in this session after every affected drive recovers. Choose **Keep paused** to override it. Leave this option off if you or another app use the native controls. Neither client identifies who last paused a job.
-
-**After a restart**, check the native queue first. DiskBeacon remembers waiting items without storing their files. Re-enable Auto queue and choose **Reattach original** or **Forget receipt**. The discovery stack can observe queues. Commands require a [verified child mount](docs/PROTECTION.md#protecting-a-docker-mount).
-
-<details>
-<summary><strong>See both queues and configure protection</strong></summary>
-
-![Protection panel showing the staging drive 57 GB short, the final drive with 3 TB available and a smaller job continuing](docs/screenshots/protection.png)
-
-This screenshot uses sample jobs. **An empty download queue can still mean a busy drive.** While SABnzbd repairs or unpacks files, DiskBeacon shows why both clients are waiting. New starts need a fresh space check once processing finishes. If either client leaves out a job identity, new starts and restarts on shared drives wait for complete readings. Jobs on independent drives can still proceed.
-
-Working on an SSD and finishing on a hard drive? Start with the [two-drive example](protection.split.example.json). Shared paths on the same filesystem still count against one budget. Existing SABnzbd jobs can use explicit repair and unpack allowances. DiskBeacon submits new NZBs with those options off. Read the [supported versions, limits and setup instructions](docs/PROTECTION.md) before enabling controls. Curious how we test it? The [offline transfer lab](docs/TESTING.md#phase-8-transfer-lab) uses a local torrent peer, a local news server and deliberately damaged sample files.
-
-</details>
-
-</details>
-
-## 🔔 Want a heads-up on your phone?
-
-Choose **Connections → Add connection → ntfy**. Select the drives and events you care about. Test the connection and send a test notification. Once it arrives, save the connection. You can use ntfy on its own.
-
-<details>
-<summary><strong>More drives, optional connections and troubleshooting</strong></summary>
-
-- [Add multiple drives or bring your existing configuration](docs/GUIDE.md#docker-with-a-configuration-file).
-- [Understand capacity, missing mounts and partial scans](docs/GUIDE.md#reading-the-dashboard).
-- [Back up and restore your installation](docs/GUIDE.md#backup-and-recovery).
-- [Keep download connections in monitor mode](docs/GUIDE.md#optional-connections) to review estimates without sending commands.
-
-</details>
-
-<details>
-<summary><strong>Release highlights</strong></summary>
-
-### What’s new
-
-**In 0.2** · [Set up a new Linux stack in Portainer](docs/GUIDE.md#automatic-discovery-in-portainer). Pick drives in the browser and skip warnings on any you just want to watch. When you mount a drive under a shared location, check **Manage drives** for a new arrival.
-
-Tap the graph to compare two saved readings. Choose a day, week, month or year. Open a folder in a completed scan to see which of the largest files it contains. The system drive only shows folders you shared for scanning.
-
-**Trying DiskBeacon for the first time?** Start with storage alone. Add ntfy for alerts, or connect a download client to preview which jobs fit. On shared storage, an unidentified queue entry now blocks new starts and restarts for both clients until the queue is complete and capacity is stable again. [Read the release notes](CHANGELOG.md).
-
-<details>
-<summary><strong>More changes in the 0.1 series</strong></summary>
-
-A drive warning can change while your ntfy server is offline. DiskBeacon now keeps the latest pending alert for each drive. If a download client’s credentials change, DiskBeacon checks the other clients sharing that storage again before sending a command.
-
-Corrected the clock on your NAS? You can scan again without waiting for the old timestamp to pass. If your list of [download exclusions fills up](docs/PROTECTION.md#when-the-exclusion-list-is-full), DiskBeacon shows how to make room. It keeps exclusions for job identities it can still match in your saved queues.
-
-Lost contact while editing drive rules? DiskBeacon marks the readings offline and keeps your draft for that drive. Large queues now have **Previous jobs** and **Next jobs** so you can reach every decision.
-
-An interrupted sign-in now has a retry button. The [backup and recovery guide](docs/GUIDE.md#backup-and-recovery) covers restoring a stopped Docker backup into a separate volume. See [qualification limits](docs/EVIDENCE.md#010-release-scope) before enabling controls on a NAS.
-
-</details>
-
-**Before upgrading**, keep your original project name, volume, configuration and a stopped backup. Omit unused settings instead of setting individual flags or paths to JSON `null`. Keep credentials outside monitored folders. [Read the upgrade notes](docs/GUIDE.md#upgrading-an-earlier-install).
-
-<details>
-<summary><strong>Earlier development highlights</strong></summary>
-
-Keyboard focus now stays with an open help section when a drive refreshes. The chart and form borders have stronger contrast. Repeated actions identify the client or download they affect. Signing out clears private views across tabs when browser storage is available.
-
-**Before upgrading**, make sure optional credentials are direct files outside monitored paths. A failed connection retest now requires a fresh successful test before saving. See the [security and accessibility review](docs/SECURITY-ACCESSIBILITY.md) for all changes and known limits.
-
-If DiskBeacon finds signs of an existing installation but the database is gone, it now stops before setup. A [recovery rehearsal](docs/QUALIFICATION.md) caught a settings change that could disappear after a sudden shutdown. The updated build preserved that change on reboot. [Check the upgrade steps](docs/GUIDE.md#upgrading-an-earlier-install) before switching builds.
-
-If a drive stops responding, DiskBeacon keeps its last good reading and waits for stable checks when it returns. Interrupted folder scans now keep the last complete comparison. The [workload tests](docs/TESTING.md#phase-9-workloads-and-recovery) exercise a million files, drive failures and two busy download queues.
-
-Earlier work added shared download budgets, selective holds, first-run admin setup, one-drive Compose, drive rules, a capacity chart, incident history, folder growth comparisons, ntfy alerts and read-only download estimates. [See the changelog](CHANGELOG.md) for all changes and [the roadmap](ROADMAP.md) for work in progress.
-
-</details>
+[Download the offline setup page](https://github.com/Nicxx2/diskbeacon/raw/v0.2.1/docs/releases/0.2.1/portainer.html) for local-only access or specific shared paths. Keep the page open. Use **Copy stack YAML**, then **Copy setup code** from the same tab. This separate setup uses the builder’s code. A web setting cannot grant access beyond Docker’s read-only shares. See [custom storage](https://github.com/Nicxx2/diskbeacon/blob/v0.2.1/docs/GUIDE.md#nas-and-custom-locations).
 
 </details>
 
 ## Docker Compose
 
-**Manual setup only.** Use this alternative for fixed paths on a Linux host with terminal access. If you already deployed the generated Portainer stack on port `18787`, you’re done.
-
 <details>
-<summary><strong>Show manual YAML, storage paths and terminal commands for port 8787</strong></summary>
+<summary>Manual setup and native Linux</summary>
 
-**Manual examples without an `.env` file** · [One drive](https://github.com/Nicxx2/diskbeacon/raw/v0.2.0/docs/releases/0.2.0/compose.one-drive.yaml) · [Two drives](https://github.com/Nicxx2/diskbeacon/raw/v0.2.0/docs/releases/0.2.0/compose.two-drives.yaml)
-
-Save your choice as `compose.yaml` in a new directory. Edit the quoted paths at the top, then **skip to step 3**. Check that the right drives are mounted and readable by UID 65532. Never share `/` or DiskBeacon’s private state. In the two-drive example, the networkless `prepare` helper writes the settings and exits. This is expected.
-
-**One drive with an `.env` file**
-
-The following example monitors one folder and its filesystem. It requires an existing host path, uses port `8787` on the server only and stores the account and history in a named volume. It does not discover drives.
-
-**1. Choose a folder.** In a new project directory, create a file named `.env` with this one line. Replace the example with an existing absolute path on the Docker host. Check that the right drive is mounted and UID 65532 can read and traverse the folder. Never use `/` or a directory containing DiskBeacon’s private state.
-
-```dotenv
-BEACON_STORAGE=/srv/archive
-```
-
-**2. Save this manual single-drive YAML as `compose.yaml`** beside `.env`. You can leave the server and drive names at their defaults or set `BEACON_SERVER` and `BEACON_DRIVE` in the same file.
-
-```yaml
-services:
-  diskbeacon:
-    image: nicxx2/diskbeacon:0.2.0
-    pull_policy: missing
-    command:
-      - -single-volume
-      - /storage/data
-      - -server
-      - "${BEACON_SERVER:-Home NAS}"
-      - -drive
-      - "${BEACON_DRIVE:-Data}"
-      - -data
-      - /data/state
-      - -listen
-      - "0.0.0.0:8787"
-    ports:
-      - "127.0.0.1:8787:8787"
-    volumes:
-      - diskbeacon_state:/data
-      - type: bind
-        source: "${BEACON_STORAGE:?Set BEACON_STORAGE to an existing absolute storage path}"
-        target: /storage/data
-        read_only: true
-        bind:
-          create_host_path: false
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    restart: unless-stopped
-
-volumes:
-  diskbeacon_state:
-```
-
-**3. Start DiskBeacon.** Run these commands in the project directory with a recent Docker Compose v2. The last command prints the one-time setup code for a new installation.
+For the stack above, save the YAML as `compose.yaml` in a fresh directory, then run these commands interactively.
 
 ```sh
 docker compose config -q
-docker compose pull diskbeacon
 docker compose up -d --wait
-docker compose exec diskbeacon /diskbeacon -data /data/state -setup-code
+docker compose exec diskbeacon /diskbeacon -pair-code
 ```
 
-**4. Create your administrator account.** Open [http://127.0.0.1:8787](http://127.0.0.1:8787) on the Docker host. Paste the code, choose a username and set a password of 12 to 128 characters. Keep the code and password out of YAML, stack variables and logs.
+Open [DiskBeacon on the server](http://127.0.0.1:18787) and paste the one-time code. See the [installation guide](https://github.com/Nicxx2/diskbeacon/blob/v0.2.1/docs/GUIDE.md) for SSH, persistent state, manual mappings and native Linux.
 
-**Using a remote NAS or VPS?** The port is private to the server. On your computer, replace `user@your-nas` with your SSH login and run the following command. Leave it running and open the same local link on your computer. Keep this HTTP port off the public internet.
+[One drive](https://github.com/Nicxx2/diskbeacon/raw/v0.2.1/docs/releases/0.2.1/compose.one-drive.yaml) · [Two drives](https://github.com/Nicxx2/diskbeacon/raw/v0.2.1/docs/releases/0.2.1/compose.two-drives.yaml)
 
-```sh
-ssh -N -L 8787:127.0.0.1:8787 user@your-nas
-```
-
-If setup loses the connection, choose **Retry dashboard** to check your session. **If a previous installation asks for a new administrator, stop and check the original project and state volume.** Keep both when updating. If **Retry sign out** appears, the dashboard is hidden but the session may still be active. Retry before leaving a shared device.
-
-**Using this manual YAML in Portainer?** Set `BEACON_STORAGE` under **Environment variables** to the existing host folder and deploy. Find the container name in Portainer. Replace `CONTAINER_NAME` in the command below, run it on the Docker host and follow step 4. The image has no interactive shell.
+To pull this exact image separately
 
 ```sh
-docker exec CONTAINER_NAME /diskbeacon -data /data/state -setup-code
-```
-
-**Only need the image?** Step 3 already pulls this version. To pull it separately, run the following command.
-
-```sh
-docker pull nicxx2/diskbeacon:0.2.0
+docker pull nicxx2/diskbeacon:0.2.1
 ```
 
 </details>
 
-<details>
-<summary><strong>Adding another drive to an existing Compose installation</strong></summary>
-
-**Adding a second drive?** If you use ntfy or download clients, keep your advanced configuration. For the one-drive quick start, stop DiskBeacon and back up the state volume first. Switch to the two-drive file. Keep the same project, volume, first drive path and ID `data`. Carry over your custom labels and run `docker compose up -d --force-recreate --wait`. Sign in with your existing account.
-
-**Adding a third drive?** In the two-drive file, copy the `x-backup` line, its read-only bind and its entry in `Volumes`. Use a unique name like `media` in place of `backup` in all three copies, including `&media`, `*media` and `/storage/media`. Set the new host path and display name. Separate the last two entries with a comma. Keep existing IDs and paths unchanged. Validate and recreate the container after backing up.
-
-</details>
-
-## Development
-
-[Build and test locally](docs/GUIDE.md#development) · [Agent instructions](AGENTS.md) · [Test register](docs/TESTING.md) · [Verification results](docs/EVIDENCE.md) · [Release guide](docs/RELEASES.md) · [Docker Hub overview](DOCKERHUB.md)
-
-[Contribute](CONTRIBUTING.md) · [Report a security issue privately](SECURITY.md)
-
-DiskBeacon is licensed under the [Apache License 2.0](LICENSE). Included dependencies retain their [own licences and notices](THIRD_PARTY_NOTICES.txt).
+[Setup and troubleshooting](https://github.com/Nicxx2/diskbeacon/blob/v0.2.1/docs/GUIDE.md) · [Download protection](https://github.com/Nicxx2/diskbeacon/blob/v0.2.1/docs/PROTECTION.md) · [Changelog](https://github.com/Nicxx2/diskbeacon/blob/v0.2.1/CHANGELOG.md)
