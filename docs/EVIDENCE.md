@@ -2,6 +2,18 @@
 
 The original checkpoints used Linux AMD64 with Go 1.26.12, Python 3.12 and Chromium through Playwright 1.62.0. Client tests used isolated simulations or disposable real clients with synthetic data. Application details in [README](../README.md) and test IDs in [TESTING](TESTING.md).
 
+## 0.2.1 release candidate
+
+[Tag v0.2.1-rc.1](https://github.com/Nicxx2/diskbeacon/tree/v0.2.1-rc.1) points to `7eef97e9cc74188a63e5db502a4a4bdf4e4aeac8`. The [release workflow](https://github.com/Nicxx2/diskbeacon/actions/runs/52290075932) verified the tag, built the two Linux images, published the version and pulled both platforms. Stable promotion was skipped. The published index and both manifests matched the verified bundle.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Index | `a32c8820bb10dec8ca83331f79dfbc1788af1f925bbde15316697f01b1d0a736` |
+| Linux AMD64 | `42adcfbdb526d87916ae49f355ef70fe10457c7e75a66069eb73417824326303` |
+| Linux ARM64 | `8e69de27040e868c909faceeefc884bf0536b21cc266a847a5d639bf1c7e1e45` |
+
+The downloaded bundle passed all 21 checksums. Both executable hashes matched fresh builds from the source ZIP. The [local qualification scope](QUALIFICATION.md) distinguishes emulation, public pulls and physical hardware tests.
+
 ## 0.2.1 development · Phase 8
 
 S76 reproduced a rejected setup directory losing its old code when the reader encountered the code first. It also exposed unchecked marker entries. All seven directory cases passed after validating the whole listing before rotation. D44 reproduced staging into unrelated files or through a linked output directory. With the new destination check, two fresh runs produced matching checksums for each sample version. These checks used private fixtures. They do not establish registry state, hardware compatibility or approval for a release.
@@ -44,7 +56,7 @@ U52 exercised the phone picker, cancellation, retry and saved versus broader act
 
 The unchanged phase 2 checker passed. A separate expectation for a safe share beside an unrelated ambiguous mount failed in S67 and S68. The recovery view also lacked a direct explanation. [S73, S74, F16, F17 and U51](TESTING.md#021-phase-3) check the narrower decision, stale replies, explicit consent and interrupted walks. F16 caught an old report reappearing after the shared tree returned. Losing verification now discards the report and its comparison snapshot.
 
-In an isolated Linux guest the unchanged [development stack](GUIDE.md#one-paste-local-preview) ran under Portainer CE 2.33.6 with synthetic files. An unrelated stacked mount limited discovery. On the phone layout, granting permission started no scan. Scanning all shares and then a selection returned the expected files. Recreating each service, both together and restarting the guest Docker daemon preserved the monitor and history. D40 separately checked custom shares and a new mount inside one of them. The old selection failed, the earlier report disappeared and capacity remained available.
+In an isolated Linux guest the unchanged [development stack](GUIDE.md#one-paste-setup) ran under Portainer CE 2.33.6 with synthetic files. An unrelated stacked mount limited discovery. On the phone layout, granting permission started no scan. Scanning all shares and then a selection returned the expected files. Recreating each service, both together and restarting the guest Docker daemon preserved the monitor and history. D40 separately checked custom shares and a new mount inside one of them. The old selection failed, the earlier report disappeared and capacity remained available.
 
 A populated 0.1.0 upgrade exposed a report format change in a draft. The cooldown now uses existing server timestamps. The previous report comparison passed on AMD64 and emulated ARM64. D11 passed from both 0.1.0 and 0.2.0 on those targets.
 
@@ -56,7 +68,7 @@ A follow-up [S70 and S77 check](TESTING.md#021-phase-2) held the mount details c
 
 The previous build passed its unchanged checks. A separate expectation for automatic recovery after the reader was recreated timed out. S67 still requires confirmation with that weak evidence. [S70–S72](TESTING.md#021-phase-2) use real sockets and SQLite with synthetic mount tables, readings and kernel generations. Tests distinguish a new bind from a changed host mount and reject delayed evidence. Interrupted binding saves preserve the earlier choice.
 
-The [development stack](GUIDE.md#one-paste-local-preview) was pasted unchanged into Portainer CE 2.33.6. A disposable Linux ARM64 guest under emulation ran standalone Docker 26.1.5 with a virtual ext4 system disk. Recreating the reader alone, the web service alone and both retained the selected monitor and its history. The claim worked through Agent volume browsing and the direct Docker console. This evidence covers a virtual disk and local builds. Physical devices, production systems and native ARM64 remain outside this check.
+The [development stack](GUIDE.md#one-paste-setup) was pasted unchanged into Portainer CE 2.33.6. A disposable Linux ARM64 guest under emulation ran standalone Docker 26.1.5 with a virtual ext4 system disk. Recreating the reader alone, the web service alone and both retained the selected monitor and its history. The claim worked through Agent volume browsing and the direct Docker console. This evidence covers a virtual disk and local builds. Physical devices, production systems and native ARM64 remain outside this check.
 
 Restarting the Docker daemon inside that guest also preserved the monitor and history. The reader-only recreation took 15–17 seconds to show fresh capacity in two trials. These are sample observations under emulation. In a separate networkless guest, the unprivileged probe read two cloned ext4 partitions on virtual disks. They had equal filesystem evidence and distinct Linux disk generations. A generation counter alone cannot prove physical identity.
 
@@ -68,7 +80,7 @@ The regression run caught a clock mismatch in simulated discovery ticks, an inco
 
 ## 0.2.1 development · Phase 1
 
-The [local preview](GUIDE.md#one-paste-local-preview) was exercised through Portainer CE 2.33.6 in Chromium against an isolated ARM64 Linux guest under emulation with standalone Docker 26.1.5. Both the Agent 2.33.6 and direct Docker endpoints saved the literal stack unchanged. The Agent offered volume browsing. A phone-sized browser selected the downloaded file and created an account. The setup file disappeared. Direct Docker had no Browse link. Its interactive custom console returned a usable code. Both services reached healthy status. The guest used the locally compiled program in a temporary scratch image.
+The [local preview](GUIDE.md#one-paste-setup) was exercised through Portainer CE 2.33.6 in Chromium against an isolated ARM64 Linux guest under emulation with standalone Docker 26.1.5. Both the Agent 2.33.6 and direct Docker endpoints saved the literal stack unchanged. The Agent offered volume browsing. A phone-sized browser selected the downloaded file and created an account. The setup file disappeared. Direct Docker had no Browse link. Its interactive custom console returned a usable code. Both services reached healthy status. The guest used the locally compiled program in a temporary scratch image.
 
 The guest published on IPv4 and IPv6. An occupied port failed, and two attempts with a missing bind both failed without creating it. A matching IPv6 loopback proxy allowed login. Changing the scheme at a TLS proxy failed the origin check. With the reader stopped, the UI identified unavailable discovery after refresh and recovered when it returned. Selecting a drive left warnings and scans off. The other profile could skip all drives. These were isolated tests, without a physical phone, native ARM board, external network or production data.
 

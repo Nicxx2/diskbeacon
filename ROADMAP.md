@@ -4,12 +4,12 @@
 
 ### 0.2.1 development plan
 
-The first candidate is [0.2.1-rc.1](docs/GUIDE.md#testing-021-rc1). Keep the public install on 0.2.0 until a replacement is verified. See the [release policy](docs/RELEASES.md). Each phase preserves the [full baseline](docs/BASELINE.md#run-at-each-phase-boundary) and adds permanent tests. Phase 8 reviews the local changes. Keep publication and any hardware or independent review decisions separate.
+[0.2.1-rc.1 passed release verification](docs/EVIDENCE.md#021-release-candidate). See [0.2.1 setup and upgrades](docs/GUIDE.md#diskbeacon-021) and the [release policy](docs/RELEASES.md). Each phase preserves the [full baseline](docs/BASELINE.md#run-at-each-phase-boundary) and adds permanent tests. Phase 8 reviews the local changes. Keep publication and any hardware or independent review decisions separate.
 
 | Phase | Goal | Evidence needed |
 | --- | --- | --- |
 | 0 | Reproduce and preserve the existing behaviour | [Reader, scan and saved-topic tests](docs/TESTING.md#021-phase-0) on disposable data |
-| 1 | [One standard Linux stack](docs/GUIDE.md#one-paste-local-preview), then setup in the website | [Private claim and Portainer checks](docs/TESTING.md#021-phase-1). The file flow needs Browse. Direct Docker has a manual console fallback. |
+| 1 | [One standard Linux stack](docs/GUIDE.md#one-paste-setup), then setup in the website | [Private claim and Portainer checks](docs/TESTING.md#021-phase-1). The file flow needs Browse. Direct Docker has a manual console fallback. |
 | 2 | [Recover after reader changes](docs/GUIDE.md#after-a-reader-restart) | [Continuity and review checks](docs/TESTING.md#021-phase-2). A replacement inherits no authority or history. |
 | 3 | Explain file access and narrow the scan blocker | [Scan access checks](docs/TESTING.md#021-phase-3) cover independent shares, missing access, incomplete evidence and recovery. |
 | 4 | Explore files and folders comfortably on a phone | [Explorer checks](docs/TESTING.md#021-phase-4) cover nested selection, saved scope, progress and growth within explicit read-only grants. |

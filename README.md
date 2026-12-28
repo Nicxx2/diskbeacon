@@ -8,7 +8,7 @@
 
 [Start with Portainer](#portainer) · [Setup guide](docs/GUIDE.md) · [Changelog](CHANGELOG.md)
 
-> **Candidate source 0.2.1-rc.1** · [Testing and upgrade notes](docs/GUIDE.md#testing-021-rc1). The installation below uses the verified stable image.
+> **Source 0.2.1** · [Setup and upgrades](docs/GUIDE.md#diskbeacon-021). The installation below uses the verified 0.2.0 image.
 
 > **Release 0.2.0** · Linux AMD64 and ARM64 · [Docker Hub tags](https://hub.docker.com/r/nicxx2/diskbeacon/tags)
 

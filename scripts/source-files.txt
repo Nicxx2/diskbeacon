@@ -55,6 +55,10 @@ docs/releases/0.2.0/sbom.cdx.json
 docs/releases/0.2.1-rc.1/compose.one-drive.yaml
 docs/releases/0.2.1-rc.1/compose.two-drives.yaml
 docs/releases/0.2.1-rc.1/portainer.html
+docs/releases/0.2.1/compose.one-drive.yaml
+docs/releases/0.2.1/compose.two-drives.yaml
+docs/releases/0.2.1/compose.yaml
+docs/releases/0.2.1/portainer.html
 docs/screenshots/choose-drives.png
 docs/screenshots/folders.png
 docs/screenshots/overview.png

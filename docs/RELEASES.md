@@ -16,9 +16,13 @@ See the [published tags](https://hub.docker.com/r/nicxx2/diskbeacon/tags), [0.2.
 
 Use patch for compatible fixes and minor for features. Before 1.0, advance the minor for a breaking change and flag required migration prominently. From 1.0, increment major for incompatible API, configuration, defaults or data changes. Reset lower components. Document compatibility for Compose, environment variables, API responses, stored state and automation policies.
 
+## 0.2.1 release review
+
+Check the stable proposal with `python3 -B scripts/release.py --tag v0.2.1 --previous v0.2.1-rc.1`. Compare the runtime source, deployment templates and build inputs with [the verified candidate](EVIDENCE.md#021-release-candidate). Confirm the [pasteable stack](releases/0.2.1/compose.yaml) matches the staged README. Verify both public platforms before changing the main quick start. Confirm the previous stable digest before requesting a separate promotion.
+
 ## 0.2.1 candidate review
 
-Run `python3 -B scripts/release.py --tag v0.2.1-rc.1 --previous v0.2.0` to check the proposed name locally. Review [the candidate notes](GUIDE.md#testing-021-rc1). Keep the published installation on 0.2.0. Verify the candidate’s two matching service pins, private first-run setup, populated upgrades and stopped rollback. A candidate is never eligible for stable promotion.
+Run `python3 -B scripts/release.py --tag v0.2.1-rc.1 --previous v0.2.0` to check the proposed name locally. Review [the candidate notes](GUIDE.md#testing-021-rc1). Keep public instructions on the last verified stable image. Verify the candidate’s two matching service pins, private first-run setup, populated upgrades and stopped rollback. A candidate is never eligible for stable promotion.
 
 ## 0.2 release review
 

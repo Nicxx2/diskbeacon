@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-28
+
+- For a fresh installation, paste the [Portainer stack](docs/releases/0.2.1/compose.yaml) once. Claim the first account with a private file or interactive console code. Choose drives and optional warnings in the browser. Review the shared folders and use a trusted network.
+- Recover eligible local drives after a reader restart. When the evidence changes, review the original drive or monitor a replacement separately. Folder access requires consent. The system drive shows only eligible shared folders.
+- See scan progress, open subfolders, select several locations and compare completed scans. A failed save keeps the last saved selection. Uncertain mount identity hides stale results.
+- Route ntfy alerts to up to eight named topics, test saved destinations and edit drive choices without retyping private values. Keep or replace qBittorrent and SABnzbd credentials. Changing the server or account requires new credentials.
+- **Upgrading from 0.2.0 or 0.2.1-rc.1?** [Back up the stopped installation and keys](docs/GUIDE.md#upgrading-an-earlier-install). Keep your existing project, mounts, volume and drive IDs. Change the image version on both services if using the reader. SQLite stays at schema 2. Restore the matching stopped backup, configuration and old image together to roll back.
+- The application matches [the verified candidate](docs/EVIDENCE.md#021-release-candidate) apart from the version.
+
 ## [0.2.1-rc.1] - 2026-12-28
 
 This release candidate is for testing. Check [Docker Hub tags](https://hub.docker.com/r/nicxx2/diskbeacon/tags) before pulling it. The stable installation remains on 0.2.0.
