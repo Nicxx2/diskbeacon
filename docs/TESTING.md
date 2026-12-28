@@ -8,7 +8,7 @@ Require `test_release_discovery`, `test_stable_discovery_copy` and the existing 
 
 ## Current baseline
 
-For the 0.2 development cycle, use the [preservation checklist](BASELINE.md) at every phase boundary. It includes the full local test matrix and the D28 procedure for comparing with a trusted 0.1.0 executable.
+Use the [preservation checklist](BASELINE.md) at every phase boundary. It includes the full local test matrix and the D28 procedure for comparing with a trusted 0.1.0 executable.
 
 Use the local setup in [the guide](GUIDE.md#development) and run `python3 -B scripts/check.py` from the project root. This is mandatory for each phase. The checker validates required files and links, release metadata, Python fixtures, Go formatting, verified and tidy modules, vet, coverage, required passing scenario names, the race detector, a built binary version and Chromium with a real ephemeral HTTP server. A missing application or skipped Go test fails the gate. There is no starter success path.
 
@@ -20,6 +20,137 @@ Use the local setup in [the guide](GUIDE.md#development) and run `python3 -B scr
 Only a tag push can stage a verified release artifact. A manual check on a tag validates its metadata without staging. When changing a client, storage or recovery behaviour, run the affected labs locally before pushing. Use [Actions](https://github.com/Nicxx2/diskbeacon/actions/workflows/ci.yml) to check which steps ran on a specific revision and review [the evidence log](EVIDENCE.md) before updating any status.
 
 On the disposable GitHub runner, verify private user, network and mount namespaces before checkout. If Ubuntu restricts user namespaces, load an in-memory AppArmor profile for a dedicated root-owned copy of `unshare` accessible to the runner group. Keep the system binary and global policy unchanged. All tests run as the ordinary runner user. A failed probe stops the job. For local checks use a compatible Linux test environment as described in the guide.
+
+### 0.2.1 phase 8
+
+| ID | Required result |
+| --- | --- |
+| S76 | In a temporary setup directory, try a valid prior code with another file created before and after it. Reject a nonempty marker, directory, symlink or multiply linked marker. Preserve the old code on every rejection and rotate with a valid empty marker. |
+| D44 | Stage synthetic candidate and stable two-platform layouts offline. Reject a file, nonempty directory or linked destination before writing. Compare two clean runs including the index digest, every checksum, inventory, README, Hub text, YAML and both image pins. |
+
+Require `TestS76PairDirectory` and all seven subcases under coverage and race and `test_release_bundle_isolation` in the Python checker. D44 substitutes only the release metadata check for its fictional versions. Run the existing tag, approval, immutable-version, retry and stable promotion tests too. Compare the full local build with the previous release, then record any remaining independent or physical checks before proposing a release.
+
+### 0.2.1 phase 7
+
+| ID | Required result |
+| --- | --- |
+| U55 | At 320 pixels with touch and reduced motion, delay a setup file read. Enter a manual code, clear it and finish the read. The field stays empty. Expand the console instructions without sending data. Verify a single primary action, access-only and offline guidance, keyboard selection, long names, a fourth eligible drive, paused and ignored entries, focus across polls, reconnect, removal and session expiry. Lose the reply to **Decide later** and require exactly one server save with no automatic retry. No unexpected requests or automatic choices. |
+| D43 | Compare the local quick start and the generated README, Hub page and stack for sample candidate and stable versions. Require one visible complete stack, two identical pins, exact commands, read-only grants, setup file and console fallback, port and prerequisites. Verify versioned images, links, upgrade path, manual downloads and collapsed alternatives. Reject missing assets, stale links, extra blocks, changed ports, weak permissions or missing ownership steps. Keep D05, D41 and D42. |
+
+Require U55 once, `test_one_paste` and `test_quickstart_drift`. Retain all previous cases. At both widths in each theme check the additional console, unavailable reader, permission-only and empty discovery views for 84 per combination. Run all three engines with axe. Check keyboard, touch, zoom, stale saves and session changes. Record manual screen-reader and device checks separately. Repeat with a new mount while the site is closed, then a populated upgrade in a separate stack.
+
+### 0.2.1 phase 6
+
+| ID | Required result |
+| --- | --- |
+| C11 | Keep or replace each client credential. Preserve settings after restart and reject replay. |
+| C12 | Reject different addresses, accounts, pins, redirects, stale revisions, mixed inputs, expired tests and another session. |
+| C13 | Refuse save and disconnect with active modes, holds, staged work and pending or uncertain commands. Keep the controller generation unchanged. |
+| C14 | Stall a client check. Reject a duplicate, open the other editor and read the dashboard. Cancel without approval. |
+| C15 | Restart with a pending command and a changed mapping. Preserve review and allow removal only after acknowledgement. |
+| C16 | Remove the original monitored drive after a successful test. Block reuse, including a save to a different drive. |
+| U54 | Verify same-origin requests and redirect refusal. On a phone and desktop test Keep, Replace, changed identity, cancellation, explicit saving and the absence of saved secrets in browser storage. |
+| A44 | Test and save edits using the saved credentials on both disposable clients in all eight version and layout combinations. Verify staging and monitor-only polling. |
+
+Run C11–C16 and their subcases in both Go suites. Require U54 exactly once and exercise the six additional keyboard states in all three engines, both widths and both themes. Repeat the [full matrix](BASELINE.md#run-at-each-phase-boundary) including transfer and recovery tests. Reject unexpected commands, stale credentials and skipped or missing evidence.
+
+### 0.2.1 phase 5
+
+| ID | Required result |
+| --- | --- |
+| N18 | Open the original encrypted topic privately. Keep its credentials on an unchanged route. |
+| N19 | Route two drives independently and deliver shared subscriptions exactly once per eligible topic. |
+| N20 | Require an explicit accepted test and current revision. Reject credential forwarding, stale edits and ambiguous legacy operations. |
+| N21 | Exercise the stopped state, failed transaction, reload, disabled setting and key protection. |
+| N22 | Bound the list at eight, reject duplicate effective destinations and validate names and topics before probing. |
+| N23 | Isolate a failing destination and stop obsolete retries. |
+| N24 | Exercise concurrent checks without blocking a different topic. |
+| N25 | Keep the first inventory quiet and route later storage notices independently. |
+| N26 | Check cancellation and invalid or expired approval against disposable services. |
+| U53 | Review the phone cards, edit filters without typing credentials, add a route, test, disable, enable and confirm removal. |
+
+Run `python3 -B scripts/check.py` with the [full matrix](BASELINE.md#run-at-each-phase-boundary). Repeat N18–N26 under the race detector. Preserve N10–N17 and U19, U38 and U45. Check 74 views per width and theme including the saved and replacement forms. Use only disposable destinations. An accepted test proves server acceptance only.
+
+### 0.2.1 phase 4
+
+| ID | Required result |
+| --- | --- |
+| F18 | Only opaque parent IDs open a level. Reject malformed, duplicate or overlapping roots. |
+| F19 | Compare matching file paths only across complete scans of the same scope in time order. Never save file names. |
+| F20 | Test sibling names, hidden entries, private folders, swapped directories, links and the five-level limit with disposable files. |
+| F21 | Accept increasing bounded progress. Reject incomplete, repeated, excessive, inconsistent and malformed frames. |
+| F22 | Handle missing birth times, multiple denied roots, the encoded request budget and invalid scope requests without broadening access. |
+| F23 | On a real read-only bind in the private mount lab, scan three nested roots with shared ancestors, identically named leaves and a hard link. Replace an ancestor with a link during the walk and discard every result. |
+| F24 | Fail the SQLite write when selecting folders and when clearing a selection. Retain the drive, time, five-second cooldown and prior complete comparison. Verify the previous choice after restart, then retry explicitly. |
+| F25 | Fail a configured drive's scan save. Report the failure and preserve the previous comparison in memory and on disk. Block further scans until recovery. |
+| F26 | Lose private state access during a folder list and during an unchanged-scope scan. Discard both late replies. |
+| S75 | Restore opaque preferences after restart without scans or dashboard disclosure. Block changed scope and clear on revocation. |
+| H09 | In both emulated Linux profiles open a nested folder, reject overlap, scan only the selected child and repeat from saved IDs after restart. |
+| U52 | Choose across branches, restore choices, retry a failed lookup, compare files and cancel a scan. Keep untrusted labels inert and the broader action explicit. |
+
+Require F24–F26 and every subcase under coverage and race detection. Reject missing or skipped results. Use an isolated reader fixture for F24 and F26, a real temporary tree for F25 and a private SQLite database for all three.
+
+Require F18–F22 and S75 in the coverage and race runs, U52 once with no skipped or duplicated evidence, and 70 unique browser views per engine, width and theme. Require F23 once in the private mount lab. Preserve H01–H08 and the earlier scan, approval, capacity and explorer cases. Run the [entire matrix](BASELINE.md#run-at-each-phase-boundary) including full disks, inode pressure, inaccessible storage, hard links and sparse files. Repeat D40 and the exact local stack in disposable Portainer. Confirm a nested file, repeat the saved scan and verify its earlier size. A changed or missing scope must never trigger a wider scan.
+
+### 0.2.1 phase 3
+
+| ID | Required result |
+| --- | --- |
+| S73 | Keep the global limit for an unrelated stacked mount. Prove the system shares independently. Reject disabled features, stacks on the share, stale, mismatched and missing children in either table, truncated inventories and invalid private replies. Changing a matched child must invalidate earlier folder choices. |
+| S74 | For a local data drive under a shared parent, allow unrelated ambiguity. Reject a private extra mount and an incorrect parent bind. |
+| F16 | With a real socket and a synthetic limited inventory, reject stale consent, keep proofs private, separate permission from scanning, enforce cooldown, preserve capacity, discard reports on proof loss and allow revocation while blocked. |
+| F17 | Interrupt a walk when the next boundary check fails. Never report that partial result as complete. |
+| U51 | Show the reason and a safe next step on the drive. Check the keyboard grant, focus, separate full and selected actions, scope information and unavailable states without passing a path to the server. |
+
+Run S73, S74, F16 and F17 under coverage and race. Require U51 exactly once in the browser and reject absent or duplicate evidence. Keep U29, U42 and U44 for read-only access, the five-second wait and recovery. Exercise all 67 views at both widths in both themes and all three engines.
+
+Repeat [the phase matrix](BASELINE.md#run-at-each-phase-boundary). In H04–H08 bind the actual guest parent into the reader and prove the late mount has not propagated before rebind. In D40 add an unrelated stacked mount, then a new child in a shared tree. Check all shared and selected results, reject old picks, hide previous reports and retain capacity. Repeat with the unchanged quickstart in disposable Portainer. Use synthetic files only. Confirm a stopped upgrade retains a previous scan report.
+
+### 0.2.1 phase 2
+
+| ID | Required result |
+| --- | --- |
+| S70 | Recreate the reader, web service and both. Preserve a verified original, saved history, warning choices and subscription. Revoke report access on rebind. Exercise a changed instance, boot, cloned disk generation, host mount, missing evidence, replacement, interrupted second write and late response after stop. |
+| S77 | Check a reused mount with conflicting, absent and matching generation evidence. Refuse conflicts even after an instance change. Keep legitimate reboot confirmation, earlier monitors and filesystem seal checks. |
+| S71 | Accept only canonical positive generation counters and verified partition parents. Check filesystem type, birth time, inode, scope, private reply format and scan request validation. |
+| S72 | Reject a delayed inventory from an earlier socket. Suppress excessive requests, automatically refresh on return, expire an old list and clear evidence on disconnect. |
+| U50 | Retry from the drive card without posting paths. Open the correct review row by keyboard with multiple choices. Require separate confirmation, hide replacement actions initially and restore focus on Escape. |
+
+Run all S70 cases plus S71, S72 and S77 in coverage and race mode. Require S70 to change only the generation on the same binding, refuse confirmation and start separately in review and after a pause. Check an interrupted replacement save, stale replay, a reopened archive, an unchanged original and a lost counter that returns. Require missing and skipped result controls for each added case. Require U50 exactly once and test missing and repeated output. Add reader offline, review card and focused original drive to the 61 previous views. Check both themes and widths in all three engines. Hit-test dialog text and measure contrast on its actual background if the tool cannot resolve the native dialog surface.
+
+Repeat [the phase matrix](BASELINE.md#run-at-each-phase-boundary). In a disposable standalone Linux guest, deploy the unchanged local preview stack and choose the system drive. Record the private monitor ID in memory only. Recreate just the reader, just the web container and both services. Restart the guest Docker daemon, wait for a new check and compare the monitor and history after each operation without confirming a drive. Require manual review when continuity is unknown. Use S67 for older entries, S56–S64 for moved drives and conflicts, H02 for NFS, H08 for reboot and D37–D38 for late mounts. Never restart a shared Docker daemon.
+
+### 0.2.1 phase 1
+
+| ID | Required result |
+| --- | --- |
+| S69 | Reject missing, overlapping, public, linked or already locked pairing directories and unsafe files. Leave unrelated data unchanged. |
+| U46 | Two racing owners yield one account. No legacy code file or cleartext proof in state. Login survives restart. |
+| U47 | Reject expiry, backwards time, excessive attempts, a failed database write, changed or missing proof and detached directories. Check cooldown and renewal. |
+| U48 | Use the phone file picker. Reject bad sizes and contents. Reset after expiry, recover a lost successful response without resubmitting and keep the code out of browser storage. |
+| U49 | Preserve an unclaimed legacy installation. Rotate a stale file, restore stopped state without the setup volume and refuse damaged account state. |
+| D42 | Run the isolated local image with fresh data and setup volumes, offline reader and read-only root. Reject piped code retrieval. Verify interactive access, private file deletion, no log or inspect disclosure and login after restart. |
+
+Run the [phase matrix](BASELINE.md#run-at-each-phase-boundary) with both architectures. Require every U47 subcase in coverage and race, U48 exactly once, all original browser views plus setup file, file help and renewal, and the quick-start policy and Compose checks. Use disposable storage, synthetic credentials and private loopback networking.
+
+For the [Portainer preview](GUIDE.md#one-paste-local-preview), use clean Linux Docker fixtures with and without Agent. Check that the stack saved by the web editor exactly matches the source. Confirm administrator-only access, health, IPv4 and IPv6 bindings, occupied port rejection and no host directory creation on a missing bind. Test a matching origin and a proxy changing the scheme. Stop and resume the reader. Complete both the touch file flow and the manual console flow. Inspect only file presence and metadata. Never capture the proof. Check the file disappears after claim and no new proof is issued after login. Leave alerts and scans off, then verify the separate controls.
+
+### 0.2.1 phase 0
+
+These are observations of 0.2.0. The socket and database are real. Mount tables, probes and replies from the notification service are synthetic. Browser scenarios use controlled responses. Keep each case when improving the behaviour, including the negative controls.
+
+| ID | Exercise | Expected at this checkpoint |
+| --- | --- | --- |
+| S67 | `TestS67ReaderRecreation` changes the bind ID and enables system folders with a saved sample, GB rules and an encrypted subscription. Repeat with both services recreated, limited inventory and a changed proof. | A stale token fails. Review hides old readings and rejects stale edits. Confirming the same filesystem restores its ID, sample, rules and subscription without granting scans. A mismatched proof cannot resume. Only the deliberate initial test is delivered. |
+| S68 | `TestS68LimitedScope` compares a clean share, an unrelated duplicate, a conflicting child and no share. | The clean and independently verified unrelated cases offer scans. A conflicting child or absent share blocks them. Capacity remains available in all four cases. A grant alone never walks files. |
+| F15 | `TestF15EmptyAndInaccessible` opens an empty directory and repeats after denying access to an unprivileged worker. | Empty is complete. Denied is partial with a skip. Neither fabricates files. |
+| N17 | `TestN17SavedTopicEdit` opens a saved topic, tries blank credentials, then tests with credentials and cancels. | Filters return without the topic or secret. Blank input makes no request. Cancel leaves the route active without another delivery. |
+| U44 | Hold the drive in recovery and vary inventory and scope in the phone view. | **Capacity only** and **Allow folder scans** follow reader capability. Recovery by itself does not hide the permission control. |
+| U45 | Reopen ntfy, edit filters, go back and reopen. | The saved filters and server remain. No implicit test, send or save occurs. |
+
+Run `python3 -B scripts/check.py` for both Go suites and the browser. S67 and S68 require all eight named subcases. Missing or duplicate U44 or U45 evidence fails the checker. To reproduce the earlier failure in a disposable copy of the phase 2 source, change the S68 comparison from `row.CanInspect != (tc.name == "clean")` to `row.CanInspect != tc.valid`. Run `go test -count=1 -run '^TestS68LimitedScope$' -v ./internal/beacon`. Only the unrelated case should fail there. The current build requires both safe cases to pass with complete tables, verified parentage, matching nested boundaries and fresh evidence throughout the scan.
+
+For the kernel cross-check, use a fresh, network-isolated [D40 guest](QUALIFICATION.md#h03-drive-management) with disposable ext4 storage. Inside that guest only, stack two small tmpfs mounts at the same unshared test directory. Start with system folder access off, claim a fresh account and monitor the system drive. After its first reading, enable `-system-folders` and recreate only the reader. Compare container IDs and the saved drive ID. Check the next scheduled reading, refresh, confirm the known original and check again. Remove the upper test mount inside the guest, wait out the refresh cooldown and refresh again before the recovery wait ends. Check the scan choice, grant and saved reports independently. Never perform this experiment on an existing installation.
 
 ### Additional cases for this implementation
 

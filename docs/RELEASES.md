@@ -16,6 +16,10 @@ See the [published tags](https://hub.docker.com/r/nicxx2/diskbeacon/tags), [0.2.
 
 Use patch for compatible fixes and minor for features. Before 1.0, advance the minor for a breaking change and flag required migration prominently. From 1.0, increment major for incompatible API, configuration, defaults or data changes. Reset lower components. Document compatibility for Compose, environment variables, API responses, stored state and automation policies.
 
+## 0.2.1 candidate review
+
+Run `python3 -B scripts/release.py --tag v0.2.1-rc.1 --previous v0.2.0` to check the proposed name locally. Review [the candidate notes](GUIDE.md#testing-021-rc1). Keep the published installation on 0.2.0. Verify the candidate’s two matching service pins, private first-run setup, populated upgrades and stopped rollback. A candidate is never eligible for stable promotion.
+
 ## 0.2 release review
 
 For the stable build use `python3 -B scripts/release.py --tag v0.2.0 --previous v0.2.0-rc.1`. Compare the application with the [verified candidate](https://github.com/Nicxx2/diskbeacon/actions/runs/51964839790). This checks the proposed tag without creating it. Reproduce the reviewed source archive and both Linux binaries. Validate local image contents, startup, upgrades, restoration and the offline Portainer example. Require the development tag refusal and synthetic registry tests. Never push these local archives or publish their checksums as a hosted release.
@@ -53,6 +57,8 @@ Review the [security and accessibility findings](SECURITY-ACCESSIBILITY.md) on t
 
 ## Preparing installation files from 0.2 onwards
 
+For versions after 0.2.0, `scripts.docs.render` stages the [one-stack example](quickstart.md) for fresh installations. Check that the README and Hub copy match, that their one visible YAML block equals the generated `compose.yaml`, and that both image pins, setup route and linked downloads use the exact tag. Retain the older fixed-path examples and the offline builder as alternatives. Never paste the new stack over a running installation. Keep the public pages and their verified installation checks on the old profile until the replacement passes both platform checks.
+
 Before tagging, render `scripts.docs.install_files` for the intended release version. Review the new offline Portainer page and both single-file examples in `docs/releases/<version>/`. Preserve the historical files. The reviewed local stack and original manual samples supply the templates. Update the inventory, source banner, guide and tests together. The release renderer includes the three files with the version-specific README, Hub text and Compose file. Verify their bytes, links, YAML and checksums from the exact published revision before using them on a public page. A prepared download does not mean an image is available. Keep the local builder for offline images.
 
 ## Prepare a release PR
@@ -74,6 +80,8 @@ The single-file examples and image inventory in `docs/releases/0.1.0/` belong to
 After release, start the next development version in a separate reviewed change. Do not rewrite published changelog sections to describe later fixes.
 
 ## GitHub Actions and Docker Hub
+
+Stage in a fresh directory for each run. The upload includes the whole directory, so [D44](TESTING.md#021-phase-8) rejects a linked or nonempty destination. Keep the previous verified bundle intact for retries. Before approving publication, check the index, both architectures, checksums and installation pages against this run.
 
 The [verification workflow](../.github/workflows/ci.yml) and [release workflow](../.github/workflows/release.yml) are separate. **Publishing is disabled by default.** Saving credentials alone does not enable writes. Leave all three repository variables below absent during preparation. The target is [nicxx2/diskbeacon](https://hub.docker.com/r/nicxx2/diskbeacon). An empty repository, a successful test or a tag in an unconfigured project does not enable writes.
 

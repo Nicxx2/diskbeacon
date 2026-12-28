@@ -14,6 +14,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/sys/unix"
 )
 
 // Locations are display hints, never Volume IDs, verified mounts or pool
@@ -23,6 +25,11 @@ type location struct {
 	ref              string
 }
 type discoveryView struct {
+	source                         readerStamp
+	scopes                         map[string]string
+	systemIssue                    string
+	truncated                      bool
+	Offline                        bool `json:",omitempty"`
 	spans                          map[location]uint64
 	system                         string
 	Insights                       bool `json:",omitempty"`
@@ -36,6 +43,8 @@ type discoveryView struct {
 const discoveryInterval = 10 * time.Minute
 
 type discovery struct {
+	reader    string
+	recheck   func()
 	after     func()
 	sequence  uint64
 	inventory func() ([]location, hostResult, error)
@@ -136,17 +145,26 @@ func (d *discovery) loop(ctx context.Context, ticks <-chan time.Time) {
 	d.loopTimer(ctx, ticks, nil)
 }
 func (d *discovery) loopTimer(ctx context.Context, ticks <-chan time.Time, ticker *time.Ticker) {
+	var changes <-chan time.Time
+	if d.reader != "" {
+		probe := time.NewTicker(3 * time.Second)
+		defer probe.Stop()
+		changes = probe.C
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case now := <-ticks:
 			d.request(now)
+		case now := <-changes:
+			d.checkReader(now)
 		case <-d.wake:
 			if ctx.Err() != nil {
 				return
 			}
 			var result hostResult
+			source := socketStamp(d.reader)
 			var items []location
 			var err error
 			if d.inventory != nil {
@@ -154,17 +172,25 @@ func (d *discovery) loopTimer(ctx context.Context, ticks <-chan time.Time, ticke
 			} else {
 				items, result.Limited, err = d.read()
 			}
+			current := socketStamp(d.reader)
 			d.mu.Lock()
+			recheck := !d.view.Checked.IsZero() || d.view.Unavailable
+			if d.view.source != source {
+				d.view.spans = nil
+			}
+			d.view.source = source
+			d.view.Offline = d.reader != "" && current == (readerStamp{})
 			d.first.Do(func() {
 				if d.ready != nil {
 					close(d.ready)
 				}
 			})
 			d.view.Checking = false
-			d.view.Unavailable = err != nil || time.Since(d.started) > 10*time.Second
+			d.view.Unavailable = err != nil || d.view.Offline || source != current || time.Since(d.started) > 10*time.Second
 			d.view.Refreshing = !d.view.Unavailable && result.Refreshing
 			d.view.Insights = !d.view.Unavailable && result.Insights
 			d.view.system = result.System
+			d.view.scopes, d.view.systemIssue, d.view.truncated = result.Scopes, result.SystemIssue, result.Truncated
 			if !d.view.Unavailable {
 				now := time.Now().UTC()
 				d.track(items, now)
@@ -173,7 +199,11 @@ func (d *discovery) loopTimer(ctx context.Context, ticks <-chan time.Time, ticke
 				d.view.spans = nil
 			}
 			hostRetry := d.view.Host && (d.view.Unavailable || d.view.Refreshing)
+			recheck = recheck && !d.view.Unavailable && d.view.Host
 			d.mu.Unlock()
+			if recheck && d.recheck != nil {
+				d.recheck()
+			}
 			if d.after != nil {
 				d.after()
 			}
@@ -185,6 +215,45 @@ func (d *discovery) loopTimer(ctx context.Context, ticks <-chan time.Time, ticke
 				}
 			}
 		}
+	}
+}
+
+// Watch only the local private socket, even when the dashboard is closed.
+// The stamp detects replacement, never establishes storage identity.
+type readerStamp struct {
+	dev, ino uint64
+	changed  unix.Timespec
+}
+
+func socketStamp(path string) readerStamp {
+	var st unix.Stat_t
+	if path == "" || unix.Lstat(path, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFSOCK {
+		return readerStamp{}
+	}
+	return readerStamp{st.Dev, st.Ino, st.Ctim}
+}
+
+func (s readerStamp) live(path string) bool {
+	return s != (readerStamp{}) && s == socketStamp(path)
+}
+
+func (d *discovery) checkReader(now time.Time) {
+	source := socketStamp(d.reader)
+	d.mu.Lock()
+	changed := d.view.source != source
+	if changed {
+		// Invalidate immediately, even when a refresh is rate-limited.
+		// The same socket can return after its parent becomes accessible.
+		d.view.source = readerStamp{}
+		d.view.Unavailable = true
+		d.view.spans = nil
+	}
+	if d.view.Unavailable {
+		d.view.Offline = source == (readerStamp{})
+	}
+	d.mu.Unlock()
+	if changed {
+		d.request(now)
 	}
 }
 

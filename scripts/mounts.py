@@ -13,7 +13,8 @@ with tempfile.TemporaryDirectory() as work, tempfile.TemporaryDirectory(dir="/tm
                    check=False, stdout=subprocess.PIPE, text=True, env=dict(os.environ, TMPDIR=scope, DISKBEACON_CONTAINER="1",
                                         ORIGINAL_NAMESPACE=os.readlink("/proc/self/ns/mnt")))
     print(result.stdout, end="")
-    if (result.returncode or "--- PASS: TestS10DetachedBind/S46SystemFile (" not in result.stdout or
+    if (result.returncode or result.stdout.count("--- PASS: TestS10DetachedBind/F23NestedRoots (") != 1 or
+            "--- PASS: TestS10DetachedBind/S46SystemFile (" not in result.stdout or
              "S32 private mount selection, restart and replacement passed" not in result.stdout or
              "S22 private mount discovery, removal and replacement passed" not in result.stdout or "--- PASS: TestS10DetachedBind (" not in result.stdout or
             "--- PASS: TestS10DetachedBind/S12CapacityExhaustion (" not in result.stdout or

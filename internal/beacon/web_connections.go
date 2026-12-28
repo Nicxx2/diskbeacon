@@ -18,6 +18,7 @@ import (
 
 type liveConnections map[string]*webConnection
 type webConnection struct {
+	key        string
 	discovered chan []location
 	spec       connectionSpec
 	link       *link
@@ -34,16 +35,19 @@ type webAlert struct {
 type webSlot struct{ pending atomic.Pointer[webAlert] }
 
 type connectionDraft struct {
+	keepClient      bool
 	spec            connectionSpec
 	link            *link
 	session, ticket string
 	timer           *time.Timer
+	receipt         *topicResult
 }
 type webConnections struct {
 	mu         sync.Mutex
 	live       atomic.Pointer[liveConnections]
 	drafts     map[string]*connectionDraft
 	revision   map[string]string
+	checking   map[string]bool
 	started    bool
 	controller sync.Once
 	dial       func(context.Context, string, string) (net.Conn, error)
@@ -66,6 +70,11 @@ func (book liveConnections) with(deployed []*link) []*link {
 	}
 	list := slices.Clone(deployed)
 	for _, k := range []string{"ntfy", "qb", "sab"} {
+		if k == "ntfy" && book[k] == nil {
+			if ids := book.topicIDs(); len(ids) > 0 {
+				k = ids[0]
+			}
+		}
 		if entry := book[k]; entry != nil {
 			list = append(list, entry.link)
 		}
@@ -139,7 +148,7 @@ func (a *App) validateConnection(s connectionSpec, restore bool) error {
 		}
 		return nil
 	}
-	if s.Secret == "" || strings.TrimSpace(s.Secret) == "" || s.Topic != "" || f.Drives != nil || f.Events != nil || !a.hasDrive(f.Volume, restore) ||
+	if s.Name != "" || s.Disabled || s.Secret == "" || strings.TrimSpace(s.Secret) == "" || s.Topic != "" || f.Drives != nil || f.Events != nil || !a.hasDrive(f.Volume, restore) ||
 		!cleanField(f.Username, 120) || (s.Kind == "qb" && !validLabel(f.Username)) || (s.Kind == "sab" && f.Username != "") {
 		return invalidConnection
 	}
@@ -215,12 +224,18 @@ func (a *App) loadWebConnections() error {
 	w := &a.web
 	w.drafts = map[string]*connectionDraft{}
 	w.revision = map[string]string{}
+	w.checking = map[string]bool{}
 	book := liveConnections{}
 	for k, s := range settings {
-		if k != s.Kind || !a.webKind(k) {
+		if !a.webKind(s.Kind) || (s.Kind == "ntfy" && (!topicKey(k) || book.checkTopic(k, s) != nil)) || (s.Kind != "ntfy" && k != s.Kind) {
 			return errors.New("Saved connections conflict with the deployment. Check the original drives and service settings.")
 		}
 		c := a.newWebConnection(s)
+		c.key = k
+		if s.Disabled {
+			c.cancel()
+			c.link.status = "Disabled"
+		}
 		if s.Binding != a.connectionBinding(s.Fields) || a.validateConnection(s, true) != nil {
 			// Keep the unresolved writer visible and block shared admission.
 			// Storage monitoring and explicit edit/disconnect remain available.
@@ -254,7 +269,7 @@ func (a *App) startWeb(c *webConnection) {
 				case slot := <-c.ready:
 					item := slot.pending.Swap(nil)
 					c.link.deliverCurrent(c.ctx, a.serverName(), item.view, func() bool {
-						if slot.pending.Load() != nil || a.web.current()["ntfy"] != c {
+						if slot.pending.Load() != nil || a.web.current()[c.key] != c {
 							return false
 						}
 						if strings.HasPrefix(item.view.ID, webDrive) {
@@ -293,11 +308,14 @@ func (a *App) startWeb(c *webConnection) {
 // Capture approval before publication. Coalesce each drive independently,
 // and never send a relative path from a discovered storage location.
 func (a *App) publishReading(t *target, v View) bool {
-	c := a.web.current()["ntfy"]
+	book := a.web.current()
 	if a.state.publish(t, v) == nil {
 		return false
 	}
-	if c != nil && slices.Contains(c.spec.Fields.Events, v.State) {
+	for _, c := range book {
+		if c.spec.Kind != "ntfy" || c.ctx.Err() != nil || !slices.Contains(c.spec.Fields.Events, v.State) {
+			continue
+		}
 		if slot := c.alerts[v.ID]; slot != nil {
 			if strings.HasPrefix(v.ID, webDrive) {
 				v.Name = "Monitored drive"
@@ -320,11 +338,16 @@ func (a *App) publishReading(t *target, v View) bool {
 }
 
 type connectionRequest struct {
+	ID, Name                       string `json:",omitempty"`
+	Keep                           bool   `json:",omitempty"`
 	Kind, Action, Revision, Ticket string
 	Fields                         *connectionFields `json:",omitempty"`
 	Topic, Secret                  string
 }
 type connectionReply struct {
+	CanKeep   bool   `json:",omitempty"`
+	ID, Name  string `json:",omitempty"`
+	Disabled  bool   `json:",omitempty"`
 	Revision  string
 	Ticket    string            `json:",omitempty"`
 	Fields    *connectionFields `json:",omitempty"`
@@ -357,6 +380,14 @@ func (a *App) serveWebConnection(w http.ResponseWriter, r *http.Request, body []
 	respond(w, 200, out)
 }
 
+// Only reuse a credential from a valid, still-bound client. The draft's
+// new mappings must pass their own validation, test and explicit save.
+func (a *App) canKeepClient(c *webConnection) bool {
+	return c != nil && c.spec.Kind != "ntfy" && c.ctx.Err() == nil &&
+		a.hasDrive(c.spec.Fields.Volume, false) && c.spec.Binding == a.connectionBinding(c.spec.Fields) &&
+		a.validateConnection(c.spec, true) == nil
+}
+
 var staleDraft = errors.New("Settings changed or the test expired. Reopen this connection and test again.")
 
 func (a *App) editConnection(parent context.Context, session string, in connectionRequest) (connectionReply, error) {
@@ -366,23 +397,43 @@ func (a *App) editConnection(parent context.Context, session string, in connecti
 		return out, errors.New("Another connection check is running. Try again shortly.")
 	}
 	defer w.mu.Unlock()
-	k := in.Kind
-	current := w.current()[k]
-	if !a.webKind(k) || a.ctx.Err() != nil {
+	book := w.current()
+	k, err := book.editKey(in)
+	if err != nil {
+		return out, err
+	}
+	if w.checking[k] {
+		return out, errors.New("This connection is being tested. Try again shortly.")
+	}
+	current := book[k]
+	notify := in.Kind == "ntfy"
+	if !a.webKind(in.Kind) || a.ctx.Err() != nil || parent.Err() != nil || !a.connectionSession(session) {
 		return out, invalidConnection
 	}
 	if w.revision[k] == "" {
 		w.revision[k] = randomID()
 	}
 	out.Revision = w.revision[k]
-	if in.Action != "test" && (in.Fields != nil || in.Secret != "" || in.Topic != "") {
+	if in.Action != "test" && (in.Keep || in.Name != "" || in.Fields != nil || in.Secret != "" || in.Topic != "") {
 		return out, invalidConnection
 	}
 	if in.Action == "open" {
+		if in.Ticket != "" || in.Revision != "" && in.Revision != out.Revision {
+			return out, staleDraft
+		}
+		if notify {
+			out.ID = in.ID
+			if current != nil {
+				out.ID = k
+				out.Name = current.spec.label()
+				out.Disabled = current.spec.Disabled
+			}
+		}
 		if current != nil {
 			out.Fields = &current.spec.Fields
 		}
-		if k != "ntfy" {
+		if !notify {
+			out.CanKeep = a.canKeepClient(current)
 			for _, v := range a.cfg.Volumes {
 				if v.RequireMount && v.Marker != "" {
 					out.Protected = append(out.Protected, v.ID)
@@ -399,32 +450,71 @@ func (a *App) editConnection(parent context.Context, session string, in connecti
 	stop := context.AfterFunc(a.ctx, cancel)
 	defer stop()
 	d := w.drafts[k]
-	if in.Action == "test" {
-		w.forget(k)
-		if in.Fields == nil {
+	if notify && (in.Action == "probe" || in.Action == "disable" || in.Action == "enable") {
+		if in.ID == "" || in.Ticket != "" {
 			return out, invalidConnection
 		}
-		s := connectionSpec{Kind: k, Fields: *in.Fields, Topic: in.Topic, Secret: in.Secret}
+		return out, a.topicAction(ctx, session, k, in.Action, current)
+	}
+	if in.Action == "test" {
+		w.forget(k)
+		if in.Fields == nil || in.Ticket != "" {
+			return out, invalidConnection
+		}
+		s := connectionSpec{Kind: in.Kind, Fields: *in.Fields, Topic: in.Topic, Secret: in.Secret, Name: strings.TrimSpace(in.Name)}
+		if notify {
+			if current != nil {
+				s.Disabled = current.spec.Disabled
+				if in.ID == "" {
+					s.Name = current.spec.Name
+				}
+			}
+			if in.ID != "" && s.Name == "" {
+				return out, errors.New("Choose a display name for this topic.")
+			}
+			if in.Keep {
+				if current == nil || current.alerts == nil || current.spec.Binding != a.connectionBinding(current.spec.Fields) || in.Secret != "" || in.Topic != "" || current.spec.Fields.URL != s.Fields.URL {
+					return out, errors.New("Enter a new topic and any token to change the destination.")
+				}
+				s.Topic, s.Secret = current.spec.Topic, current.spec.Secret
+			}
+			if err := book.checkTopic(k, s); err != nil {
+				return out, err
+			}
+		} else if in.Keep {
+			if in.Secret != "" || in.Topic != "" || !a.canKeepClient(current) ||
+				s.Fields.URL != current.spec.Fields.URL || s.Fields.Username != current.spec.Fields.Username {
+				return out, errors.New("Enter a new credential for this server or account.")
+			}
+			s.Secret = current.spec.Secret
+		}
 		if e := a.validateConnection(s, false); e != nil {
 			return out, e
 		}
 		s.Binding = a.connectionBinding(s.Fields)
 		u, _ := endpoint(s.Fields.URL)
 		if u.Scheme == "http" {
+			w.checking[k] = true
+			w.mu.Unlock()
 			ip, e := serviceIP(ctx, u)
+			w.mu.Lock()
+			delete(w.checking, k)
 			if e != nil {
 				return out, addressError
+			}
+			if in.Keep && ip != current.spec.Pin {
+				return out, errors.New("The server address changed. Verify the destination and replace the saved credentials.")
 			}
 			s.Pin = ip
 		}
 		l := a.connectionLink(s)
-		if l.action(ctx, nil, a.serverName(), "test") != nil || ctx.Err() != nil {
+		if a.remoteCheck(ctx, k, session, l, "test") != nil || ctx.Err() != nil || a.ctx.Err() != nil || !a.connectionSession(session) {
 			l.client.CloseIdleConnections()
 			return out, serviceErr
 		}
 		// A test needs only evidence, never retain a snapshot of the queue.
 		l.jobs = nil
-		d = &connectionDraft{spec: s, link: l, session: session, ticket: randomID()}
+		d = &connectionDraft{spec: s, link: l, session: session, ticket: randomID(), keepClient: !notify && in.Keep}
 		d.timer = time.AfterFunc(5*time.Minute, func() {
 			w.mu.Lock()
 			defer w.mu.Unlock()
@@ -437,11 +527,11 @@ func (a *App) editConnection(parent context.Context, session string, in connecti
 		return out, nil
 	}
 	if in.Action == "disconnect" {
-		if current == nil {
+		if current == nil || in.Ticket != "" {
 			return out, staleDraft
 		}
 		w.forget(k)
-		return out, a.commitConnection(ctx, k, nil)
+		return out, a.commitConnection(ctx, k, nil, nil)
 	}
 	if d == nil || d.session != session || in.Ticket != d.ticket {
 		return out, staleDraft
@@ -450,43 +540,62 @@ func (a *App) editConnection(parent context.Context, session string, in connecti
 		w.forget(k)
 		return out, nil
 	}
-	if time.Since(d.link.verified) > 5*time.Minute || a.validateConnection(d.spec, false) != nil || d.spec.Binding != a.connectionBinding(d.spec.Fields) {
+	if time.Since(d.link.verified) > 5*time.Minute || d.keepClient && !a.canKeepClient(current) ||
+		a.validateConnection(d.spec, false) != nil || d.spec.Binding != a.connectionBinding(d.spec.Fields) {
 		w.forget(k)
 		return out, staleDraft
 	}
+	if notify {
+		if e := w.current().checkTopic(k, d.spec); e != nil {
+			w.forget(k)
+			return out, e
+		}
+	}
 	switch in.Action {
 	case "send":
-		if k != "ntfy" || d.link.confirmed {
+		if !notify || d.link.confirmed {
 			return out, invalidConnection
 		}
-		if d.link.action(ctx, nil, a.serverName(), "send") != nil || ctx.Err() != nil {
+		if a.remoteCheck(ctx, k, session, d.link, "send") != nil || ctx.Err() != nil || w.drafts[k] != d || !a.connectionSession(session) {
 			w.forget(k)
 			return out, errors.New("Delivery unconfirmed. Check the topic and token before testing again.")
 		}
+		d.receipt = &topicResult{"Test accepted by server", time.Now()}
 		return out, nil
 	case "save":
-		if k == "ntfy" && !d.link.confirmed {
+		if notify && (!d.link.confirmed || d.receipt == nil) {
 			return out, errors.New("Send a test notification before saving.")
 		}
-		a.sessions.Lock()
-		ok := a.sessions.tokens[session].After(a.now())
-		a.sessions.Unlock()
-		if !ok {
+		if !a.connectionSession(session) {
 			return out, staleDraft
 		}
 		w.forget(k)
-		return out, a.commitConnection(ctx, k, &d.spec)
+		if k == newTopic {
+			// Reserve the legacy slot for the first route so a single
+			// destination also works with the original editor.
+			w.revision[k] = randomID()
+			if len(w.current().topicIDs()) == 0 && !w.checking["ntfy"] {
+				k = "ntfy"
+				w.forget(k)
+			} else {
+				k = "ntfy-" + randomID()
+			}
+		}
+		return out, a.commitConnection(ctx, k, &d.spec, d.receipt)
 	}
 	return out, invalidConnection
 }
-func (a *App) commitConnection(ctx context.Context, k string, s *connectionSpec) error {
+func (a *App) commitConnection(ctx context.Context, k string, s *connectionSpec, receipt *topicResult) error {
 	w := &a.web
 	g := a.guard
-	if k != "ntfy" {
-		g.invalidate()
-		g.lane.Lock()
+	if !topicKey(k) {
+		// An edit must never cancel an in-flight decision or strand a
+		// pending journal entry, even after a restart cleared live modes.
+		if !g.lane.TryLock() {
+			return errors.New("A download check is running. Try again shortly.")
+		}
 		defer g.lane.Unlock()
-		if len(g.mode) > 0 || len(g.waiting) > 0 || len(g.held) > 0 {
+		if g.locked() || len(g.mode) > 0 || len(g.waiting) > 0 || len(g.held) > 0 {
 			return errors.New("Review pending work and disable protection before changing download clients.")
 		}
 	}
@@ -508,6 +617,9 @@ func (a *App) commitConnection(ctx context.Context, k string, s *connectionSpec)
 	if a.state.saveConnections(settings) != nil {
 		return errors.New("Could not save. Check the private state directory and connections key.")
 	}
+	if !topicKey(k) {
+		g.invalidate()
+	}
 	if c := old[k]; c != nil {
 		c.cancel()
 		c.link.client.CloseIdleConnections()
@@ -515,10 +627,24 @@ func (a *App) commitConnection(ctx context.Context, k string, s *connectionSpec)
 	w.revision[k] = randomID()
 	if s != nil {
 		next[k] = a.newWebConnection(*s)
+		next[k].key = k
+		if s.Disabled {
+			next[k].cancel()
+			next[k].link.status = "Disabled"
+		}
+		if c := old[k]; c != nil && c.spec.Kind == "ntfy" && c.spec.destination() == s.destination() {
+			if last := c.link.delivery.Load(); last != nil && (receipt == nil || last.at.After(receipt.at)) {
+				receipt = last
+			}
+		}
+		next[k].link.delivery.Store(receipt)
 		w.revision[k] = next[k].revision
 	}
+	if s == nil && strings.HasPrefix(k, "ntfy-") {
+		delete(w.revision, k)
+	}
 	w.live.Store(&next)
-	if k != "ntfy" {
+	if !topicKey(k) {
 		g.disable("")
 	}
 	if s != nil {

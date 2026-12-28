@@ -17,8 +17,10 @@ type Folder struct {
 	Previous *uint64
 }
 type Scan struct {
+	boundary         string
 	Branches         []Folder       `json:",omitempty"`
 	Clipped          bool           `json:",omitempty"`
+	Saved            []string       `json:",omitempty"`
 	Options          []folderOption `json:",omitempty"`
 	Scope            string         `json:",omitempty"`
 	Files            []Folder       `json:",omitempty"`
@@ -35,6 +37,7 @@ type scans struct {
 	results  map[string]Scan
 	complete map[string]Scan
 	current  string
+	entries  int
 	cancel   context.CancelFunc
 }
 
@@ -81,6 +84,7 @@ func walkMetadata(ctx context.Context, root int, out Scan, limit int, insights b
 	return walkRoots(ctx, root, out, limit, insights, unchanged, nil)
 }
 func walkRoots(ctx context.Context, root int, out Scan, limit int, insights bool, unchanged func() bool, roots []folderRoot) Scan {
+	progress, _ := ctx.Value(progressKey{}).(func(int) bool)
 	var parents []string
 	seen := map[uint64]bool{}
 	totals := map[string]uint64{}
@@ -110,7 +114,13 @@ func walkRoots(ctx context.Context, root int, out Scan, limit int, insights bool
 					return false
 				}
 				out.Entries++
+				if insights && out.Entries%256 == 0 && !unchanged() {
+					return false
+				}
 				if out.Entries%256 == 0 {
+					if progress != nil && !progress(out.Entries) {
+						return false
+					}
 					select {
 					case <-ctx.Done():
 						return false
@@ -258,6 +268,7 @@ func compareScan(s *Scan, prev Scan) {
 		return
 	}
 	s.Compared = prev.At
+	compareGroups(s.Files, prev.Files)
 	compareGroups(s.Branches, prev.Branches)
 	compareGroups(s.Folders, prev.Folders)
 }

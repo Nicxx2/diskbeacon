@@ -15,7 +15,9 @@ IGNORE = {".git", "node_modules", "vendor", ".venv", "dist", "__pycache__"}
 REQUIRED = (
     "internal/beacon/notices.go", "internal/beacon/notices_test.go", "internal/beacon/fair_test.go",
     "internal/beacon/explorer.go", "internal/beacon/explorer_test.go",
+    "docs/quickstart.md", "docs/screenshots/choose-drives.png",
     "compose.portainer.yaml", "docs/portainer.html", "internal/beacon/host_inventory.go",
+    "compose.quickstart.yaml", "internal/beacon/pairing.go", "internal/beacon/pairing_test.go",
     "internal/beacon/host_reader.go", "internal/beacon/host_test.go", "internal/beacon/scope.go", "internal/beacon/scope_test.go",
     "scripts/baseline.py", "docs/BASELINE.md",
     "compose.hub.yaml", ".github/workflows/release.yml", "scripts/publish.py",
@@ -26,7 +28,9 @@ REQUIRED = (
     "internal/beacon/longevity_test.go",
     "internal/beacon/protection.go", "internal/beacon/private_recovery.go", "internal/beacon/private_recovery_test.go",
     "internal/beacon/drive_edits.go", "internal/beacon/drives.go", "internal/beacon/drives_test.go",
-    "internal/beacon/phase1_test.go",
+    "internal/beacon/phase0_test.go", "internal/beacon/phase1_test.go",
+    "internal/beacon/phase6_test.go",
+    "internal/beacon/host_continuity.go", "internal/beacon/phase2_test.go",
     "internal/beacon/welcome_test.go", "internal/beacon/warnings.go", "internal/beacon/warnings_test.go",
     "internal/beacon/server_settings.go", "internal/beacon/server_settings_test.go",
     "internal/beacon/prerelease_test.go", "docs/PRE-RELEASE.md",
@@ -97,9 +101,36 @@ def check_go():
     run("go", "mod", "tidy", "-diff")
     run("go", "vet", "./...")
     required = {
+        "TestS67ReaderRecreation", "TestS68LimitedScope", "TestF15EmptyAndInaccessible", "TestN17SavedTopicEdit",
+        "TestU46PrivatePairing", "TestU47PairBoundaries", "TestS69PairIsolation", "TestU49PairRecovery",
+        "TestS70ReaderContinuity", "TestS71GenerationEvidence", "TestS72ReaderReturn",
+        "TestS73ScanBoundaries", "TestS74LocalScanProof", "TestF16ScanGrant", "TestF17ScanInterrupted",
+        "TestF18NestedSelection", "TestF19FileComparison", "TestF20FolderNavigation",
+        "TestS76PairDirectory", "TestS77OriginReview",
+        *("TestS76PairDirectory/"+case for case in ("extra-first", "extra-last", "marker-data", "marker-link",
+                                                   "marker-dir", "marker-hardlink", "empty-marker")),
+        "TestF21ScanProgress", "TestF22SelectionLimits", "TestS75ScanPreferences",
+        "TestF24ScanChoiceWriteFailure", "TestF24ScanChoiceWriteFailure/select",
+        "TestF24ScanChoiceWriteFailure/clear", "TestF25ScanBaselineWriteFailure",
+        "TestF26ScanStateDetachment", "TestF26ScanStateDetachment/inspect",
+        "TestF26ScanStateDetachment/folder-list",
+        "TestN18PrivateEditor", "TestN19TopicRouting", "TestN20TopicEdits",
+        "TestN21TopicPersistence", "TestN22TopicLimits", "TestN23IndependentRetries",
+        "TestN24ConcurrentTopicChecks", "TestN25TopicDiscovery", "TestN26TopicCancellation",
+        *(f"TestS70ReaderContinuity/{case}" for case in ("reader", "both", "web", "instance", "boot", "clone",
+                                                       "mount", "missing", "replacement", "atomic", "late",
+                                                       "generation", "generation-paused", "generation-save",
+                                                       "counter-lost", "unchanged")),
+        *(f"TestU47PairBoundaries/{case}" for case in ("expiry", "backwards", "attempts", "write", "changed", "remove", "detached")),
+        *(f"TestS67ReaderRecreation/{case}" for case in ("reader", "both", "limited", "replacement")),
+        *(f"TestS68LimitedScope/{case}" for case in ("clean", "unrelated", "inside", "missing")),
         "TestF08ClockCorrection", "TestF08ComparisonOrder", "TestF09CriticalScanAdmission", "TestA28ExclusionLimit",
         "TestA28UnavailableQueue", "TestA29ManualOverflow", "TestA29RetainInactive", "TestA29CleanupEvidence",
         "TestN13WebReceipt", "TestN14WebFilters", "TestS54WebDestinations", "TestS55WebSecrets",
+        "TestC11ClientEdit", "TestC12ClientIdentity", "TestC12ClientIdentity/qb", "TestC12ClientIdentity/sab",
+        "TestC13ClientProtection", "TestC13ClientProtection/busy", "TestC13ClientProtection/mode", "TestC13ClientProtection/held",
+        "TestC13ClientProtection/waiting", "TestC13ClientProtection/Pending", "TestC13ClientProtection/Uncertain",
+        "TestC14ClientIsolation", "TestC15ClientReview", "TestC16ClientWatchRemoved",
         "TestC08WebBusy", "TestC09WebConcurrent", "TestC10WebMappingChange", "TestN15WebManaged",
         "TestA42WebClients", "TestA43WebControlBoundary",
         "TestN08PublishApproval", "TestA39RejectedConnection", "TestQ07UnknownOrder",
@@ -243,7 +274,7 @@ def check_python():
     tests = unittest.defaultTestLoader.discover(str(ROOT / "tests"))
     required = {
         "test_limit_counts_utf8_bytes", "test_drift_or_ambiguous_yaml",
-        "test_release_discovery", "test_stable_discovery_copy", "test_portainer_profile", "test_discovery_guide", "test_build_and_setup", "test_public_quick_start", "test_optimized_checks_refused", "test_reset_instructions",
+        "test_release_discovery", "test_stable_discovery_copy", "test_portainer_profile", "test_portainer_quickstart", "test_one_paste", "test_quickstart_drift", "test_discovery_guide", "test_build_and_setup", "test_public_quick_start", "test_optimized_checks_refused", "test_reset_instructions",
         "test_unique_examples", "test_example_arithmetic", "test_private_paths_and_literals",
         "test_examples_and_attribution", "test_diagnostics_never_echo_content_or_filenames",
         "test_exact_notice_contacts", "test_docker_tokens", "test_private_blob_rejection",
@@ -267,7 +298,7 @@ def check_python():
         "test_registry_history", "test_release_installation", "test_standalone_release_links", "test_wire_rehearsal",
         "test_prior_pointer_changed", "test_incomplete_release_history",
         "test_ambiguous_registry_evidence", "test_conflicting_empty_repository", "test_hidden_release_headings",
-        "test_staged_bytes", "test_conflicting_latest_listing", "test_reject_broken_approval",
+        "test_staged_bytes", "test_release_bundle_isolation", "test_conflicting_latest_listing", "test_reject_broken_approval",
     }
 
     class Result(unittest.TextTestResult):
@@ -296,7 +327,16 @@ def check_browser_results(browser):
                    "U40 history range, cursor and isolation passed",
                    "U41 comparison anchors and extrema passed",
                    "U42 bounded snapshot explorer passed",
-                   "U43 persistent arrival and deferral passed"):
+                   "U43 persistent arrival and deferral passed",
+                   "U44 system share availability during recovery passed",
+                   "U45 saved topic edit and cancellation passed",
+                   "U48 private setup file and renewal passed",
+                   "U50 reader retry and focused drive review passed",
+                   "U51 explicit scan access and scope guidance passed",
+                   "U52 nested choices, saved scans and progress passed",
+                   "U53 private topic controls and drive routing passed",
+                   "U54 saved client credentials and identity changes passed",
+                   "U55 private setup and guided drive choices passed"):
         if browser.splitlines().count(result) != 1:
             raise ValueError(f"Missing browser regression evidence for {result}")
 
@@ -318,7 +358,7 @@ def main():
     print(audit, end="")
     for theme in ("light", "dark"):
         for width in (320, 1280):
-            if audit.count(f"{theme} {width} 58 views ") != 1:
+            if audit.count(f"{theme} {width} 84 views ") != 1:
                 raise ValueError(f"Missing accessibility run for {theme} at {width}px")
     if "Accessibility and session checks passed" not in audit:
         raise ValueError("Missing accessibility result")

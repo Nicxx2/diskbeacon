@@ -12,8 +12,11 @@
     <dialog class="card" id="folder-dialog" aria-labelledby="folder-title" aria-describedby="folder-context">
       <h2 tabindex="-1" id="folder-title">Choose folders</h2>
       <p id="folder-context"></p>
+      <button type="button" class="link" id="folder-up" hidden>‹ Back</button>
       <div id="folder-list" role="group" aria-labelledby="folder-title"></div>
       <p id="folder-status" role="status"></p>
+      <button type="button" class="link" id="folder-retry" hidden>Try again</button>
+      <button type="button" class="link" id="folder-clear" hidden>Clear selection</button>
       <div class="actions">
         <button id="folder-back" type="button" class="secondary">Cancel</button>
         <button id="folder-start" type="button" class="primary" disabled>Scan selected</button>
@@ -89,6 +92,11 @@
         <p id="signout-message" role="alert"></p>
         <button id="retry-logout" class="primary" type="button" hidden>Retry sign out</button>
       </section>
+      <section id="pair-expired" class="card" hidden aria-labelledby="expired-title">
+        <h1 id="expired-title">Get a new setup code</h1>
+        <p>In Portainer, restart just the <strong>diskbeacon</strong> container. Then get a fresh setup file or code. Keep the existing stack and volumes.</p>
+        <button type="button" class="primary" id="pair-check">Check again</button>
+      </section>
       <form id="login" class="card" method="post">
         <div class="spread">
           <div class="brand"><img src="/icon.svg" width="36" height="36" alt="" />DiskBeacon</div>
@@ -99,23 +107,42 @@
           <p id="auth-hint"></p>
         </div>
         <div class="setup-only" hidden>
-          <label
-            >Setup code<input
+          <label for="code">Setup code</label>
+          <div class="row">
+            <input
               id="code"
               name="key"
               type="password"
               maxlength="64"
               required
               autocomplete="one-time-code"
-          /></label>
+            />
+            <button type="button" class="secondary" id="pair-choose" hidden>Use file</button>
+            <input type="file" id="pair-file" accept=".txt,text/plain" hidden aria-label="Setup file" />
+          </div>
+          <small id="pair-status" role="status"></small>
           <details id="code-help">
             <summary><span aria-hidden="true">?</span> Where do I find my code?</summary>
-            <strong>Stack builder</strong> · Use the private code shown when you copied your stack.<br />
-            <strong>Portainer</strong> · Open this container’s Console and select a custom command if available.
-            <code>/diskbeacon -data /data/state -setup-code</code>
-            <strong>Docker Compose</strong> · Run in your Compose directory.
-            <code>docker compose exec diskbeacon /diskbeacon -data /data/state -setup-code</code>
-            <strong>Native or custom</strong> · Use admin.key in the private state directory or your configured code file.
+            <div id="pair-help" hidden>
+              In Portainer, open <b>Volumes</b>. Choose <b>Browse</b> on this stack’s <b>_setup</b> volume.
+              Download <b>private/setup.txt</b>, then choose <b>Use file</b> here.
+              <details id="pair-manual">
+                <summary>No Browse button?</summary>
+                Open <b>diskbeacon → Console → Use custom command</b>.
+                Set User to <b>65532:65532</b> and connect with this command.
+                <samp>/diskbeacon -pair-code</samp>
+                Paste the result in <b>Setup code</b>.
+              </details>
+              <p>Keep this private. Delete the download after setup.</p>
+            </div>
+            <div id="legacy-help">
+              <strong>Stack builder</strong> · Use the private code shown when you copied your stack.<br />
+              <strong>Portainer</strong> · Open this container’s Console and select a custom command if available.
+              <code>/diskbeacon -data /data/state -setup-code</code>
+              <strong>Docker Compose</strong> · Run in your Compose directory.
+              <code>docker compose exec diskbeacon /diskbeacon -data /data/state -setup-code</code>
+              <strong>Native or custom</strong> · Use admin.key in the private state directory or your configured code file.
+            </div>
           </details>
         </div>
         <label
@@ -150,7 +177,7 @@
           >Confirm password<input name="repeat" type="password" required autocomplete="new-password"
         /></label>
         <div role="alert" id="auth-error"></div>
-        <button class="primary">Sign in</button>
+        <button type="submit" class="primary">Sign in</button>
       </form>
       <form id="welcome" class="card" method="post" hidden aria-labelledby="welcome-title">
         <div class="spread">
@@ -159,7 +186,7 @@
         </div>
         <div>
           <h1 id="welcome-title" tabindex="-1">Your server</h1>
-          <p>Choose a name for your dashboard and alerts. You can change it later.</p>
+          <p>Use this name on your dashboard and alerts. You can change it later.</p>
         </div>
         <label>Display name
           <input id="welcome-name" required autocomplete="off" spellcheck="false" dir="auto" />
@@ -174,10 +201,10 @@
           <p id="welcome-empty" hidden>No drives configured yet. Add a read-only storage path to your installation to start monitoring.</p>
           <p id="welcome-discovery"></p>
           <ul id="welcome-found" hidden aria-label="Detected drives"></ul>
-          <button type="button" class="secondary" id="welcome-manage" hidden>Manage drives</button>
+          <button type="button" class="secondary" id="welcome-manage" formnovalidate hidden>Manage drives</button>
           <details id="welcome-help">
             <summary><span aria-hidden="true">?</span> Low-space warnings</summary>
-            <p>Choose which drives should warn you. Switches save immediately. You can change limits in Rules.</p>
+            <p>Switches save immediately. Adjust limits under Rules.</p>
             <ul id="welcome-limits"></ul>
           </details>
         </section>
@@ -189,7 +216,7 @@
           <button type="submit" id="welcome-rules" class="secondary">Review drive rules</button>
         </div>
         <div class="spread">
-          <button type="button" id="welcome-skip">Skip for now</button>
+          <button type="button" id="welcome-skip">Discard name change</button>
           <button type="button" id="welcome-logout">Sign out</button>
         </div>
       </form>

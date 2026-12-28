@@ -13,6 +13,7 @@ import (
 type driveEdit struct {
 	Action, Revision string
 	IDs              []string
+	Parent           string   `json:",omitempty"`
 	Pick             []string `json:",omitempty"`
 	Name             json.RawMessage
 	label            string
@@ -34,6 +35,9 @@ func (in *driveEdit) valid(body []byte) bool {
 		}
 	}
 	if in.Action == "reconnect" && (!strings.HasPrefix(in.IDs[0], webDrive) || !validDigest(in.IDs[1])) {
+		return false
+	}
+	if in.Parent != "" && (in.Action != "folder-list" || !validParent(in.Parent)) {
 		return false
 	}
 	if in.Action == "inspect-picked" {
@@ -95,7 +99,7 @@ func (m *driveManager) selection(in driveEdit) ([]driveRow, int) {
 			if !row.Available {
 				return nil, 409
 			}
-		case "folders", "capacity", "inspect", "cancel", "folder-list", "inspect-picked":
+		case "folders", "capacity", "inspect", "cancel", "folder-list", "inspect-picked", "inspect-saved":
 			if m.reader == "" || row.Mode != "watch" || !canInspect(row.Relative, row.Filesystem) && row.Relative != "System drive" {
 				return nil, 400
 			}
@@ -136,7 +140,7 @@ func (m *driveManager) selection(in driveEdit) ([]driveRow, int) {
 // Selection uses fresh metadata on both sides of the descriptor checks.
 // Bound slow verifications without letting one stuck drive block all others.
 // A timeout never commits. The worker holds its slot until the syscall returns.
-func (m *driveManager) verify(ctx context.Context, rows []driveRow) ([]driveChoice, int) {
+func (m *driveManager) verify(ctx context.Context, rows []driveRow, grant bool) ([]driveChoice, int) {
 	for _, row := range rows {
 		if _, busy := m.busy.Load(row.Relative); busy {
 			return nil, 429
@@ -152,6 +156,19 @@ func (m *driveManager) verify(ctx context.Context, rows []driveRow) ([]driveChoi
 		current := func() bool {
 			if ctx.Err() != nil {
 				return false
+			}
+			if grant {
+				out, err := readerCall(m.reader, "verify")
+				if err != nil || !out.Insights || out.Refreshing {
+					return false
+				}
+				for _, row := range rows {
+					expected := hostItem{Token: row.item.ref, Name: row.item.Name, Filesystem: row.item.Filesystem}
+					if !slices.Contains(out.Items, expected) || row.boundary == "" || out.Scopes[row.item.ref] != row.boundary || row.System && out.System != row.scope {
+						return false
+					}
+				}
+				return true
 			}
 			items, limited, err := m.app.discovery.read()
 			if err != nil || limited && rows[0].Movable {
@@ -176,6 +193,7 @@ func (m *driveManager) verify(ctx context.Context, rows []driveRow) ([]driveChoi
 					break
 				}
 				c.Proof, c.Instance, c.Hint, c.Seal = r.rootProof, k, m.hint(row.item), r.seal
+				c.Origin = r.origin
 				choices = append(choices, c)
 			}
 		}
@@ -198,14 +216,22 @@ func (m *driveManager) verify(ctx context.Context, rows []driveRow) ([]driveChoi
 func (m *driveManager) commit(ctx context.Context, in driveEdit, rows []driveRow, verified []driveChoice) int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.commitLocked(ctx, in, rows, verified)
+}
+
+func (m *driveManager) commitLocked(ctx context.Context, in driveEdit, rows []driveRow, verified []driveChoice) int {
 	if ctx.Err() != nil || m.app.ctx.Err() != nil {
 		return 408
 	}
-	menu, _ := m.menu(m.app.discovery.snapshot(time.Now))
+	d := m.app.discovery.snapshot(time.Now)
+	if len(verified) != 0 && d.Host && !d.source.live(m.reader) {
+		return 409
+	}
+	menu, _ := m.menu(d)
 	if menu.Revision != in.Revision {
 		return 409
 	}
-	if in.Action == "inspect" || in.Action == "inspect-picked" || in.Action == "cancel" {
+	if in.Action == "inspect" || in.Action == "inspect-picked" || in.Action == "inspect-saved" || in.Action == "cancel" {
 		return m.report(in, rows[0])
 	}
 	next := m.book
@@ -248,17 +274,22 @@ func (m *driveManager) commit(ctx context.Context, in driveEdit, rows []driveRow
 			return 409
 		}
 		c := &next.Choices[i]
+		// A missing counter alone proves neither continuity nor replacement.
+		if (in.Action == "new" || in.Action == "resume") && c.sameBinding(verified[0]) &&
+			c.Origin != "" && verified[0].Origin == "" {
+			return 424
+		}
 		switch in.Action {
 		case "capacity", "stop", "resume", "new", "reconnect":
-			c.System = ""
+			c.System, c.Picked, c.Tree = "", "", ""
 		}
 		switch in.Action {
 		case "folders":
-			if c.Instance != verified[0].Instance || c.Hint != verified[0].Hint || c.Proof != verified[0].Proof || c.Seal != "" && c.Seal != verified[0].Seal {
+			if !c.sameBinding(verified[0]) || c.originMismatch(verified[0]) {
 				return 412
 			}
 			c.Insights = true
-			c.System = row.scope
+			c.System, c.Picked, c.Tree = row.scope, "", row.boundary
 			verified = nil
 		case "capacity":
 			c.Insights = false
@@ -278,10 +309,11 @@ func (m *driveManager) commit(ctx context.Context, in driveEdit, rows []driveRow
 			c.Insights = false
 			c.Mode, c.Instance, c.Hint = "watch", fresh.Instance, fresh.Hint
 			c.Proof, c.Seal, c.Relative = fresh.Proof, fresh.Seal, fresh.Relative
+			c.Origin = fresh.Origin
 			after = *c
 			verified = nil
 		case "new":
-			if c.Instance == verified[0].Instance && c.Hint == verified[0].Hint && c.Proof == verified[0].Proof && c.Filesystem == verified[0].Filesystem && (c.Seal == "" || c.Seal == verified[0].Seal) {
+			if c.sameBinding(verified[0]) && !c.originMismatch(verified[0]) {
 				return 406
 			}
 			c.Insights = false
@@ -292,6 +324,7 @@ func (m *driveManager) commit(ctx context.Context, in driveEdit, rows []driveRow
 		for i := range verified {
 			verified[i].Insights = true
 			verified[i].System = rows[i].scope
+			verified[i].Tree = rows[i].boundary
 		}
 	}
 	if in.Action == "reconnect" {
@@ -365,7 +398,7 @@ func (m *driveManager) serve(w http.ResponseWriter, r *http.Request, body []byte
 	ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
 	defer cancel()
 	if status == 200 && (in.Action == "monitor-folders" || in.Action == "folders" || in.Action == "monitor" || in.Action == "resume" || in.Action == "reconnect" || in.Action == "new") {
-		verified, status = m.verify(ctx, rows)
+		verified, status = m.verify(ctx, rows, in.Action == "folders" || in.Action == "monitor-folders")
 		if status == 200 && !m.app.authenticate(w, r, body) {
 			return
 		}
@@ -374,6 +407,9 @@ func (m *driveManager) serve(w http.ResponseWriter, r *http.Request, body []byte
 		list, code := m.folderList(ctx, in, rows[0])
 		if code == 200 {
 			if m.app.authenticate(w, r, body) {
+				if rows[0].Selected > 0 && in.Parent == "" {
+					list.Saved = strings.Split(rows[0].picked, ",")
+				}
 				respond(w, 200, list)
 			}
 			return
@@ -404,6 +440,8 @@ func (m *driveManager) serve(w http.ResponseWriter, r *http.Request, body []byte
 		problem(w, 422, "Drive limit reached. Up to 64 monitors and 128 saved choices are supported.")
 	case 423:
 		problem(w, 423, "Wait for a healthy reading above critical before scanning.")
+	case 424:
+		problem(w, 409, "Drive identity check unavailable. Refresh storage and try again.")
 	case 429:
 		problem(w, 429, "A drive check is still running. Try again later.")
 	default:

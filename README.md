@@ -6,21 +6,19 @@
 <p align="center"><strong>How much room is left? What filled up since yesterday?</strong></p>
 <p align="center">A self-hosted storage dashboard for your Linux home server, NAS or VPS.</p>
 
-[Start with Portainer](#portainer) · [Manual Docker Compose](#docker-compose) · [Setup guide](docs/GUIDE.md) · [Changelog](CHANGELOG.md)
+[Start with Portainer](#portainer) · [Setup guide](docs/GUIDE.md) · [Changelog](CHANGELOG.md)
+
+> **Candidate source 0.2.1-rc.1** · [Testing and upgrade notes](docs/GUIDE.md#testing-021-rc1). The installation below uses the verified stable image.
 
 > **Release 0.2.0** · Linux AMD64 and ARM64 · [Docker Hub tags](https://hub.docker.com/r/nicxx2/diskbeacon/tags)
 
-**New installation?** [Generate your Portainer stack](#portainer), paste it once and choose drives in the browser. Storage monitoring works on its own.
-
-**Already running DiskBeacon?** [Upgrade your existing stack](docs/GUIDE.md#upgrading-an-earlier-install). Back up the stopped state including keys, keep your project, volumes, drive IDs and paths, and update the image on both services if you use the reader. Updating the image keeps your current storage setup.
-
-## See it in action
-
-Yesterday’s backup ran. Your storage warning just appeared. You have **84 GB left**. Open the dashboard to see which drive needs attention and how quickly free space has changed.
-
 ![DiskBeacon shows 84 GB free on Data NVMe, two other drives and the available space graph](docs/screenshots/overview.png)
 
-*Screenshots show DiskBeacon with sample storage readings. All server and folder names are fictional.*
+*Example dashboard with sample readings.*
+
+**Monitor storage on its own.** Choose drives, compare free space over time and scan shared folders on demand. Add phone alerts or download protection when you need them.
+
+**Already running DiskBeacon?** [Upgrade your existing stack](docs/GUIDE.md#upgrading-an-earlier-install). Back up the stopped state including keys, keep your project, volumes, drive IDs and paths, and update the image on both services if you use the reader.
 
 ## Portainer
 
@@ -34,7 +32,7 @@ Save the link above as `portainer.html` and open the file in your browser. If yo
 4. **Create your admin account.** Open `http://YOUR-SERVER:18787` using your server’s LAN address, or `http://127.0.0.1:18787` on the server. Return to the original tab, select **Copy setup code**, then paste it into DiskBeacon.
 5. **Pick your drives.** Name your server, select the drives to watch, choose **Monitor selected** and turn on warnings only where you want them. You can also skip this and use **Overview → Manage drives** later.
 
-**That’s it for Portainer.** On a trusted home network you can do this without a terminal, an `.env` file or YAML edits. Skip the manual Docker Compose section.
+That completes setup. [Manual Docker Compose](#docker-compose) is an alternative for fixed paths.
 
 **Adding a drive?** Mount it under a shared folder. Check **Manage drives** after ten minutes or choose **Refresh**. Storage outside those folders needs a stack edit. The isolated reader has read-only access to the folders you share.
 
@@ -86,7 +84,10 @@ For a real local reading on Linux AMD64 or ARM64, run `sh try-local.sh` from the
 
 </details>
 
-## 🚦 Will the next download fit?
+<details>
+<summary><strong>Optional download protection</strong></summary>
+
+### Will the next download fit?
 
 Run **qBittorrent**, **SABnzbd** or both. When they share a disk, DiskBeacon gives them a single budget. If a 75 GB download has 3 TB free at its destination but only 18 GB left in its temporary budget, it waits. The dashboard shows **57 GB short** on the drive that matters. Smaller jobs can still get through.
 
@@ -107,6 +108,8 @@ Working on an SSD and finishing on a hard drive? Start with the [two-drive examp
 
 </details>
 
+</details>
+
 ## 🔔 Want a heads-up on your phone?
 
 Choose **Connections → Add connection → ntfy**. Select the drives and events you care about. Test the connection and send a test notification. Once it arrives, save the connection. You can use ntfy on its own.
@@ -121,7 +124,10 @@ Choose **Connections → Add connection → ntfy**. Select the drives and events
 
 </details>
 
-## ✨ What’s new
+<details>
+<summary><strong>Release highlights</strong></summary>
+
+### What’s new
 
 **In 0.2** · [Set up a new Linux stack in Portainer](docs/GUIDE.md#automatic-discovery-in-portainer). Pick drives in the browser and skip warnings on any you just want to watch. When you mount a drive under a shared location, check **Manage drives** for a new arrival.
 
@@ -156,6 +162,8 @@ If DiskBeacon finds signs of an existing installation but the database is gone, 
 If a drive stops responding, DiskBeacon keeps its last good reading and waits for stable checks when it returns. Interrupted folder scans now keep the last complete comparison. The [workload tests](docs/TESTING.md#phase-9-workloads-and-recovery) exercise a million files, drive failures and two busy download queues.
 
 Earlier work added shared download budgets, selective holds, first-run admin setup, one-drive Compose, drive rules, a capacity chart, incident history, folder growth comparisons, ntfy alerts and read-only download estimates. [See the changelog](CHANGELOG.md) for all changes and [the roadmap](ROADMAP.md) for work in progress.
+
+</details>
 
 </details>
 

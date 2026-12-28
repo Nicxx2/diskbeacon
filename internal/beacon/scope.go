@@ -80,26 +80,43 @@ func (r *hostReader) systemAreas() ([]systemArea, string) {
 		return nil, ""
 	}
 	host, own, err := r.tables()
-	root := host["/"]
-	if err != nil || root.id == "" || own["/"].id == "" || !canInspect("mnt", root.kind) {
+	if err != nil {
 		return nil, ""
+	}
+	areas, key, _ := sharedAreas(host, own)
+	return areas, key
+}
+func sharedAreas(host, own mountTable) ([]systemArea, string, string) {
+	root := host["/"]
+	if root.id == "" || own["/"].id == "" || !canInspect("mnt", root.kind) {
+		return nil, "", "conflict"
 	}
 	var areas []systemArea
 	for path, row := range own {
-		if !strings.HasPrefix(path, "/sources/") || row.parent != own["/"].id || !own.visible(row) {
+		if !strings.HasPrefix(path, "/sources/") {
+			continue
+		}
+		if row.id == "" || !own.visible(row) {
+			// Invalid descendants are checked under their own shared root below.
+			if own.cover(filepath.Dir(path)) == own["/"] && safeShare(strings.TrimPrefix(path, "/sources")) {
+				return nil, "", "conflict"
+			}
+			continue
+		}
+		if row.parent != own["/"].id {
 			continue
 		}
 		p := strings.TrimPrefix(path, "/sources")
-		if !safeShare(p) || row.device != root.device || row.kind != root.kind || row.root != filepath.Join(root.root, p) || host.cover(p) != root {
+		if !safeShare(p) || row.device != root.device {
 			continue
+		}
+		if row.kind != root.kind || row.root != filepath.Join(root.root, p) || host.cover(p) != root {
+			return nil, "", "conflict"
 		}
 		// A parent bind may still expose the directory underneath a new host mount.
 		// Do not walk even that old directory until the two lists agree.
-		if len(areas) >= 11 {
-			return nil, ""
-		}
-		if !childrenMatch(host, own, p) {
-			return nil, ""
+		if len(areas) >= 11 || !childrenMatch(host, own, p) {
+			return nil, "", "conflict"
 		}
 		label := strings.TrimPrefix(p, "/")
 		if strings.Contains(label, "dev-disk-by-") || strings.Contains(label, "/") {
@@ -111,10 +128,10 @@ func (r *hostReader) systemAreas() ([]systemArea, string) {
 		areas = append(areas, systemArea{path, label, row.id})
 	}
 	if len(areas) == 0 {
-		return nil, ""
+		return nil, "", "missing"
 	}
 	slices.SortFunc(areas, func(a, b systemArea) int { return strings.Compare(a.Path, b.Path) })
-	return areas, digest("shared-system-v1", areas)
+	return areas, digest("shared-system-v1", areas), ""
 }
 
 type folderOption struct{ ID, Name string }
@@ -125,20 +142,6 @@ type folderRoot struct {
 type candidate struct {
 	folderOption
 	path, mount string
-}
-
-func validPicks(ids []string) bool {
-	if len(ids) == 0 || len(ids) > 32 {
-		return false
-	}
-	seen := map[string]bool{}
-	for _, id := range ids {
-		if !validDigest(id) || seen[id] {
-			return false
-		}
-		seen[id] = true
-	}
-	return true
 }
 
 func inspectableLeaf(n string) bool {
@@ -153,12 +156,29 @@ func inspectableLeaf(n string) bool {
 }
 
 func folderID(q folderRequest, name string, st unix.Statx_t) string {
-	return digest("folder-v1", q.Token, q.Instance, q.System, name, st.Mnt_id, st.Ino, st.Btime)
+	// Some local filesystems lack birth times. Prefer asking again after
+	// a directory change to accepting a recycled inode as a saved choice.
+	stamp := st.Btime
+	if st.Mask&unix.STATX_BTIME == 0 {
+		if st.Mask&unix.STATX_CTIME == 0 {
+			return ""
+		}
+		stamp = st.Ctime
+	}
+	if q.Parent != "" {
+		return q.Parent + "." + digest("nested-v1", q.Parent, name, st.Mnt_id, st.Ino, stamp)[:32]
+	}
+	return digest("folder-v1", q.Token, q.Instance, q.System, q.Boundary, name, st.Mnt_id, st.Ino, stamp)
 }
 
 // A bounded one-level read happens only on an explicit picker request or
 // validation of an opaque selection. It never follows a link or lists files.
 func folderOptions(ctx context.Context, fd int, q folderRequest, mount string) ([]candidate, bool, error) {
+	budget := 4096
+	return listChildren(ctx, fd, q, mount, &budget)
+}
+
+func listChildren(ctx context.Context, fd int, q folderRequest, mount string, budget *int) ([]candidate, bool, error) {
 	child, e := unix.Openat2(fd, ".", &unix.OpenHow{Flags: unix.O_RDONLY | unix.O_DIRECTORY | unix.O_CLOEXEC, Resolve: unix.RESOLVE_NO_XDEV | unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS})
 	if e != nil {
 		return nil, false, e
@@ -166,15 +186,15 @@ func folderOptions(ctx context.Context, fd int, q folderRequest, mount string) (
 	dir := os.NewFile(uintptr(child), "options")
 	defer dir.Close()
 	var out []candidate
-	limited := false
-	for n := 0; ; {
+	limited, skipped := false, false
+	for {
 		entries, err := dir.ReadDir(128)
 		for _, entry := range entries {
 			if ctx.Err() != nil {
 				return nil, false, ctx.Err()
 			}
-			n++
-			if n > 4096 || len(out) >= 128 {
+			*budget--
+			if *budget < 0 || len(out) >= 128 {
 				limited = true
 				break
 			}
@@ -184,12 +204,18 @@ func folderOptions(ctx context.Context, fd int, q folderRequest, mount string) (
 			}
 			var st unix.Statx_t
 			if unix.Statx(fd, name, unix.AT_SYMLINK_NOFOLLOW|unix.AT_NO_AUTOMOUNT, unix.STATX_MNT_ID|unix.STATX_BASIC_STATS|unix.STATX_BTIME, &st) != nil {
+				skipped = true
 				continue
 			}
 			if st.Mode&unix.S_IFMT != unix.S_IFDIR || fmt.Sprint(st.Mnt_id) != mount {
 				continue
 			}
-			out = append(out, candidate{folderOption{folderID(q, name, st), name}, name, mount})
+			id := folderID(q, name, st)
+			if id == "" {
+				skipped = true
+				continue
+			}
+			out = append(out, candidate{folderOption{id, name}, name, mount})
 		}
 		if limited || err == io.EOF {
 			break
@@ -199,7 +225,7 @@ func folderOptions(ctx context.Context, fd int, q folderRequest, mount string) (
 		}
 	}
 	slices.SortFunc(out, func(a, b candidate) int { return strings.Compare(a.Name, b.Name) })
-	return out, limited, nil
+	return out, limited || skipped, nil
 }
 
 func (r *hostReader) scope(ctx context.Context, q folderRequest, e hostEntry, root int, fs unix.Statfs_t, current func() bool) (Scan, bool) {
@@ -213,67 +239,60 @@ func (r *hostReader) scope(ctx context.Context, q folderRequest, e hostEntry, ro
 			return empty, false
 		}
 		for _, a := range areas {
-			options = append(options, candidate{folderOption{digest(q.Token, q.Instance, key, a), a.Label}, a.Path, a.Mount})
+			options = append(options, candidate{folderOption{digest(q.Token, q.Instance, key, q.Boundary, a), a.Label}, a.Path, a.Mount})
 		}
 	} else if q.List || len(q.Pick) > 0 {
 		var err error
-		options, limited, err = folderOptions(ctx, root, q, e.mount)
+		top := q
+		top.Parent = ""
+		options, limited, err = folderOptions(ctx, root, top, e.mount)
 		if err != nil {
 			return empty, false
 		}
 	}
+	var selection folderSelection
+	defer selection.close()
+	if !selection.resolve(ctx, root, q, e, fs, options, limited) {
+		return empty, false
+	}
 	if q.List {
-		out := Scan{Options: []folderOption{}, Partial: limited}
-		for _, v := range options {
+		out := Scan{Options: []folderOption{}, Partial: selection.limited}
+		for _, v := range selection.options {
 			out.Options = append(out.Options, v.folderOption)
 		}
-		return out, current()
-	}
-	var roots []folderRoot
-	defer func() {
-		for _, d := range roots {
-			unix.Close(d.fd)
-		}
-	}()
-	if len(q.Pick) > 0 || system {
-		for _, v := range options {
-			if len(q.Pick) > 0 && !slices.Contains(q.Pick, v.ID) {
-				continue
-			}
-			fd, ok := openChoice(root, q, v, e, fs)
-			if !ok {
-				return empty, false
-			}
-			roots = append(roots, folderRoot{fd, v.Name})
-		}
-		if len(roots) == 0 || len(q.Pick) > 0 && len(roots) != len(q.Pick) {
+		if ctx.Err() != nil || !selection.recheck(root, q, e, fs) || !current() {
 			return empty, false
 		}
+		return out, true
 	}
 	if ctx.Err() != nil || !current() {
 		return empty, false
 	}
-	out := walkRoots(ctx, root, Scan{Folders: []Folder{}}, 2_000_000, true, func() bool { return true }, roots)
-	if ctx.Err() != nil || !current() {
+	// Check the selected mount tree during long walks at most once per
+	// second. A failed check discards all names even if access returns.
+	changed := false
+	next := time.Now().Add(time.Second)
+	recheck := func() bool {
+		if !changed && !time.Now().Before(next) {
+			changed = !current() || !selection.recheck(root, q, e, fs)
+			next = time.Now().Add(time.Second)
+		}
+		return !changed
+	}
+	out := walkRoots(ctx, root, Scan{Folders: []Folder{}}, 2_000_000, true, recheck, selection.roots)
+	if changed || ctx.Err() != nil || !current() {
 		return empty, false
 	}
-	// A pinned descriptor can outlive a removed or replaced directory.
-	for _, v := range options {
-		if len(q.Pick) > 0 && !slices.Contains(q.Pick, v.ID) {
-			continue
-		}
-		fd, ok := openChoice(root, q, v, e, fs)
-		if !ok {
-			return empty, false
-		}
-		unix.Close(fd)
+	// A refused result must be empty even inside the private reader.
+	if !selection.recheck(root, q, e, fs) || ctx.Err() != nil || !current() {
+		return empty, false
 	}
 	return out, true
 }
 
 func openChoice(root int, q folderRequest, v candidate, e hostEntry, fs unix.Statfs_t) (int, bool) {
 	how := unix.OpenHow{Flags: unix.O_CLOEXEC | unix.O_PATH | unix.O_DIRECTORY, Resolve: unix.RESOLVE_NO_SYMLINKS}
-	if q.System == "" {
+	if q.System == "" || q.Parent != "" {
 		how.Resolve |= unix.RESOLVE_NO_XDEV | unix.RESOLVE_BENEATH
 	} else {
 		root = unix.AT_FDCWD
@@ -287,7 +306,7 @@ func openChoice(root int, q folderRequest, v candidate, e hostEntry, fs unix.Sta
 	if unix.Statx(fd, "", unix.AT_EMPTY_PATH, unix.STATX_MNT_ID|unix.STATX_BASIC_STATS|unix.STATX_BTIME, &st) != nil ||
 		fmt.Sprint(st.Mnt_id) != v.mount || fmt.Sprintf("%d:%d", st.Dev_major, st.Dev_minor) != e.device ||
 		unix.Fstatfs(fd, &actual) != nil || fs.Fsid != actual.Fsid || actual.Flags&unix.ST_RDONLY == 0 ||
-		q.System == "" && folderID(q, v.Name, st) != v.ID {
+		(q.System == "" || q.Parent != "") && folderID(q, v.Name, st) != v.ID {
 		unix.Close(fd)
 		return -1, false
 	}
@@ -306,7 +325,7 @@ func validOptions(b []byte) (Scan, bool) {
 	}
 	names, ids := map[string]bool{}, map[string]bool{}
 	for _, o := range out.Options {
-		if !inspectableLeaf(o.Name) || strings.Contains(o.Name, "/") || !validDigest(o.ID) || names[o.Name] || ids[o.ID] {
+		if !inspectableLeaf(o.Name) || strings.Contains(o.Name, "/") || !validSelector(o.ID) || names[o.Name] || ids[o.ID] {
 			return Scan{}, false
 		}
 		names[o.Name], ids[o.ID] = true, true
@@ -315,7 +334,7 @@ func validOptions(b []byte) (Scan, bool) {
 }
 
 func (d discoveryView) scopeKey(name string) string {
-	if name == "System drive" && !d.Limited && d.Insights && !d.Unavailable {
+	if name == "System drive" && d.Insights && !d.Unavailable && !d.Refreshing {
 		return d.system
 	}
 	return ""
@@ -329,6 +348,9 @@ func scanCapability(name, kind, scope string) bool {
 }
 
 func (m *driveManager) folderList(ctx context.Context, in driveEdit, row driveRow) (Scan, int) {
+	if !m.app.state.scanReady() {
+		return Scan{}, 503
+	}
 	m.mu.Lock()
 	w := m.live[row.ID]
 	var q folderRequest
@@ -340,7 +362,7 @@ func (m *driveManager) folderList(ctx context.Context, in driveEdit, row driveRo
 		}
 		for _, c := range m.book.Choices {
 			if c.ID == row.ID && c.Insights && c.System == row.scope {
-				q = folderRequest{Token: row.item.ref, Proof: c.Proof, Instance: c.Instance, System: c.System, Rules: v.Rules, List: true}
+				q = folderRequest{Boundary: row.boundary, Token: row.item.ref, Proof: c.Proof, Instance: c.Instance, Origin: c.Origin, System: c.System, Rules: v.Rules, List: true, Parent: in.Parent}
 			}
 		}
 	}
@@ -359,12 +381,15 @@ func (m *driveManager) folderList(ctx context.Context, in driveEdit, row driveRo
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	menu, _ := m.menu(m.app.discovery.snapshot(time.Now))
-	if menu.Revision != in.Revision || m.live[row.ID] != w {
+	if menu.Revision != in.Revision || m.live[row.ID] != w || !m.app.discovery.snapshot(time.Now).source.live(m.reader) {
 		return Scan{}, 409
 	}
 	v := w.t.view(time.Now())
 	if !m.current(w, v) || v.Good.IsZero() || v.State != "Normal" && v.State != "Warning" && v.State != "Recovering" {
 		return Scan{}, 423
+	}
+	if !m.app.state.scanReady() {
+		return Scan{}, 503
 	}
 	return list, 200
 }

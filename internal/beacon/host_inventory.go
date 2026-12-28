@@ -20,12 +20,16 @@ type hostItem struct {
 }
 type hostEntry struct {
 	hostItem
-	path, device, mount, refreshKey string
+	path, device, mount, refreshKey, hostMount string
 }
 type hostResult struct {
-	Seal            string `json:",omitempty"`
-	System          string `json:",omitempty"`
-	Insights        bool   `json:",omitempty"`
+	Scopes          map[string]string `json:",omitempty"`
+	SystemIssue     string            `json:",omitempty"`
+	Truncated       bool              `json:",omitempty"`
+	Origin          string            `json:",omitempty"`
+	Seal            string            `json:",omitempty"`
+	System          string            `json:",omitempty"`
+	Insights        bool              `json:",omitempty"`
 	Items           []hostItem
 	Limited         bool
 	Sample          *Capacity
@@ -87,6 +91,10 @@ func hostCandidate(row mountRow) bool {
 }
 
 func (r *hostReader) catalog() ([]hostEntry, bool, error) {
+	return r.catalogFor(nil)
+}
+
+func (r *hostReader) catalogFor(out *hostResult) ([]hostEntry, bool, error) {
 	host, own, err := r.tables()
 	if err != nil || host["/"].id == "" || own["/"].id == "" {
 		return nil, false, noInventory
@@ -135,7 +143,11 @@ func (r *hostReader) catalog() ([]hostEntry, bool, error) {
 			matched = matched && bind.root == row.root
 		}
 		token := digest("host-v1", row.point, row.device, row.id, row.root, row.kind, matched, bind.id)
-		entry := hostEntry{hostItem{name, row.kind, token, !matched}, path, row.device, bind.id, ""}
+		entry := hostEntry{hostItem: hostItem{name, row.kind, token, !matched}, path: path, device: row.device, mount: bind.id}
+		if matched {
+			// Only the container bind ID may vary across a redeploy.
+			entry.hostMount = digest("host-mount-v1", row.point, row.device, row.id, row.parent, row.root, row.kind, bind.root)
+		}
 		if !matched && !system && path != "" && r.refresh != nil {
 			if extraShare(own, path[len("/sources"):]) {
 				entry.refreshKey = digest("refresh-v1", row.point, row.device, row.id, row.root, row.kind)
@@ -173,9 +185,13 @@ func (r *hostReader) catalog() ([]hostEntry, bool, error) {
 		}
 		return strings.Compare(a.Name, b.Name)
 	})
-	if len(entries) > 64 {
+	truncated := len(entries) > 64
+	if truncated {
 		entries = entries[:64]
 		limited = true
+	}
+	if out != nil {
+		r.scanScopes(out, entries, host, own, truncated)
 	}
 	return entries, limited, nil
 }
@@ -223,6 +239,7 @@ func probeAt(nonce string, entry hostEntry, prefix string) (hostResult, error) {
 	}
 	proof := digest(entry.Name, entry.device, entry.Filesystem, fs.Fsid, st.Ino, st.Btime)
 	out := hostResult{Sample: &c, Proof: proof, Instance: instance}
+	out.Origin = hostOrigin(entry, fs, st, diskSequence)
 	if portable(entry.Filesystem) && entry.Name != "System drive" {
 		out.Seal = filesystemSeal(fs, st)
 	}
@@ -234,15 +251,16 @@ func (r *hostReader) answer(id string) (hostResult, error) {
 	if id != "list" && id != "verify" && !validDigest(id) {
 		return out, noInventory
 	}
-	entries, limited, err := r.catalog()
+	var list *hostResult
+	if id == "list" || id == "verify" {
+		list = &out
+	}
+	entries, limited, err := r.catalogFor(list)
 	if err != nil {
 		return out, err
 	}
 	if id == "list" || id == "verify" {
 		out.Insights = r.insights
-		if !limited {
-			_, out.System = r.systemAreas()
-		}
 		out.Items = []hostItem{}
 		for _, e := range entries {
 			out.Items = append(out.Items, e.hostItem)

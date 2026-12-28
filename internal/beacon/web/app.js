@@ -119,7 +119,7 @@ function notice(msg) {
 }
 const pendingKey = "beacon.signoutPending";
 const superseded = new Error("Request superseded");
-function signedOut(setup = false, locked = false) {
+function signedOut(setup = false, locked = false, pairing = "") {
   // Retire outstanding dashboard reads before clearing private DOM and state.
   sequence++;
   closeFolderPicker(false);
@@ -133,7 +133,12 @@ function signedOut(setup = false, locked = false) {
   $("#notice").hidden = true;
   $("#reconnect").hidden = true;
   $("#signout").hidden = !locked;
-  $("#login").hidden = locked;
+  const expired = setup && pairing === "expired";
+  const paired = setup && pairing === "ready";
+  $("#pair-expired").hidden = !expired;
+  $("#login").hidden = locked || expired;
+  $("#pair-choose").hidden = $("#pair-help").hidden = !paired;
+  $("#legacy-help").hidden = paired;
   for (const id of ["notice", "warnings", "status", "tabs", "build", "privacy", "title"]) {
     $("#" + id).replaceChildren();
   }
@@ -155,15 +160,19 @@ function signedOut(setup = false, locked = false) {
   const form = $("#login");
   form.reset();
   $("#auth-error").textContent = "";
-  $("#code-help").open = false;
+  $("#code-help").open = $("#pair-manual").open = false;
+  announce("#pair-status", "");
   $("#auth-title").textContent = setup ? "Create your admin account" : "Welcome back";
-  $("#auth-hint").textContent = setup
+  $("#auth-hint").textContent = paired
+    ? "Use your private Portainer file or paste the code. It expires 15 minutes after startup."
+    : setup
     ? "Use the private code from your server just once."
     : "Sign in to your storage dashboard.";
   form.querySelectorAll(".setup-only").forEach((el) => (el.hidden = !setup));
   form.elements.key.disabled = form.elements.repeat.disabled = !setup;
   form.elements.password.autocomplete = setup ? "new-password" : "current-password";
-  form.querySelector("button").textContent = setup ? "Create account" : "Sign in";
+  form.querySelector("button[type=submit]").textContent = setup ? "Create account" : "Sign in";
+  if (expired) return $("#pair-check").focus();
   if (!locked) (setup ? form.elements.key : form.elements.username).focus();
 }
 // A write may have reached the server even when the response did not.
@@ -191,7 +200,7 @@ async function signOut() {
     const result = await request("logout", {});
     if (result !== true && typeof result?.setup !== "boolean") throw Error();
     try { localStorage.removeItem(pendingKey); } catch {}
-    signedOut(result.setup === true);
+    signedOut(result.setup === true, false, result.pairing);
   } catch (e) {
     if (e !== superseded) lockView(true);
   }
@@ -209,6 +218,7 @@ async function request(path, body) {
   try {
     res = await fetch("/api/" + path, {
       method: body ? "POST" : "GET",
+      mode: "same-origin", redirect: "error", credentials: "same-origin",
       headers: {
         "X-DiskBeacon": "1", "Content-Type": "application/json",
         ...(path === "dashboard" && historyView?.days > 7 && page === "overview" &&
@@ -233,9 +243,13 @@ async function request(path, body) {
     signedOut();
     throw Error("An administrator already exists. Sign in to continue.");
   }
+  if (path === "setup" && res.status === 410) {
+    signedOut(true, false, "expired");
+    throw superseded;
+  }
   if (res.status === 401 && typeof result.setup === "boolean") {
     if (path === "logout") return result;
-    signedOut(result.setup);
+    signedOut(result.setup, false, result.pairing);
   }
   if (!res.ok) throw Object.assign(Error(result.error || "Unable to complete the request."), { status: res.status });
   return result;
@@ -393,6 +407,7 @@ function detectedRow(item) {
   return `<li class="spread"><span class="row">${icon("drive")}<bdi>${esc(item.Name)}</bdi></span><small>${esc(hint)}</small></li>`;
 }
 function discoverySummary(d) {
+  if (d.Offline) return "Discovery unavailable · Storage reader offline";
   if (d.Unavailable) return "Discovery unavailable";
   if (d.Refreshing) return "Refreshing drive access…";
   if (d.Checking) return "Checking for storage…";
@@ -488,30 +503,37 @@ function overview(v) {
   const sub = off
     ? v.Total
       ? `Last recorded ${size(v.Available)} free · ${ago(v.Age)}`
-      : "No previous reading"
+      : v.Managed ? "" : "No previous reading"
     : quiet ? `Checked ${ago(v.Age)}` : `Warn at ${limit(v, r.Warning)} · Critical at ${limit(v, r.Critical)} · Checked ${ago(v.Age)}`;
   const state = quiet ? "Monitoring" : v.State === "Normal" ? "Capacity observed" : v.State;
   // A new selection initially uses its location as its display name.
   const subtitle = v.Managed && v.Name === v.Path
     ? data.Management?.Rows?.find(row => row.ID === v.ID)?.Filesystem
     : v.Path;
-  const scanRow = v.Managed && data.Management?.Rows?.find(row => row.ID === v.ID && row.Insights);
+  const managed = v.Managed && data.Management?.Rows?.find(row => row.ID === v.ID);
+  const scanRow = managed?.Insights && managed;
+  const action = managed?.Mode === "review"
+    ? btn("review-drive", "Review drive", "drive", "primary")
+    : managed && off && data.Discovery?.Host
+      ? btn("retry-storage", data.Discovery.Checking ? "Checking storage…" : data.Discovery.Offline ? "Retry reader" : "Refresh storage", "refresh")
+      : btn("rules", "Drive rules", "rules");
   const canScan = !v.Managed || scanRow;
-  const scanLabel = scanRow ? (scanRow.System ? "Scan all shared" : "Scan whole drive")
+  const scanLabel = scanRow?.Selected ? `Scan selected (${scanRow.Selected})` : scanRow ? (scanRow.System ? "Scan all shared" : "Scan whole drive")
     : driveEntry(data.Scans, v.ID) ? "Scan again" : "Scan folders";
   const scanAction = !canScan ? "" : scan
     ? btn("cancel", "Cancel scan", "", "primary")
-    : off || v.State === "Critical" || data.Scanning
+    : scanPause(v)
       ? ""
-      : btn("scan", scanLabel, "scan", "primary");
+      : btn(scanRow?.Selected ? "scan-saved" : "scan", scanLabel, "scan", "primary");
   return `<section class="hero">${gauge(v)}<div class="info"><div><div class="condition row ${tone(displayState(v))}">${icon(quiet ? "drive" : tone(displayState(v)) ? "warn" : "good")}${esc(state)}</div>
  <h2>${esc(v.Name)}</h2>${subtitle ? `<code>${esc(subtitle)}</code>` : ""}</div>
- <div class="callout"><b>${esc(detail)}</b><small>${esc(sub)}</small></div>
- ${data.Readonly ? "" : `<div class="actions">${scanAction}${btn("rules", "Drive rules", "rules")}</div>`}
+ <div class="callout"><b>${esc(detail)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</div>
+ ${data.Readonly ? "" : `<div class="actions">${v.Managed ? "" : scanAction}${action}</div>`}
  </div></section>
  ${v.Pinned && !off ? `<p class="note">Container reading only. A direct bind can stay visible after host unmount. Download commands require a verified child mount.</p>` : ""}
  ${off ? "" : capacity(v)}
- ${data.Readonly ? "" : (canScan ? folders(v) : "") + activity(v) + (v.Managed ? "" : projection(v))}
+ ${!data.Readonly && canScan ? folders(v, v.Managed ? scanAction : "") : scanAccess(v, managed)}
+ ${data.Readonly ? "" : activity(v) + (v.Managed ? "" : projection(v))}
  `;
 }
 function capacity(v) {
@@ -674,6 +696,9 @@ $("#panel").addEventListener("keydown", e => {
   pickPoint(e.target, Math.min(last, Math.max(0, next[e.key])));
 });
 // Expand only the saved snapshot. Labels never become path requests.
+function scanChange(f) {
+  return f.Previous == null ? "—" : (f.Bytes >= f.Previous ? "+" : "−") + size(Math.abs(f.Bytes - f.Previous));
+}
 function explorer(v, s) {
   const children = new Map();
   for (const [file, entries] of [[false, s.Branches], [true, s.Files]]) {
@@ -689,7 +714,7 @@ function explorer(v, s) {
     const name = f.Name.slice(root.length);
     const group = children.get(f.Name);
     const text = `<bdi>${esc(name)}</bdi>`;
-    const growth = f.Previous == null ? "—" : (f.Bytes >= f.Previous ? "+" : "−") + size(Math.abs(f.Bytes - f.Previous));
+    const growth = scanChange(f);
     const detail = `<b>${size(f.Bytes)}${root && f.Previous != null ? `<small> · ${growth}</small>` : ""}</b>`;
     const label = root ? `<span class="spread">${text}${detail}</span>` :
       `<span class="folder"><span class="row"><em style="background:${f.color}"></em>${text}</span>${detail}<span>${growth}</span></span>`;
@@ -700,22 +725,73 @@ function explorer(v, s) {
   };
   return f => draw(f, "");
 }
-function folders(v) {
+function scanPause(v) {
+  if (v.State === "Critical")
+    return "Scanning is paused to protect this drive. Wait for free space and available inodes to rise above their warning limits.";
+  if (unavailable(v)) return "Wait for a current drive reading before scanning.";
+  if (data.Degraded) return "Scanning is paused until DiskBeacon can save settings again.";
+  if (data.Scanning && data.Scanning !== v.ID) return "Wait for the other scan to finish.";
+  // Both timestamps come from the server. An operator's phone can be ahead or behind.
+  const elapsed = Date.parse(data.AsOf) - Date.parse(driveEntry(data.Scans, v.ID)?.At);
+  return elapsed >= 0 && elapsed < 5000 ? "Wait five seconds between scans." : "";
+}
+
+function scanReason(row) {
+  switch (row?.ScanBlock) {
+    case "disabled": return "Folder scans are disabled on the reader.";
+    case "off": return "System folder sharing is off on the reader.";
+    case "missing": return "No folders on this drive are shared with the reader.";
+    case "access": return "The reader needs read-only access to this drive.";
+    case "unsupported": return "This filesystem supports capacity checks only. Network drives can’t be scanned.";
+    case "manual": return "This monitor tracks capacity only. Folder scans require the storage reader.";
+    case "waiting": return "Waiting for a fresh storage list.";
+    case "limit": return "There are too many storage locations to verify this scan safely.";
+    case "conflict": return "The reader can’t verify all mounts inside this share. Check the mounts and refresh storage.";
+    default: return data.Discovery?.Host ? "The reader couldn’t verify the shared folders on this drive." : "This monitor tracks capacity only. Folder scans require the storage reader.";
+  }
+}
+
+function scanAccess(v, row) {
+  let message, control = "";
+  if (data.Readonly) message = "Scanning is unavailable in read-only mode.";
+  else if (row?.Mode === "review") message = "Use Review drive above to check its identity. Scans stay off until you allow them again.";
+  else if (data.Discovery?.Offline) message = "The storage reader is offline. Use Retry reader above to reconnect.";
+  else if (unavailable(v)) message = row?.ScanBlock === "access" ? scanReason(row) : "Wait for a current drive reading before scanning.";
+  else if (!row?.CanInspect) {
+    message = scanReason(row);
+    if (row?.ScanBlock === "conflict" || row?.ScanBlock === "waiting")
+      control = btn("retry-storage", data.Discovery?.Checking ? "Checking storage…" : "Refresh storage", "refresh", "secondary scope-action");
+    else if (row?.ScanBlock !== "unsupported")
+      control = `<details id="scan-sharing"><summary>Show sharing instructions</summary>
+        <p>Use the standard stack with its read-only reader. It shares /mnt, /media and /srv where accessible. Keep private folders outside these shares.</p>
+        <p>In Portainer, check that the reader has <code>-folder-insights</code> and, for the system drive, <code>-system-folders</code>. Give the reader read access only to the folders you intend to share. Adding a different host location requires a stack update. Never share the host root.</p></details>`;
+  } else if (scanPause(v)) message = scanPause(v);
+  else {
+    message = row.System
+      ? "See large files and folders in shared locations on this drive. Other system files stay private."
+      : "Find large files across this drive or choose folders. Only file metadata is read.";
+    control = `<small>Scans run only when you ask.</small><div class="actions">${btn("allow-scans", "Allow scans", "folder", "primary")}</div>`;
+  }
+  return `<section class="card stack"><h2>What’s using space?</h2><p>${esc(message)}</p>${control}</section>`;
+}
+
+function folders(v, action = "") {
   const s = driveEntry(data.Scans, v.ID);
-  const paused = v.State === "Critical"
-    ? "Scanning is paused to protect this drive. Wait for free space and available inodes to rise above their warning limits."
-    : unavailable(v)
-      ? "Wait for a current drive reading before scanning."
-      : data.Scanning
-        ? "Wait for the other scan to finish."
-        : "";
-  const system = v.Managed && data.Management?.Rows?.some(row => row.ID === v.ID && row.System);
-  const pick = v.Managed && !paused && !data.Degraded && !data.Readonly ?
-    btn("pick-folders", "Choose folders", "folder", "secondary scope-action") : "";
-  const help = system ? "Scan all shared folders on this drive or choose a few. Other system files stay private." :
+  const paused = scanPause(v);
+  const rowInfo = v.Managed && data.Management?.Rows?.find(row => row.ID === v.ID);
+  const system = rowInfo?.System;
+  const pick = v.Managed && !paused && !data.Scanning && !data.Readonly ?
+    btn("pick-folders", "Choose folders") : "";
+  const all = pick && rowInfo.Selected ? `<details id="scan-everything"><summary>${system ? "All shared folders" : "Whole drive"}</summary>
+    <p>This scan replaces your saved selection.</p>${btn("scan-all", system ? "Scan all shared" : "Scan whole drive", "scan")}</details>` : "";
+  const controls = action || pick ? `<div class="actions scan-actions">${action}${pick}</div>${all}` : "";
+  const coverage = v.Managed
+    ? `<details id="scan-coverage"><summary>What’s included?</summary><p>${system ? "Only folders shared with the reader on the system drive are included. Other system files stay private." : "Scan the shared drive or choose folders within it."} Capacity includes the entire filesystem and reserved space. Scans estimate space allocated to files, skip links to other locations, other mounts and private or unreadable entries, and count hard links once. Totals can differ.</p></details>`
+    : "";
+  const help = system ? "Check all shared system folders or choose a few. Only file metadata is read." :
     "Scan on demand to find the largest folders. Only file metadata is read.";
   if (!s || data.Scanning === v.ID)
-    return `<section class="card blank"><span class="bubble">${icon("folder")}</span><div><h2>${data.Scanning === v.ID ? "Scanning folders…" : "What’s using space?"}</h2><p>${data.Scanning === v.ID ? "Capacity checks continue during the scan." : paused || help}</p>${pick}</div></section>`;
+    return `<section class="card stack"><h2>What’s using space?</h2><p role="status">${data.Scanning === v.ID ? `Scanning folders… ${data.ScanEntries ? data.ScanEntries.toLocaleString() + " entries checked. " : ""}Capacity checks continue during the scan.` : paused || help}</p>${controls}${coverage}</section>`;
   const colors = ["#4a85df", "#9576da", "#0bb89d", "#eeae4d", "#d17485", "#798ea2"];
   const rows = (s.Folders || []).filter((f) => !s.Partial || f.Bytes > 0).map((f, i) => ({ ...f, index: i, color: colors[i % colors.length] }));
   if (sortGrowth)
@@ -728,7 +804,7 @@ function folders(v) {
   return `<section class="card stack"><div class="spread"><h2>What’s using space?</h2><small>${stamp(s.At)} · ${s.Entries.toLocaleString()} entries</small></div>
  ${paused ? `<p class="note">${paused}</p>` : ""}
  ${s.Scope ? `<small>${esc(s.Scope)} · Metadata only</small>` : ""}
- ${s.Partial ? `<p class="note">Scan incomplete · ${s.Skipped} skipped. ${esc(s.Message)}</p>` : ""}
+ ${s.Partial ? `<p class="note">Scan incomplete · ${s.Skipped} skipped. ${esc(s.Message || "Some items may be private, unreadable or on another mount.")}</p>` : ""}
  ${
    rows.length
      ? `<div class="bands">${rows.map((f) => `<span style="flex:${f.Bytes};background:${f.color}"></span>`).join("")}</div>
@@ -736,12 +812,12 @@ function folders(v) {
  ${rows.slice(0, 6).map(row).join("")}${rows.length > 6 ? `<details id="more"><summary>Show ${rows.length - 6} more</summary>${rows.slice(6).map(row).join("")}</details>` : ""}</div>`
      : s.Partial
        ? "<p>Some locations could not be checked. The last complete scan is kept for comparison.</p>"
-       : "<p>No allocated files found.</p>"
+       : "<p>No allocated files found in the scanned locations.</p>"
  }
  ${s.Branches?.length || s.Clipped ? `<small>Expand folders to see saved subfolders and files from the largest ten.${s.Clipped ? " Detail limit reached. Some subfolders are omitted." : ""}</small>` : ""}
  ${s.Files?.length ? `<details id="largest-files"><summary>Largest files</summary>
-   <ul class="file-sizes">${s.Files.map(f => `<li><bdi>${esc(f.Name)}</bdi><b>${size(f.Bytes)}</b></li>`).join("")}</ul></details>` : ""}
- <small>Allocated size estimates for up to 100 groups. ${s.Compared.startsWith("0001") ? "Changes appear after two comparable scans." : "Compared with " + stamp(s.Compared) + "."}</small>${pick}</section>`;
+   <ul class="file-sizes">${s.Files.map(f => `<li><bdi>${esc(f.Name)}</bdi><b>${size(f.Bytes)}${f.Previous != null ? `<small>${scanChange(f)}</small>` : ""}</b></li>`).join("")}</ul></details>` : ""}
+ <small>Allocated size estimates for up to 100 groups. ${s.Partial ? "Only complete scans are compared." : !s.Compared || s.Compared.startsWith("0001") ? "Changes appear after two comparable scans." : "Compared with " + stamp(s.Compared) + ". A dash means no matching earlier size."}</small>${controls}${coverage}</section>`;
 }
 function activity(v) {
   const events = data.Events.filter((e) => e.ID === v.ID);
@@ -1034,10 +1110,66 @@ let editor;
 const connectionPath = "settings/connection";
 const eventNames = { Warning: "Low space", Critical: "Critical space", Unavailable: "Drive unavailable", Normal: "Recovered" };
 
+function nextTopicName() {
+  const used = new Set((data.Topics || []).map(t => t.Name.toLowerCase()));
+  for (let i = 1; i <= 8; i++) {
+    const name = i === 1 ? "Alerts" : "Alerts " + i;
+    if (!used.has(name.toLowerCase())) return name;
+  }
+  return "";
+}
+
+function topicCard(t) {
+  const drives = (t.Drives || []).map(id => data.Volumes.find(v => v.ID === id)?.Name || "Drive unavailable");
+  const events = t.Events.map(key => key === "NewStorage" ? "New storage detected" : eventNames[key]);
+  const status = t.Disabled ? "Disabled" : t.Review ? "Review needed" : "Enabled";
+  const recent = t.Status ? `<small>${esc(t.Status)} · ${esc(stamp(t.Last))}</small>` : "";
+  return `<section class="card stack topic-card" role="group" aria-labelledby="name-${esc(t.ID)}">
+    <div class="spread"><h2 id="name-${esc(t.ID)}">${esc(t.Name)}</h2>${pill(status)}</div>
+    <small>ntfy · ${esc(t.Server)} · Topic saved</small>
+    <div><b>${esc(drives.join(", ") || "Storage discovery")}</b>
+      <p>${esc(events.join(" · "))}</p></div>
+    ${recent}
+    <div class="actions">${btn("topic:edit:"+t.ID,"Edit")}
+      ${!t.Review ? btn("topic:probe:"+t.ID,"Send test") : ""}
+      ${!t.Disabled ? btn("topic:disable:"+t.ID,"Disable") : !t.Review ? btn("topic:enable:"+t.ID,"Enable") : ""}</div>
+  </section>`;
+}
+
+async function topicAction(k) {
+  clearNotice();
+  const [, action, id] = k.split(":");
+  const t = data.Topics?.find(row => row.ID === id);
+  if (!t && action !== "add") throw Error("Reopen Connections to refresh the topic.");
+  const post = { Kind: "ntfy", ID: id, Revision: t?.Revision, Action: action };
+  if (action === "edit" || action === "add") {
+    const opened = await request(connectionPath, {...post, Action:"open"});
+    names = { ntfy: "ntfy" };
+    choice = "ntfy";
+    editor = opened;
+    render();
+    $("#service [name=Name]")?.focus();
+    return;
+  }
+  if (action === "probe" && !confirm("Send one test notification to “"+t.Name+"” on "+t.Server+"?")) return;
+  if (action === "disconnect") {
+    if (t.Revision !== editor?.Revision) throw Error("This topic changed. Reopen it before removing.");
+    if (!confirm("Remove “"+t.Name+"” and its saved credentials from DiskBeacon?")) return;
+  }
+  await request(connectionPath,post);
+  if (action === "disconnect") { editor = choice = null; options = []; }
+  await refresh(true);
+  notice(({probe:"Test accepted by the server. Check your device.",disable:"Alerts disabled",enable:"Alerts enabled",disconnect:"Topic removed"})[action]);
+}
+
 function connectionEditor() {
   const f = editor.Fields || {};
   const notify = choice === "ntfy", qb = choice === "qb";
   const drives = data.Volumes;
+  const saved = notify && editor.ID && editor.Fields;
+  const credentialLabel = {qb: "Web UI password", sab: "API key"}[choice];
+  const canKeep = !notify && editor.Fields && editor.CanKeep;
+  const missing = (f.Drives || []).filter(id => !drives.some(v => v.ID === id)).length;
   const input = (label, key, placeholder = "", type = "text", required = true) =>
     `<label>${label}<input type="${type}" name="${key}" value="${esc(f[key] || "")}"
       placeholder="${esc(placeholder)}" ${required ? "required" : ""} autocomplete="off" spellcheck="false"
@@ -1051,28 +1183,44 @@ function connectionEditor() {
   const marked = drives.filter(v => editor.Protected?.includes(v.ID));
   const address = `<label>Server URL<input type="url" required name="URL" spellcheck="false" autocomplete="off"
     value="${esc(f.URL || (notify ? "https://ntfy.sh" : ""))}" placeholder="https://service.example"></label>`;
-  const title = `<h2>${esc(names[choice])}</h2>`;
-  if (!drives.length && !(notify && data.Discovery))
+  const title = `<h2>${saved ? "Edit ntfy topic" : esc(names[choice])}</h2>`;
+  if (!saved && !drives.length && !(notify && data.Discovery))
     return `<section class="card stack">${title}<p>Choose a drive to monitor first.</p><div>${btn("back", "Back")}</div></section>`;
   return `<section class="card stack service-editor">${title}
     <form method="post" id="service" class="stack" autocomplete="off">
     <fieldset id="service-fields" class="stack">
     ${notify ? `
+      ${editor.ID ? `<label>Display name<input name="Name" value="${esc(editor.Name || nextTopicName())}" maxlength="80" placeholder="Drive alerts" autocomplete="off" required></label>` : ""}
+      ${saved ? `<div class="stack"><small>Topic saved · ${esc(editor.Disabled ? "Alerts disabled" : "Alerts enabled")}</small>
+       <label class="row"><input type="checkbox" name="Replace">Replace topic, server or token</label>
+       <small id="keep-hint">The saved topic and token stay private. Replace them together to change the destination.</small></div>` : ""}
+      <div id="topic-entry" class="stack" ${saved ? "hidden" : ""}>
       ${input("Topic", "Topic", "Your private topic", "password")}
       <small>Subscribe in ntfy. On public servers, use a protected or hard-to-guess topic.</small>
       <details id="notify-options" ${f.URL && f.URL !== "https://ntfy.sh" ? "open" : ""}><summary>Server and access token · <span id="notify-host"></span></summary>
        <div class="stack">${address}${input("Access token (optional)", "Secret", "", "password", false)}
        <small>Use an approved URL for your own ntfy server, or keep ntfy.sh. Leave the token blank for anonymous delivery.</small></div>
       </details>
-      <details id="notify-filter"><summary>Drives and alerts · <span id="notify-summary"></span></summary>
+      </div>
+      ${saved ? `<small id="saved-host">Server · <span></span></small>` : ""}
+      <details id="notify-filter" ${saved ? "open" : ""}><summary>Drives and alerts · <span id="notify-summary"></span></summary>
        <div class="stack"><div ${drives.length ? "" : "hidden"}><h3>Drives</h3>${drives.map(v => check("Drives", v.ID, v.Name, f.Drives ? f.Drives.includes(v.ID) : v.ID === selected || drives.length === 1)).join("")}</div>
        <div><h3>Alerts</h3>${drives.length ? Object.entries(eventNames).map(([v,label]) => check("Events", v, label, !f.Events || f.Events.includes(v))).join("") : ""}
        ${data.Discovery || f.Events?.includes("NewStorage") ? check("Events", "NewStorage", "New storage detected", f.Events?.includes("NewStorage")) : ""}</div>
+       ${missing ? `<label class="row"><input type="checkbox" name="Drop" required>Remove ${missing} missing drive assignment${missing === 1 ? "" : "s"} on save</label>` : ""}
        <small>Only new events are sent. Low-space alerts follow each drive’s warning settings.</small></div>
       </details>` : `
       ${address}
       ${qb ? input("Username", "Username") : ""}
-      ${input(!qb ? "API key" : "Web UI password", "Secret", "", "password")}
+      ${canKeep ? `<fieldset class="credential-choice">
+        <legend>Saved ${credentialLabel}</legend>
+        <div class="actions">
+          <label class="row"><input type="radio" name="Credential" value="keep" checked>Keep</label>
+          <label class="row"><input type="radio" name="Credential" value="replace">Replace</label>
+        </div>
+        <small role="status" id="credential-reason"></small>
+      </fieldset>` : editor.Fields ? "<small>Review the drive mapping and enter the credential again.</small>" : ""}
+      <div id="client-secret" ${canKeep ? "hidden" : ""}>${input(editor.Fields ? "New " + credentialLabel : credentialLabel, "Secret", "", "password")}</div>
       <label>Download drive${volumes("Volume", drives, "Choose a drive")}</label>
       ${input("Download folder in the client", "Prefix", "/downloads")}
       ${marked.length ? `<details id="service-protection" ${f.BufferGB ? "open" : ""}><summary>Protection options</summary>
@@ -1083,23 +1231,58 @@ function connectionEditor() {
        ${qb ? "" : input("Repair allowance (GB)", "RepairGB", "", "number", false) + input("Unpack allowance (GB)", "UnpackGB", "", "number", false)}</div>
        </details>` : "<small>Monitor only. Download commands need a verified storage mapping.</small>"}`}
     </fieldset>
-    ${editor.Fields ? "<small>Enter credentials again when editing. Your current connection stays active until you save.</small>" : ""}
+    ${saved ? "<small>Changes take effect only after you test and save. Saving keeps the current enabled or disabled state.</small>" : editor.Fields ? "<small>Your current connection stays active until you test and save.</small>" : ""}
     <small id="service-hint" role="status"></small>
     <div id="service-step" class="stack"></div>
     </form>
     <p class="error" role="alert"></p>
-    <div>${btn("back","Back")}</div>
+    <div class="actions">${btn("back","Back")}${saved ? btn("topic:disconnect:"+editor.ID,"Remove topic","","danger") : ""}</div>
     </section>`;
+}
+
+// Forget a typed replacement whenever its destination changes. Recheck
+// before submission too, in case the browser filled a field without input.
+function clientCredential(form) {
+  const fields = form.elements;
+  const identity = JSON.stringify([fields.URL.value, fields.Username?.value]);
+  if (editor.identity !== undefined && editor.identity !== identity) fields.Secret.value = "";
+  editor.identity = identity;
+  if (!fields.Credential) return;
+  const changed = fields.URL.value !== editor.Fields.URL ||
+    (fields.Username?.value || "") !== (editor.Fields.Username || "");
+  fields.Credential[0].disabled = changed;
+  if (changed) fields.Credential.value = "replace";
+  const keep = fields.Credential.value === "keep";
+  if (keep) fields.Secret.value = "";
+  fields.Secret.disabled = keep;
+  $("#client-secret").hidden = keep;
+  $("#credential-reason").textContent = changed
+    ? "Enter a new " + (choice === "qb" ? "password for this server or username." : "API key for this server.")
+    : "";
 }
 
 function serviceSummary() {
   const form = $("#service");
   if (!form) return;
+  if (choice !== "ntfy") clientCredential(form);
+  const replace = form.elements.Replace;
+  const keep = replace && !replace.checked;
+  if (replace) {
+    $("#topic-entry").hidden = keep;
+    $("#keep-hint").hidden = !keep;
+    $("#saved-host").hidden = !keep;
+    for (const field of $("#topic-entry").querySelectorAll("input")) field.disabled = keep;
+    if (keep) {
+      form.elements.URL.value = editor.Fields.URL;
+      form.elements.Topic.value = form.elements.Secret.value = "";
+    }
+  }
   const url = form.elements.URL.value;
   let host = "";
   try { host = new URL(url).host; } catch {}
   if (choice === "ntfy") {
     const count = key => form.querySelectorAll("input[name="+key+"]:checked").length;
+    if (replace) $("#saved-host span").textContent = host;
     $("#notify-host").textContent = host || "Check address";
     $("#notify-summary").textContent = count("Drives") + (count("Drives") === 1 ? " drive" : " drives")
       + ", " + count("Events") + (count("Events") === 1 ? " event" : " events");
@@ -1130,12 +1313,13 @@ function serviceStep(stage = "") {
 async function editService(op) {
   const form = $("#service");
   const owner = editor;
-  const post = { Kind: choice, Revision: owner.Revision, Action: op, Ticket: owner.Ticket };
+  const post = { Kind: choice, ID: owner.ID, Revision: owner.Revision, Action: op, Ticket: owner.Ticket };
   const error = $(".service-editor .error");
   error.textContent = "";
   if (op === "test") {
+    if (choice !== "ntfy") clientCredential(form);
     for (const field of form.querySelectorAll("input,select")) {
-      if (!field.validity.valid) {
+      if (!field.disabled && !field.validity.valid) {
         const details = field.closest("details");
         if (details) details.open = true;
         field.reportValidity();
@@ -1143,10 +1327,14 @@ async function editService(op) {
       }
     }
     const values = new FormData(form);
-    const fields = { URL: values.get("URL").trim().replace(/\/+$/, "") };
-    post.Secret = values.get("Secret");
+    const keep = choice === "ntfy" ? form.elements.Replace && !form.elements.Replace.checked
+      : values.get("Credential") === "keep";
+    const fields = { URL: keep ? owner.Fields.URL : values.get("URL").trim().replace(/\/+$/, "") };
+    if (keep) post.Keep = true;
+    else post.Secret = values.get("Secret");
     if (choice === "ntfy") {
-      post.Topic = values.get("Topic").trim();
+      if (owner.ID) post.Name = values.get("Name").trim();
+      if (!keep) post.Topic = values.get("Topic").trim();
       fields.Drives = values.getAll("Drives");
       fields.Events = values.getAll("Events");
       if (!fields.Events.length || (!fields.Drives.length && fields.Events.some(e => e !== "NewStorage"))) {
@@ -1212,10 +1400,13 @@ function connections() {
    .join("")}</div>
  <div>${btn("back", "Cancel")}</div></section>`;
   }
-  return `<section class="card stack">
+  const topics = data.Topics || [];
+  const services = data.Connections.filter(c => !topics.length || c.Kind !== "ntfy");
+  const addTopic = topics.length && topics.length < 8 ? btn("topic:add:new","Add topic","plus") : "";
+  return `${topics.map(topicCard).join("")}<section class="card stack">
  ${data.Pending ? '<p class="note" role="status">Connection checks incomplete. Some readings or controls may be unavailable.</p>' : ""}
- ${data.Connections.length ? data.Connections.map((c, i) => `<div class="data-row" role="group" aria-labelledby="connection-${i}"><b id="connection-${i}">${esc(c.Kind === "ntfy" ? "ntfy" : c.Kind === "qb" ? "qBittorrent" : "SABnzbd")}</b><span>${esc(modeLabel[data.Protection?.Modes[c.Kind]] || c.Status)}</span><div class="actions">${data.WebLinks?.[c.Kind] ? btn("edit-" + c.Kind, "Edit") : ""}${btn("off-" + c.Kind, "Disconnect", "", "danger")}</div></div>`).join("") : data.Pending ? "" : `<div class="blank"><span class="bubble">${icon("drive")}</span><div><h2>Storage only</h2><p>Your drive checks and local alerts work independently.</p></div></div>`}
- <div>${data.Connections.length < 3 ? btn("add", "Add connection", "plus", "primary") : ""}</div><p class="error" role="alert"></p></section>${protection()}`;
+ ${services.length ? services.map((c, i) => `<div class="data-row" role="group" aria-labelledby="connection-${i}"><b id="connection-${i}">${esc(c.Kind === "ntfy" ? "ntfy" : c.Kind === "qb" ? "qBittorrent" : "SABnzbd")}</b><span>${esc(modeLabel[data.Protection?.Modes[c.Kind]] || c.Status)}</span><div class="actions">${data.WebLinks?.[c.Kind] ? btn("edit-" + c.Kind, "Edit") : ""}${btn("off-" + c.Kind, "Disconnect", "", "danger")}</div></div>`).join("") : data.Pending || topics.length ? "" : `<div class="blank"><span class="bubble">${icon("drive")}</span><div><h2>Storage only</h2><p>Your drive checks and local alerts work independently.</p></div></div>`}
+ <div class="actions">${addTopic}${data.Connections.length < 3 ? btn("add", "Add connection", "plus", topics.length ? "secondary" : "primary") : ""}</div><p class="error" role="alert"></p></section>${protection()}`;
 }
 function renderHost() {
   document.title = title[page] + " · " + data.Server + " · DiskBeacon";
@@ -1294,46 +1485,124 @@ function checkFolderPicker() {
     notice("Storage changed. Review the drive before scanning.");
   }
 }
-function selectedFolders() {
-  return Array.from(folderDialog.querySelectorAll("input:checked"), box => box.value);
-}
 function pickerCount() {
-  const count = selectedFolders().length;
+  const { picked, pending, failed, message } = folderDraft;
+  const count = picked.size;
+  let length = 0;
+  let conflict = false;
+  for (const id of picked) {
+    length += id.length + 3;
+    if ([...picked].some(parent => id.startsWith(parent + "."))) conflict = true;
+  }
+  for (const box of folderDialog.querySelectorAll("input")) {
+    box.checked = picked.has(box.value);
+    const inside = [...picked].filter(id => id.startsWith(box.value + ".")).length;
+    box.indeterminate = inside > 0;
+    box.disabled = inside > 0;
+    box.closest("label").querySelector("small").textContent = inside ? ` · ${inside} selected inside` : "";
+    const open = box.closest(".folder-option").querySelector("button");
+    if (open) open.disabled = box.checked;
+  }
+  const problem = count > 32 ? "Choose up to 32 folders." :
+    length > 3200 ? "Too many nested folders. Remove a few to continue." :
+    conflict ? "Choose a folder or its subfolders separately." : "";
   const start = $("#folder-start");
-  start.disabled = !count || count > 32;
+  start.disabled = pending || failed || !count || !!problem;
   start.textContent = count ? `Scan selected (${count})` : "Scan selected";
-  announce("#folder-status", count > 32 ? "Choose up to 32 folders." : folderDraft?.message || "");
+  $("#folder-clear").hidden = !count || pending;
+  $("#folder-retry").hidden = !failed;
+  $("#folder-up").disabled = pending;
+  announce("#folder-status", problem || message);
 }
-async function openFolderPicker() {
-  const row = data.Management?.Rows.find(r => r.ID === selected && r.Insights);
-  if (!row || folderDraft) return;
-  const draft = folderDraft = { id: selected, revision: data.Management.Revision };
-  $("#folder-context").textContent = row.System ? "Only shared folders on the system drive are available." :
-    "Choose top-level folders on this drive. Subfolders are included.";
-  $("#folder-start").disabled = true;
-  $("#folder-start").textContent = "Scan selected";
-  announce("#folder-status", "Finding folders…");
-  folderDialog.showModal();
+async function loadFolderLevel(backTo = "") {
+  const draft = folderDraft;
+  if (!draft || draft.pending) return;
+  const parent = draft.levels.at(-1)?.ID;
+  const list = $("#folder-list");
+  draft.pending = true;
+  draft.failed = false;
+  draft.message = "Finding folders…";
+  $("#folder-context").textContent = parent ? draft.levels.map(o => o.Name).join(" › ") :
+    "Select folders to include their contents. Use › to open a folder. Your choices are saved after scanning.";
+  $("#folder-up").hidden = !parent;
   $("#folder-title").focus();
+  list.replaceChildren();
+  pickerCount();
   try {
-    const list = await request("settings/drives", { Action: "folder-list", IDs: [draft.id], Revision: draft.revision });
+    const reply = await request("settings/drives", {
+      Action: "folder-list", IDs: [draft.id], Revision: draft.revision, ...(parent ? { Parent: parent } : {}),
+    });
     if (draft !== folderDraft) return;
-    const items = list.Options || [];
-    $("#folder-list").innerHTML = items.map(o => `<label><input type="checkbox" value="${esc(o.ID)}"><bdi>${esc(o.Name)}</bdi></label>`).join("");
-    draft.message = list.Partial ? "Only the first available folders are shown. Narrow your share to see others." :
-      items.length ? "" : "No eligible folders found. Check the shared locations and permissions.";
-    pickerCount();
-  } catch (e) {
-    if (draft === folderDraft) announce("#folder-status", "Couldn’t load folders. Check access and reopen this list.");
+    if (!draft.loaded) {
+      draft.picked = new Set(reply.Saved || []);
+      draft.loaded = true;
+    }
+    const items = reply.Options || [];
+    list.innerHTML = items.map(o => `<div class="folder-option">
+      <label><input type="checkbox" value="${esc(o.ID)}"><span><bdi>${esc(o.Name)}</bdi><small></small></span></label>
+      ${draft.levels.length < 4 ? `<button type="button" class="link" aria-label="Open ${esc(o.Name)}">›</button>` : ""}
+    </div>`).join("");
+    for (const [i, option] of list.querySelectorAll(".folder-option").entries()) {
+      const open = option.querySelector("button");
+      if (open) open.onclick = () => run(() => {
+        if (draft !== folderDraft || draft.pending || draft.picked.has(items[i].ID)) return;
+        draft.levels.push(items[i]);
+        return loadFolderLevel();
+      });
+    }
+    const missing = [...draft.picked].some(id => (!parent || id.startsWith(parent + ".")) &&
+      !items.some(o => o.ID === id || id.startsWith(o.ID + ".")));
+    draft.message = missing ? "A saved folder isn’t listed. Clear the selection and choose again." : reply.Partial ? "Some folders are unavailable or the list reached its limit." :
+      !items.length ? "No eligible folders here. Check sharing and permissions." :
+      draft.levels.length === 4 ? "Selection limit reached. Scanning includes subfolders." : "";
+    if (backTo) {
+      const box = [...list.querySelectorAll("input")].find(el => el.value === backTo);
+      box?.closest(".folder-option").querySelector("button")?.focus();
+    }
+  } catch {
+    if (draft !== folderDraft) return;
+    draft.failed = true;
+    draft.message = "Couldn’t load folders. Check access or go back and choose again.";
+  } finally {
+    if (draft === folderDraft) {
+      draft.pending = false;
+      pickerCount();
+    }
   }
 }
-$("#folder-list").onchange = pickerCount;
+function openFolderPicker() {
+  const row = data.Management?.Rows.find(r => r.ID === selected && r.Insights);
+  if (!row || folderDraft || !vol() || scanPause(vol()) || data.Readonly || data.Scanning) return;
+  folderDraft = { id: selected, revision: data.Management.Revision, levels: [], picked: new Set() };
+  folderDialog.showModal();
+  return loadFolderLevel();
+}
+$("#folder-list").onchange = e => {
+  const draft = folderDraft, box = e.target;
+  if (!draft || !box.matches("input") || draft.pending) return;
+  if (box.checked) draft.picked.add(box.value);
+  else draft.picked.delete(box.value);
+  pickerCount();
+};
+$("#folder-up").onclick = () => run(() => {
+  if (!folderDraft || folderDraft.pending) return;
+  const level = folderDraft.levels.pop();
+  if (level) return loadFolderLevel(level.ID);
+});
+$("#folder-clear").onclick = () => {
+  if (!folderDraft || folderDraft.pending) return;
+  folderDraft.picked.clear();
+  pickerCount();
+  $("#folder-title").focus();
+};
+$("#folder-retry").onclick = () => run(() => loadFolderLevel());
 $("#folder-back").onclick = () => closeFolderPicker();
 folderDialog.oncancel = e => { e.preventDefault(); closeFolderPicker(); };
 $("#folder-start").onclick = () => run(async () => {
   checkFolderPicker();
-  const draft = folderDraft, Pick = selectedFolders();
-  if (!draft || !Pick.length || Pick.length > 32) return;
+  const draft = folderDraft;
+  if (!draft || draft.pending || draft.failed || !draft.picked.size || $("#folder-start").disabled) return;
+  const Pick = [...draft.picked];
   closeFolderPicker(false);
   try {
     await request("settings/drives", { Action: "inspect-picked", IDs: [draft.id], Revision: draft.revision, Pick });
@@ -1347,12 +1616,13 @@ $("#folder-start").onclick = () => run(async () => {
 const driveDialog = $("#drive-dialog");
 let driveDraft;
 function closeDrives(focus = true) {
+  const back = focus && driveDraft?.reviewID && data && driveDraft.reviewID === vol()?.ID && $('[data-action="review-drive"]');
   if (driveDialog.open) driveDialog.close();
   driveDraft = null;
   $("#drive-choices").replaceChildren();
   announce("#drive-feedback", "");
   announce("#drive-status", "");
-  if (focus) (welcomeDraft ? $("#welcome-manage") : $('[data-action="manage"]'))?.focus();
+  if (focus) (welcomeDraft ? $("#welcome-manage") : back || $('[data-action="manage"]'))?.focus();
 }
 function updateDriveDialog(offline = false) {
   if (!driveDraft) return;
@@ -1385,9 +1655,9 @@ function driveCount() {
     all.indeterminate = count > 0 && !all.checked;
   }
 }
-function openDrives() {
+function openDrives(reviewID) {
   if (!data.Management || !data.Discovery || data.Readonly) return;
-  driveDraft = { ...data.Management };
+  driveDraft = { ...data.Management, reviewID: typeof reviewID === "string" ? reviewID : "" };
   const group = mode => driveDraft.Rows.filter(row => row.Mode === mode);
   const available = group("available"), watched = group("watch"), locked = group("access");
   const label = row => `<bdi>${esc(row.Name)}</bdi><small>${row.Name !== row.Relative ?
@@ -1416,19 +1686,19 @@ function openDrives() {
   };
   const watch = row => `<details class="drive-edit"><summary>${label(row)}</summary>
     ${moved(row)}
-    ${row.CanInspect ? `<p>${row.Insights ? "Scans run only when you ask. Turning them off clears the report." : "Choose to see large folders and file names on this drive."}</p>
-    ${button(row,row.Insights ? "capacity" : "folders",row.Insights ? "Turn off scans" : "Allow folder scans","secondary")}` :
-    data.Discovery.Host && row.Available ? "<p>Capacity only. Check the shared folders and system drive setting in the setup page.</p>" : ""}
+    ${row.CanInspect ? `<p>${row.Insights ? `${row.Selected ? row.Selected + " selected" : row.System ? "All shared folders" : "Whole drive"} · On demand. Turning scans off clears the report and selection.` : "Scans off. Allow scans to see large folders and files."}</p>
+    ${button(row,row.Insights ? "capacity" : "folders",row.Insights ? "Turn off scans" : "Allow folder scans","secondary")}${row.Granted && !row.Insights ? button(row,"capacity","Turn off scans","secondary") : ""}` :
+    data.Discovery.Host ? `<p>Capacity only. ${scanReason(row)}</p>${row.Granted ? button(row,"capacity","Turn off scans","secondary") : ""}` : ""}
     <form class="stack" data-rename="${esc(row.ID)}" method="post">
       <label>Display name<input name="label" required autocomplete="off" dir="auto" value="${esc(row.Name)}"></label>
       <div class="spread">${button(row,"stop","Stop monitoring")}<button class="secondary">Save name</button></div>
     </form></details>`;
   const paused = row => `<details class="drive-edit"><summary>${label(row)}</summary>
-    ${row.Available ? `<p>Only confirm the original drive. A copy can look identical. We’ll check before restoring its rules and history. Folder scans stay off.</p>
+    ${row.Available ? `<p>Only confirm the original drive. A copy can look identical. We’ll check before restoring its rules, history and alert settings. Folder scans stay off.</p>
     ${button(row,"resume",row.Mode === "review" ? "Confirm original drive" : "Resume monitoring","secondary")}
     ${row.Mode === "review" ? button(row,"stop","Stop monitoring") : ""}
     <details><summary>Is this a replacement?</summary>
-    <p>Start with fresh history and warnings off. Your old records stay archived.</p>
+    <p>Start with fresh history and warnings off. Alerts and folder scans stay off. Your old records stay archived.</p>
     ${button(row,"new","Monitor as new","secondary")}</details>` : "<p>Reconnect this drive and refresh storage.</p>"}${moved(row)}</details>`;
   const ignored = group("ignored"), stopped = group("paused"), review = group("review");
   const configured = data.Volumes.filter(v => !v.Managed);
@@ -1462,6 +1732,16 @@ function openDrives() {
   updateDriveDialog();
   if (!driveDialog.open) driveDialog.showModal();
   driveDialog.scrollTop = $("#drive-choices").scrollTop = 0;
+  if (reviewID) {
+    const button = Array.from(driveDialog.querySelectorAll('#drive-review-list [data-edit="resume"]'))
+      .find(b => b.dataset.drive === reviewID);
+    const row = button?.closest("details");
+    if (row) {
+      row.open = true;
+      row.querySelector("summary").focus();
+      return;
+    }
+  }
   $("#drive-title").focus();
 }
 function driveMessage(message) {
@@ -1549,7 +1829,9 @@ driveDialog.addEventListener("submit", e => {
   editDrives("rename", [e.target.dataset.rename], name);
 });
 driveDialog.oncancel = e => { e.preventDefault(); closeDrives(); };
-$("#welcome-manage").onclick = openDrives;
+$("#welcome-manage").onclick = event => {
+  if (event.currentTarget.type === "button") openDrives();
+};
 
 const welcome = $("#welcome");
 const quickWarnings = $("#welcome-limits");
@@ -1624,6 +1906,39 @@ function loadWelcomeName() {
   announce("#welcome-error", "");
   welcomeControls();
 }
+// Inventory can include inaccessible, stopped or ignored mounts. Only offer
+// the primary selection action for drives the current menu actually allows.
+function welcomeStorage(found) {
+  const choosing = found?.Host && !data.Volumes.length;
+  const items = choosing && !found.Unavailable && !found.Offline ? found.Items : [];
+  const eligible = new Set(data.Management?.Rows.filter(r => r.Mode === "available" && r.Available)
+    .map(r => r.Relative));
+  const ready = items.filter(item => eligible.has(item.Name));
+  const preview = ready.concat(items.filter(item => !eligible.has(item.Name))).slice(0, 3);
+  const choose = ready.length > 0;
+  const list = $("#welcome-found");
+  const manage = $("#welcome-manage");
+  const open = $("#welcome-open");
+  list.hidden = !preview.length;
+  list.innerHTML = preview.map(detectedRow).join("");
+  announce("#welcome-storage", choosing ? "Your drives" : "Monitored storage");
+  announce("#welcome-manage", choose ? "Choose drives" : "Manage drives");
+  manage.className = choose ? "primary" : "secondary";
+  open.className = choose ? "secondary" : "primary";
+  announce("#welcome-open", choose ? "Decide later" : "Open dashboard");
+  manage.type = choose ? "submit" : "button";
+  let summary = found ? discoverySummary(found) : "";
+  if (choosing) {
+    if (found.Offline || found.Unavailable) summary += ". Check the reader in Portainer. We’ll retry automatically.";
+    else if (!found.Refreshing && !found.Checking) {
+      if (choose) summary += ". Choose what to monitor. Warnings start off.";
+      else if (items.some(accessNeeded)) summary += ". Check access in Manage drives.";
+      else if (items.length) summary += ". Review these in Manage drives.";
+      else summary += ". We’ll check again every 10 minutes.";
+    }
+  } else if (found && !data.Volumes.length) summary = "Monitoring is off. " + summary;
+  announce("#welcome-discovery", summary);
+}
 function showWelcome() {
   const first = welcome.hidden;
   if (first) {
@@ -1638,17 +1953,7 @@ function showWelcome() {
   $("#welcome-empty").hidden = !!data.Volumes.length || !!data.Discovery;
   const found = data.Discovery;
   $("#welcome-manage").hidden = !found || !data.Management;
-  const choosingDrives = found?.Host && !data.Volumes.length;
-  announce("#welcome-storage", choosingDrives ? "Your drives" : "Monitored storage");
-  const list = $("#welcome-found");
-  const candidates = choosingDrives && !found.Unavailable ? found.Items.slice(0, 3) : [];
-  list.hidden = !candidates.length;
-  list.innerHTML = candidates.map(detectedRow).join("");
-  announce("#welcome-manage", choosingDrives && candidates.length ? "Choose drives" : "Manage drives");
-  announce("#welcome-discovery", found ?
-    (data.Volumes.length || choosingDrives ? "" : "Monitoring is off. ") + discoverySummary(found) +
-      (found.Items.length && !found.Checking ? "." : "") +
-      (choosingDrives && candidates.length ? " Choose any to monitor, or decide later." : "") : "");
+  welcomeStorage(found);
   $("#welcome-drives").hidden = $("#welcome-help").hidden = !data.Volumes.length;
   const attention = data.Volumes.filter(v => ["bad", "warn"].includes(tone(displayState(v)))).length;
   announce("#welcome-attention", data.Volumes.length > 3 && attention ?
@@ -1728,6 +2033,7 @@ $("#welcome-logout").onclick = signOut;
 $("#welcome-skip").onclick = () => finishWelcome("skip");
 welcome.onsubmit = event => {
   event.preventDefault();
+  if (event.submitter?.id === "welcome-manage") return openDrives();
   finishWelcome(event.submitter?.id === "welcome-rules" ? "rules" : "open");
 };
 
@@ -1780,7 +2086,16 @@ serverDialog.oncancel = (event) => {
   if (!busy) closeServerSettings();
 };
 
+function cancelDraft() {
+  if (editor?.Ticket) {
+    const { ID, Revision, Ticket } = editor;
+    delete editor.Ticket;
+    // Abandon only this receipt. Expiry is the backstop on a lost reply.
+    request(connectionPath, { Kind: choice, ID, Action: "cancel", Revision, Ticket }).catch(() => {});
+  }
+}
 function navigate(p) {
+  cancelDraft();
   clearNotice();
   jobPage = 0;
   pendingFile = null;
@@ -1812,6 +2127,37 @@ async function run(fn) {
     busy = false;
   }
 }
+let fileRead = 0;
+// A manual edit, even one the user later erases, supersedes a pending file.
+$("#code").addEventListener("input", () => {
+  fileRead++;
+  announce("#pair-status", "");
+});
+$("#pair-check").onclick = () => { if (!polling) refresh(true); };
+$("#pair-choose").onclick = () => { if (!busy) $("#pair-file").click(); };
+$("#pair-file").onchange = async (e) => {
+  const file = e.target.files[0];
+  const id = ++fileRead;
+  e.target.value = "";
+  if (!file || busy || $("#pair-choose").hidden) return;
+  const started = sequence;
+  const input = $("#code");
+  input.value = "";
+  announce("#pair-status", "");
+  let text = "";
+  try { if (file.size === 65) text = await file.text(); } catch {}
+  if (id !== fileRead || started !== sequence || input.value || busy || $("#pair-choose").hidden) return;
+  if (!/^[0-9a-f]{64}\n$/.test(text)) {
+    $("#auth-error").textContent = "Choose the original setup.txt from Portainer.";
+    input.focus();
+    return;
+  }
+  input.value = text.trim();
+  announce("#pair-status", "File loaded. Delete your download after setup.");
+  $("#auth-error").textContent = "";
+  $("#code-help").open = $("#pair-manual").open = false;
+  $("#login").elements.username.focus();
+};
 $("#login").onsubmit = (e) => {
   e.preventDefault();
   run(async () => {
@@ -1899,6 +2245,7 @@ $("#session").addEventListener("click", (e) => {
     return render();
   }
   if (k === "manage") return openDrives();
+  if (k === "review-drive") return openDrives(vol()?.ID);
   if (k === "server-settings") return run(openServerSettings);
   if (p) return navigate(p);
   if (id) {
@@ -1916,7 +2263,7 @@ $("#session").addEventListener("click", (e) => {
     return;
   }
   run(async () => {
-    if (k === "discover") {
+    if (k === "discover" || k === "retry-storage") {
       if (!data.Discovery || data.Discovery.Checking) return;
       try {
         await request("discovery/refresh", {});
@@ -1933,11 +2280,31 @@ $("#session").addEventListener("click", (e) => {
       navigate(k);
       return;
     }
+    if (k === "allow-scans") {
+      const row = data.Management?.Rows.find(r => r.ID === selected);
+      if (!row?.CanInspect || row.Insights || !vol() || scanPause(vol()) || data.Readonly || data.Scanning) return;
+      let saved = false;
+      try {
+        saved = await request("settings/drives", { Action: "folders", IDs: [row.ID], Revision: data.Management.Revision }) === true;
+      } catch (e) {
+        if (e === superseded || !data) return;
+        notice(e.status ? e.message : "Save unconfirmed. Check scan access before trying again.");
+      }
+      await refresh(true);
+      if (saved && selected === row.ID && data?.Management?.Rows.some(r => r.ID === selected && r.Insights)) {
+        notice("Scans allowed. Choose what to scan.");
+        $('[data-action="scan"]')?.focus();
+      }
+      return;
+    }
     if (k === "pick-folders") return openFolderPicker();
-    if (k === "scan" || k === "cancel") {
-      if (data.Volumes.some(v => v.ID === selected && v.Managed)) {
-        await request("settings/drives", { Action: k === "scan" ? "inspect" : "cancel", IDs: [selected], Revision: data.Management.Revision });
-      } else await request(k, { ID: selected });
+    if (["scan", "scan-all", "scan-saved", "cancel"].includes(k)) {
+      if (vol()?.Managed) {
+        const row = data.Management?.Rows.find(r => r.ID === selected);
+        if (!row || (k !== "cancel" && (!row.Insights || scanPause(vol()) || data.Scanning || !!row.Selected !== (k !== "scan")))) return;
+        const Action = k === "cancel" ? "cancel" : k === "scan-saved" ? "inspect-saved" : "inspect";
+        await request("settings/drives", { Action, IDs: [selected], Revision: data.Management.Revision });
+      } else if (k === "scan" || k === "cancel") await request(k, { ID: selected });
       await refresh(true);
       return;
     }
@@ -1946,6 +2313,7 @@ $("#session").addEventListener("click", (e) => {
       render();
       return;
     }
+    if (k.startsWith("topic:")) return topicAction(k);
     if (k === "back") {
       navigate("connections");
       return;
@@ -1963,13 +2331,17 @@ $("#session").addEventListener("click", (e) => {
       clearNotice();
       const kind = k.split("-")[1];
       editor = options.some(p => p.Kind === kind) ? null :
-        await request(connectionPath, { Kind: kind, Action: "open" });
+        await request(connectionPath, { Kind: kind, Action: "open",
+          Revision: k.startsWith("edit-") ? data.WebLinks?.[kind] : undefined,
+          ...(kind === "ntfy" && k.startsWith("choose-") ? {ID:"new"} : {}) });
       choice = kind;
       tested = false;
       render();
+      $("#service input:not(:disabled)")?.focus();
       return;
     }
     if (editor && k === "adjust-link") {
+      cancelDraft();
       delete editor.Ticket;
       serviceStep();
       $("#service-fields input").focus();

@@ -26,10 +26,24 @@ func filesystemSeal(s unix.Statfs_t, st unix.Statx_t) string {
 
 func portable(kind string) bool { return kind == "ext4" || kind == "xfs" || kind == "btrfs" }
 
+// Compare the binding separately from the optional device evidence.
+// Older monitors may have no filesystem seal or recorded origin.
+func (old driveChoice) sameBinding(fresh driveChoice) bool {
+	return old.Hint == fresh.Hint && old.Instance == fresh.Instance && old.Proof == fresh.Proof &&
+		old.Relative == fresh.Relative && old.Filesystem == fresh.Filesystem && (old.Seal == "" || old.Seal == fresh.Seal)
+}
+
+// A hint binds the reader token to this boot. Across reboots or mount
+// changes the origin can legitimately differ. Within the same hint a
+// previously recorded origin must agree, even if the instance was reused.
+func (old driveChoice) originMismatch(fresh driveChoice) bool {
+	return old.Hint == fresh.Hint && old.Origin != "" && old.Origin != fresh.Origin
+}
+
 // A confirmation may rebind a selected web monitor only. No path search,
 // client mapping, hardware lookup or automatic transfer on a partial match.
 func (m *driveManager) canResume(old, fresh driveChoice) bool {
-	if old.Filesystem != fresh.Filesystem || old.Seal != "" && old.Seal != fresh.Seal {
+	if old.Filesystem != fresh.Filesystem || old.originMismatch(fresh) || old.Seal != "" && old.Seal != fresh.Seal {
 		return false
 	}
 	exact := old.Proof == fresh.Proof && old.Relative == fresh.Relative

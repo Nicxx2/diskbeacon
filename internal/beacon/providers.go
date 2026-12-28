@@ -48,6 +48,7 @@ func (p Provider) Valid() bool {
 }
 
 type link struct {
+	delivery           atomic.Pointer[topicResult]
 	approval           atomic.Uint64
 	mu                 sync.Mutex
 	p                  Provider
@@ -393,6 +394,9 @@ func (l *link) deliver(ctx context.Context, server string, v View, current func(
 	l.status = "Accepted by server"
 	if e != nil {
 		l.status = "Delivery unconfirmed"
+	}
+	if l.p.web != nil {
+		l.delivery.Store(&topicResult{l.status, l.last})
 	}
 	return e
 }

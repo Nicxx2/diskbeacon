@@ -75,6 +75,10 @@ func (a *App) authenticate(w http.ResponseWriter, r *http.Request, body []byte) 
 				problem(w, 409, "An administrator already exists. Reload to sign in.")
 				return false
 			}
+			if a.pair != nil && !a.pairReady(now) {
+				problem(w, 410, "Setup expired. Restart the DiskBeacon web container in Portainer and use the new code.")
+				return false
+			}
 			var in struct{ Key, Username, Password string }
 			if decode(body, &in) != nil || len(a.key) != 64 || !a.acceptSetup(in.Key) {
 				s.failed++
@@ -91,6 +95,10 @@ func (a *App) authenticate(w http.ResponseWriter, r *http.Request, body []byte) 
 			profile := *a.profile.Load()
 			profile.Welcome = true
 			profile.Revision = randomID()
+			if a.pair != nil && (!a.pairReady(a.now()) || !a.retirePair()) {
+				problem(w, 410, "Setup is no longer available. Restart the DiskBeacon web container and use the new code.")
+				return false
+			}
 			if a.state.createAdministrator(u, &profile) != nil {
 				problem(w, 503, "Unable to save the account. Check local storage and restart.")
 				return false
@@ -121,7 +129,14 @@ func (a *App) authenticate(w http.ResponseWriter, r *http.Request, body []byte) 
 	}
 	c, e := r.Cookie("db_session")
 	if e != nil || !s.tokens[c.Value].After(now) {
-		respond(w, 401, map[string]any{"error": "Sign in to continue.", "setup": s.admin == nil})
+		info := map[string]any{"error": "Sign in to continue.", "setup": s.admin == nil}
+		if s.admin == nil && a.pair != nil {
+			info["pairing"] = "expired"
+			if a.pairReady(now) {
+				info["pairing"] = "ready"
+			}
+		}
+		respond(w, 401, info)
 		return false
 	}
 	if r.URL.Path == "/api/logout" && r.Method == "POST" {
@@ -208,7 +223,12 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			body, e = io.ReadAll(http.MaxBytesReader(w, r.Body, 1500000))
 		} else {
-			body, e = io.ReadAll(http.MaxBytesReader(w, r.Body, 8192))
+			limit := int64(8192)
+			if path == "/api/settings/connection" {
+				// A maximum-length token and 64 monitored drive IDs.
+				limit = 16 << 10
+			}
+			body, e = io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 		}
 		if e != nil || r.Header.Get("Content-Type") != "application/json" {
 			problem(w, 400, "Invalid request.")

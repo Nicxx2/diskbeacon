@@ -255,7 +255,17 @@ nav button[aria-current]:after {
   height: 20px;
   margin: 0;
 }
-#folder-list label + label {
+.folder-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.folder-option label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.folder-option label:has(:disabled) { color: var(--muted); cursor: default; }
+.folder-option .link { font-size: 24px; min-width: 44px; }
+#folder-context { overflow-wrap: anywhere; }
+#folder-dialog .link { min-height: 44px; }
+.folder-option + .folder-option {
   border-top: 1px solid var(--line);
 }
 #folder-dialog .actions {
@@ -264,7 +274,10 @@ nav button[aria-current]:after {
   gap: 8px;
 }
 #folder-dialog .actions button { flex: auto; }
-.scope-action { margin-top: 12px; }
+.scope-action { justify-self: start; }
+.scan-actions { flex-wrap: wrap; align-items: stretch; }
+.scan-actions button { flex: 1 1 150px; }
+#scan-sharing code { overflow-wrap: anywhere; }
 #drive-dialog .spread {
   flex-wrap: wrap;
 }
@@ -288,6 +301,7 @@ nav button[aria-current]:after {
 #drive-choices[inert] {
   opacity: 0.6;
 }
+#service input[type=radio],
 #service input[type=checkbox],
 #drive-choices input[type=checkbox] {
   accent-color: var(--btn);
@@ -1074,6 +1088,7 @@ footer.wrap {
   min-height: 90vh;
   padding: 14px;
 }
+#pair-expired,
 #reconnect,
 #signout,
 #welcome,
@@ -1084,6 +1099,7 @@ footer.wrap {
   padding: clamp(18px, 5vw, 32px);
   box-shadow: 0 16px 58px #142c4610;
 }
+#pair-expired h1,
 #reconnect h1,
 #signout h1,
 #welcome h1,
@@ -1141,6 +1157,36 @@ footer.wrap {
 }
 #code-help:not([open]) {
   margin-bottom: -10px;
+}
+#pair-choose {
+  flex: none;
+}
+#pair-help {
+  overflow-wrap: anywhere;
+}
+#pair-help samp {
+  display: block;
+  padding: 8px;
+  margin-block: 6px;
+  background: var(--wash);
+  color: var(--ink);
+  border-radius: 6px;
+  user-select: all;
+}
+#pair-status:not(:empty) {
+  display: block;
+  margin-top: 6px;
+  color: var(--green);
+}
+#welcome-manage.primary {
+  width: 100%;
+}
+#welcome-found li {
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+#welcome-found .row {
+  min-width: 0;
 }
 #welcome h2 {
   font-size: 16px;
@@ -1251,6 +1297,7 @@ footer.wrap {
     opacity: 1;
   }
 }
+#code-help samp,
 #code-help code {
   display: block;
   padding: 10px;
@@ -1621,6 +1668,9 @@ footer.wrap {
   padding: 0;
   margin: 0;
 }
+.file-sizes b { text-align: right; }
+.file-sizes b small { display: block; font-weight: normal; }
+.file-sizes li + li { border-top: 1px solid var(--line); }
 .file-sizes li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1634,7 +1684,8 @@ footer.wrap {
   width: min(100%, 620px);
   justify-self: center;
 }
-#service-fields {
+#service-fields,
+.credential-choice {
   min-width: 0;
   padding: 0;
   border: 0;
@@ -1666,3 +1717,8 @@ footer.wrap {
 .inside > .spread { padding-block: 10px; }
 .inside .spread { flex-wrap: wrap; }
 .inside .spread bdi { flex: 1 1 60%; }
+
+.topic-card, .topic-card > *, #topic-entry { min-width: 0; overflow-wrap: anywhere; }
+.topic-card .spread { flex-wrap: wrap; }
+.topic-card .actions button { flex: 0 1 auto; }
+#topic-entry[hidden] { display: none; }

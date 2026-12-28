@@ -4,6 +4,7 @@ package beacon
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -42,6 +43,7 @@ func TestS10DetachedBind(t *testing.T) {
 	check(unix.Mount("", slave, "", unix.MS_SLAVE|unix.MS_REC, ""))
 	check(unix.Mount("tmpfs", child, "tmpfs", 0, "size=8m,nr_inodes=64"))
 	check(os.WriteFile(filepath.Join(child, "proof"), nil, 0600))
+	t.Run("F23NestedRoots", testNestedRoots)
 	t.Run("S46SystemFile", func(t *testing.T) {
 		file := filepath.Join(dir, "os-release")
 		check(os.WriteFile(file, nil, 0600))
@@ -50,7 +52,7 @@ func TestS10DetachedBind(t *testing.T) {
 		table, err := readTable("/proc/self/mountinfo")
 		check(err)
 		row := table[file]
-		e := hostEntry{hostItem{"System drive", row.kind, randomID(), false}, file, row.device, row.id, ""}
+		e := hostEntry{hostItem: hostItem{"System drive", row.kind, randomID(), false}, path: file, device: row.device, mount: row.id}
 		probe := func(entry hostEntry, allowed bool) {
 			t.Helper()
 			out, err := probeAt("guest", entry, dir+"/")
@@ -455,4 +457,83 @@ func exerciseRepeatedRecovery(t *testing.T) {
 		t.Fatal("long recovery", days, opens, err, result)
 	}
 	t.Log(days, "days,", opens, "reopens, 2,192 deduplicated alerts, SQLite bytes", file.Size())
+}
+
+// Exercise the actual descriptor chain on a read-only bind. The writable
+// alias is confined to this private test and simulates a host path swap.
+func testNestedRoots(t *testing.T) {
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	src, view := t.TempDir(), t.TempDir()
+	check(unix.Mount("tmpfs", src, "tmpfs", 0, "size=4m"))
+	defer unix.Unmount(src, unix.MNT_DETACH)
+	for _, name := range []string{"One/A", "One/B", "Two/A", "One/Hidden"} {
+		check(os.MkdirAll(filepath.Join(src, name), 0700))
+	}
+	check(os.WriteFile(src+"/One/A/sample", make([]byte, 4096), 0600))
+	check(os.Link(src+"/One/A/sample", src+"/Two/A/alias"))
+	check(os.WriteFile(src+"/One/B/second", make([]byte, 8192), 0600))
+	check(os.WriteFile(src+"/One/Hidden/outside", make([]byte, 16384), 0600))
+	for i := range 300 {
+		check(os.WriteFile(fmt.Sprintf("%s/One/A/%d", src, i), nil, 0600))
+	}
+	check(unix.Mount(src, view, "", unix.MS_BIND, ""))
+	defer unix.Unmount(view, unix.MNT_DETACH)
+	check(unix.Mount("", view, "", unix.MS_REMOUNT|unix.MS_BIND|unix.MS_RDONLY, ""))
+	fd, err := unix.Open(view, unix.O_PATH|unix.O_DIRECTORY, 0)
+	check(err)
+	defer unix.Close(fd)
+	var fs unix.Statfs_t
+	check(unix.Fstatfs(fd, &fs))
+	table, err := readTable("/proc/self/mountinfo")
+	check(err)
+	e := hostEntry{mount: table[view].id, device: table[view].device}
+	r := &hostReader{}
+	q := folderRequest{Token: randomID(), Instance: randomID(), Boundary: randomID()}
+	current := func() bool { return true }
+	list := func(parent string) map[string]string {
+		t.Helper()
+		sub := q
+		sub.List, sub.Parent = true, parent
+		out, ok := r.scope(t.Context(), sub, e, fd, fs, current)
+		if !ok || out.Partial {
+			t.Fatal("folder level")
+		}
+		ids := map[string]string{}
+		for _, o := range out.Options {
+			ids[o.Name] = o.ID
+		}
+		return ids
+	}
+	top := list("")
+	one, two := list(top["One"]), list(top["Two"])
+	q.Pick = []string{one["B"], two["A"], one["A"]}
+	seen := 0
+	ctx := withProgress(t.Context(), func(count int) bool { seen = count; return true })
+	out, ok := r.scope(ctx, q, e, fd, fs, current)
+	if !ok || out.Partial || len(out.Folders) != 3 || len(out.Files) != 2 || out.Entries != 303 || seen != 256 {
+		t.Fatal("nested branches, link accounting or progress")
+	}
+	for _, f := range out.Files {
+		if strings.Contains(f.Name, "outside") {
+			t.Fatal("sibling included")
+		}
+	}
+	// Swap an ancestor while a walk owns its descriptors. The result must
+	// disappear even if the old open descriptors are still readable.
+	ctx = withProgress(t.Context(), func(int) bool {
+		check(os.Rename(src+"/One", src+"/Old"))
+		check(os.Symlink("Old", src+"/One"))
+		return true
+	})
+	if s, ok := r.scope(ctx, q, e, fd, fs, current); ok || len(s.Files)+len(s.Folders) != 0 {
+		t.Fatal("swapped ancestor returned old names")
+	}
+	if _, ok := r.scope(t.Context(), q, e, fd, fs, current); ok {
+		t.Fatal("stale choice accepted")
+	}
 }

@@ -67,7 +67,8 @@ def exercise(browser, theme, width, axe):
             if auth == "unavailable":
                 return route.abort()
             if auth:
-                return route.fulfill(status=401, json={"setup":auth == "setup", "error":"Sign in to continue."})
+                return route.fulfill(status=401, json={"setup":auth != "login", "error":"Sign in to continue.",
+                                    "pairing":auth if auth in ("ready", "expired") else ""})
             return route.fulfill(json=d)
         if path == "api/settings/server":
             if req.method == "POST" and req.post_data_json["Action"] == "finish":
@@ -78,9 +79,19 @@ def exercise(browser, theme, width, axe):
                 return route.fulfill(json=dict(Name=d["Server"], Default="Home NAS", Custom=True, Revision="c"*64))
             return route.fulfill(json=dict(Name=d["Server"], Default="Configured name", Custom=True, Revision="a"*64))
         if path=="api/settings/drives" and req.post_data_json["Action"]=="folder-list":
+            if req.post_data_json.get("Parent"):
+                return route.fulfill(json=dict(Options=[dict(ID="b"*64+"."+"c"*32,Name="Travel")]))
             return route.fulfill(json=dict(Options=[dict(ID="a"*64,Name="Downloads"),dict(ID="b"*64,Name="Photos")]))
         if path == "api/settings/connection" and req.post_data_json["Action"] == "open":
-            return route.fulfill(json=dict(Revision="a"*64, Protected=["data"]))
+            req_id=req.post_data_json.get("ID")
+            kind=req.post_data_json["Kind"]
+            if kind in ("qb","sab") and kind in d.get("WebLinks",{}):
+                fields=dict(URL="https://service.example",Username="reader" if kind=="qb" else "",
+                            Volume="data",Prefix="/downloads")
+                return route.fulfill(json=dict(Revision="a"*64,Fields=fields,CanKeep=True))
+            if req_id=="ntfy":
+                return route.fulfill(json=dict(ID=req_id,Name="Home alerts",Revision="a"*64,Fields=dict(URL="https://ntfy.sh",Drives=["data"],Events=["Warning","Critical"])))
+            return route.fulfill(json=dict(ID=req_id,Revision="a"*64, Protected=["data"]))
         if path == "api/providers" and web_editor:
             return route.fulfill(json=[])
         if path == "api/providers":
@@ -196,6 +207,8 @@ def exercise(browser, theme, width, axe):
             measured.append("#scan-help")
         if view == "select folders":
             measured.append("#folder-context")
+        if view == "focused original drive":
+            measured.extend(("#drive-hint", ".drive-edit > p"))
         for selector in measured:
             if view in ("host access", "explicit folder access"):
                 page.locator(selector).evaluate("e => e.scrollIntoView({block:'center',behavior:'instant'})")
@@ -246,10 +259,24 @@ def exercise(browser, theme, width, axe):
     auth = "setup"
     click("Retry dashboard")
     expect(page.locator("#code")).to_be_focused()
-    page.locator("#code-help summary").click()
+    page.locator("#code-help > summary").click()
     verify(contrast(rgb("#code", "borderColor"), rgb("#code", "backgroundColor")) >= 3,
            "input boundary contrast")
     check("setup")
+    auth = "ready"
+    page.reload()
+    expect(page.locator("#pair-choose")).to_be_visible()
+    check("setup file")
+    page.locator("#code-help > summary").click()
+    check("setup file help")
+    page.locator("#pair-manual summary").focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("#pair-manual samp")).to_be_visible()
+    check("setup console help")
+    auth = "expired"
+    page.reload()
+    expect(page.locator("#pair-check")).to_be_focused()
+    check("renew setup")
     auth = "login"
     page.reload()
     expect(page.locator("input[name=username]")).to_be_focused()
@@ -294,6 +321,28 @@ def exercise(browser, theme, width, axe):
     poll()
     expect(page.locator("#welcome-found")).to_contain_text("Needs access")
     check("host welcome")
+    expect(page.locator("#welcome-manage.primary")).to_be_visible()
+    locations.update(Offline=True,Unavailable=True)
+    poll()
+    expect(page.locator("#welcome-found")).to_be_empty()
+    expect(page.locator("#welcome-open.primary")).to_be_visible()
+    check("reader offline in setup")
+    locations.update(Offline=False,Unavailable=False)
+    d["Management"]["Rows"][0].update(Mode="access",Available=False)
+    poll()
+    expect(page.locator("#welcome-manage")).to_have_text("Manage drives")
+    check("access needed in setup")
+    locations["Items"]=[]
+    previous=d["Management"]["Rows"]
+    d["Management"]["Rows"]=[]
+    poll()
+    expect(page.locator("#welcome-discovery")).to_contain_text("10 minutes")
+    check("no host mounts in setup")
+    locations["Items"]=[dict(Name=row["Relative"],Filesystem=row["Filesystem"]) for row in previous]
+    d["Management"]["Rows"]=previous
+    previous[0].update(Mode="available",Available=True)
+    poll()
+    expect(draft).to_have_value("Private draft")
     click("Choose drives")
     page.locator("#drive-access summary").click()
     expect(page.locator("[name=pick]")).to_have_count(1)
@@ -462,6 +511,24 @@ def exercise(browser, theme, width, axe):
     d["Management"]=dict(Revision="f"*64,Rows=[dict(ID=d["Volumes"][0]["ID"],System=True,CanInspect=True,Insights=True,Mode="watch")])
     poll()
     check("shared system folders")
+    current = d["Management"]["Rows"][0]
+    v = d["Volumes"][0]
+    state = v["State"]
+    v["State"] = "Recovering"
+    current.update(Insights=False, CanInspect=False, ScanBlock="missing")
+    poll()
+    page.locator("#scan-sharing summary").press("Enter")
+    check("share instructions")
+    current.update(CanInspect=True, ScanBlock="")
+    poll()
+    expect(page.locator("[data-action=allow-scans]")).to_be_visible()
+    check("allow scans")
+    current.update(Insights=True)
+    page.evaluate("refresh(true)")
+    page.locator("#scan-coverage summary").press("Enter")
+    check("scan boundary")
+    v["State"] = state
+    poll()
     click("Choose folders")
     expect(page.locator("#folder-title")).to_be_focused()
     page.keyboard.press("Tab")
@@ -470,8 +537,41 @@ def exercise(browser, theme, width, axe):
     poll()
     expect(page.locator("#folder-start")).to_be_enabled()
     check("select folders")
+    page.get_by_role("button",name="Open Photos").press("Enter")
+    page.get_by_label("Travel",exact=True).press("Space")
+    expect(page.locator("#folder-start")).to_have_text("Scan selected (2)")
+    check("nested folder picker")
+    page.locator("#folder-up").press("Enter")
+    expect(page.get_by_role("button",name="Open Photos")).to_be_focused()
     page.keyboard.press("Escape")
     expect(page.locator("[data-action=pick-folders]")).to_be_focused()
+    current.update(Selected=2)
+    poll()
+    page.locator("#scan-everything summary").press("Enter")
+    check("saved folder selection")
+    d.update(Scanning=v["ID"],ScanEntries=2048)
+    poll()
+    expect(page.locator("[data-action=cancel]")).to_be_visible()
+    check("scan progress")
+    current.pop("Selected")
+    d.update(Scanning="",ScanEntries=0)
+    v = d["Volumes"][0]
+    v.update(State="Unavailable", Reason="Storage reader offline. Check that the reader is running.", Total=0)
+    row = d["Management"]["Rows"][0]
+    row.update(Available=False, Name=v["Name"], Relative="System drive", Filesystem="ext4", CanInspect=False, Insights=False)
+    d["Discovery"] = dict(Items=[], Host=True, Offline=True, Unavailable=True, Checking=False, Checked=locations["Checked"])
+    poll()
+    expect(page.locator(".hero")).to_contain_text("Retry reader")
+    check("reader offline")
+    d["Discovery"].update(Offline=False, Unavailable=False)
+    row.update(Mode="review", Available=True)
+    v.update(Reason="Mount changed. Check the original drive in Manage drives.")
+    poll()
+    check("review drive card")
+    click("Review drive")
+    expect(page.locator("#drive-review-list .drive-edit > summary")).to_be_focused()
+    check("focused original drive")
+    page.keyboard.press("Escape")
     d=sample()
     poll()
     edit_name = page.locator("#host button")
@@ -612,6 +712,45 @@ def exercise(browser, theme, width, axe):
             summary.click()
         check("website options "+name)
         click("Back")
+    for kind in ("qb","sab"):
+        d.update(WebLinks={kind:"a"*64},Connections=[dict(Kind=kind,Volume="data",Status="Monitor only")])
+        poll()
+        click("Edit")
+        expect(page.locator("#service [name=URL]")).to_be_focused()
+        keep = page.get_by_role("radio",name="Keep",exact=True)
+        expect(keep).to_be_checked()
+        check("keep "+kind)
+        keep.focus()
+        page.keyboard.press("ArrowRight")
+        expect(page.get_by_role("radio",name="Replace",exact=True)).to_be_checked()
+        expect(page.locator("#service [name=Secret]")).to_be_visible()
+        check("replace "+kind)
+        page.locator("#service [name=URL]").fill("https://another.example")
+        expect(keep).to_be_disabled()
+        check("changed server "+kind)
+        click("Back")
+    d.pop("WebLinks")
+    d["Topics"]=[dict(ID="ntfy",Name="Home alerts",Revision="a"*64,Server="ntfy.sh",Drives=["data"],Events=["Warning","Critical"]),
+                 dict(ID="ntfy-"+"b"*64,Name="Media "+"B"*70,Revision="b"*64,Server="notify.example",Drives=["media","backup"],Events=["Normal","Unavailable"],Disabled=True)]
+    d["Connections"]=[dict(Kind="ntfy",Status="Alerts enabled")]
+    poll()
+    expect(page.locator(".topic-card")).to_have_count(2)
+    check("topic cards")
+    page.locator(".topic-card").first.get_by_role("button",name="Edit",exact=True).focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("#service [name=Name]")).to_be_focused()
+    check("keep saved topic")
+    page.locator("[name=Replace]").focus()
+    page.keyboard.press("Space")
+    expect(page.locator("[name=Topic]")).to_be_visible()
+    check("replace topic")
+    click("Back")
+    click("Add topic")
+    check("additional topic")
+    click("Back")
+    d.pop("Topics")
+    d["Connections"]=[]
+    poll()
     web_editor = False
     click("Add connection")
     verify(page.evaluate("document.activeElement===document.querySelector('#content')"), "picker lost focus")
@@ -794,7 +933,7 @@ def exercise(browser, theme, width, axe):
     expect(page.locator("#session")).to_be_hidden()
     verify(page.title()=="DiskBeacon", "late poll restored a private title")
     page.close()
-    verify(len(set(states)) == 58 and len(states) == 58, "missing or repeated browser state")
+    verify(len(set(states)) == 84 and len(states) == 84, "missing or repeated browser state")
     verify(not manual.difference({"color-contrast"}), "new rule needs manual assessment")
     print(theme, width, len(states), "views", "manual review", sorted(manual), "issues", issues, flush=True)
     return issues

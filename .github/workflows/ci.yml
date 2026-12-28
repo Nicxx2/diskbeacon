@@ -152,6 +152,7 @@ jobs:
           BEACON_STORAGE=/storage docker compose config -q
           BEACON_STORAGE=/storage docker compose -f compose.config.yaml config -q
           docker compose -f compose.portainer.yaml config -q
+          docker compose -f compose.quickstart.yaml config -q
           BEACON_STORAGE=/storage DISKBEACON_VERSION=1.2.3 docker compose -f compose.hub.yaml config -q
           if BEACON_STORAGE=/storage DISKBEACON_VERSION= docker compose -f compose.hub.yaml config -q 2>/dev/null; then
             echo "Missing Hub version must fail"

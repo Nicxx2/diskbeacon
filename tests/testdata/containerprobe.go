@@ -74,6 +74,26 @@ func main() {
 	const replacement = "  disposable replacement password  "
 	credentials := map[string]string{"Username": "fixture", "Password": "disposable container test password"}
 	switch os.Args[1] {
+	case "pair", "returning":
+		const path = "/pairing/private/setup.txt"
+		if os.Args[1] == "pair" {
+			code, err := os.ReadFile(path)
+			if err != nil || len(code) != 65 {
+				log.Fatal("missing temporary setup file")
+			}
+			credentials["Key"] = strings.TrimSpace(string(code))
+			request("setup", credentials, 200)
+		} else {
+			request("setup", credentials, 409)
+			request("login", credentials, 200)
+		}
+		for _, file := range []string{path, "/data/state/admin.key"} {
+			if _, err := os.Lstat(file); !os.IsNotExist(err) {
+				log.Fatal("extra pairing file")
+			}
+		}
+		request("dashboard", nil, 200)
+		return
 	case "host":
 		// D35. Only the private IPC endpoint crosses into this container.
 		for _, name := range []string{"/inventory", "/sources"} {

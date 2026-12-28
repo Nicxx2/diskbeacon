@@ -322,7 +322,9 @@ func hostInventory() {
 	check(unix.Mount("", "/inventory", "", ro, ""))
 	check(unix.Mount("/data/state", "/reader/state", "", bind, ""))
 	check(unix.Mount("", "/reader/state", "", ro, ""))
-	check(unix.Mount("/sources/mnt", "/sources/mnt", "", bind, ""))
+	// Match the private, non-propagating parent in the quickstart. A bind
+	// of /sources/mnt onto itself is an unrelated alias (rejected by S74).
+	check(unix.Mount("/mnt", "/sources/mnt", "", bind, ""))
 	check(unix.Mount("", "/sources/mnt", "", ro, ""))
 	startReader := func() *exec.Cmd { return asUser("/diskbeacon", "-host-reader", "-refresh-mounts", "-folder-insights") }
 	sensor := startReader()
@@ -339,7 +341,7 @@ func hostInventory() {
 	}
 	c := run()
 	type state struct {
-		Discovery  struct{ Checking, Unavailable, Host, Refreshing bool }
+		Discovery  struct{ Checking, Unavailable, Offline, Host, Refreshing bool }
 		Management struct {
 			Revision string
 			Rows     []struct {
@@ -375,6 +377,10 @@ func hostInventory() {
 	// Mount only on the host side while the services are live. The reader
 	// must detect the missing private bind without help from the dashboard.
 	check(unix.Mount("/pool", "/mnt/Archive", "", bind, ""))
+	var host, reader unix.Stat_t
+	check(unix.Stat("/mnt/Archive", &host))
+	check(unix.Stat("/sources/mnt/Archive", &reader))
+	require(host.Dev != reader.Dev, "late mount propagated into private reader")
 	time.Sleep(16 * time.Second)
 	api("discovery/refresh", struct{}{}, 202)
 	until = time.Now().Add(8 * time.Second)
@@ -396,7 +402,20 @@ func hostInventory() {
 	}
 	// Model the Docker restart boundary. D36 checks that part with Docker.
 	// Keep the original web process, authenticated session and both volumes.
-	require(len(read().Volumes) == 0, "reader outage changed choices")
+	// The application detects the missing socket even before the next
+	// scheduled inventory. Require the outage without accepting an empty
+	// dashboard as a successful host check.
+	until = time.Now().Add(8 * time.Second)
+	for {
+		var gap state
+		check(json.Unmarshal(api("dashboard", nil, 200), &gap))
+		require(gap.Discovery.Host && len(gap.Volumes) == 0 && len(gap.Scans) == 0, "reader outage changed choices")
+		if gap.Discovery.Offline && gap.Discovery.Unavailable {
+			break
+		}
+		require(time.Now().Before(until), "reader outage not detected")
+		time.Sleep(100 * time.Millisecond)
+	}
 	check(unix.Mount("/mnt/Archive", "/sources/mnt/Archive", "", bind, ""))
 	check(unix.Mount("", "/sources/mnt/Archive", "", ro, ""))
 	sensor = startReader()
@@ -482,6 +501,41 @@ func hostInventory() {
 		require(strings.HasPrefix(file.Name, "ScopedA/") || strings.HasPrefix(file.Name, "ScopedB/"), "scan outside selection")
 	}
 	action("capacity", 200)
+	// Ask for a nested folder through the same two-service API, then repeat
+	// the verified choice after a web restart with no file labels in state.
+	check(os.Mkdir("/mnt/Archive/ScopedA/Images", 0755))
+	check(os.WriteFile("/mnt/Archive/ScopedA/Images/sample", make([]byte, 40960), 0600))
+	action("folders", 200)
+	top := picks
+	var children struct{ Options []struct{ ID, Name string } }
+	check(json.Unmarshal(api("settings/drives", map[string]any{"IDs": []string{id}, "Revision": read().Management.Revision, "Action": "folder-list", "Parent": top[0]}, 200), &children))
+	require(len(children.Options) == 1 && children.Options[0].Name == "Images", "nested choice")
+	picks = []string{children.Options[0].ID}
+	api("settings/drives", map[string]any{"IDs": []string{id}, "Revision": read().Management.Revision, "Action": "inspect-picked", "Pick": []string{top[0], picks[0]}}, 400)
+	picked()
+	onlyChild := func(d state) bool {
+		s := d.Scans[id]
+		return len(s.Files) == 1 && s.Files[0].Name == "ScopedA › Images/sample" && s.Files[0].Bytes >= 40960
+	}
+	require(onlyChild(d), "scan exceeded selected child")
+	stop(c)
+	c = run()
+	until = time.Now().Add(8 * time.Second)
+	for d = read(); len(d.Volumes) != 1 || d.Volumes[0].Available == 0; d = read() {
+		require(time.Now().Before(until), "reading after restart")
+		time.Sleep(100 * time.Millisecond)
+	}
+	require(len(d.Scans) == 0, "persisted private scan")
+	action("inspect-saved", 200)
+	until = time.Now().Add(8 * time.Second)
+	for d = read(); len(d.Scans) == 0; d = read() {
+		require(time.Now().Before(until), "saved choice timeout")
+		time.Sleep(100 * time.Millisecond)
+	}
+	require(onlyChild(d), "saved child scope changed")
+	action("capacity", 200)
+	fmt.Println("H09 nested selection, overlap refusal and saved scope after restart")
+	picks = top
 	check(os.Rename("/mnt/Archive/ScopedA", "/mnt/Archive/Previous"))
 	check(os.Mkdir("/mnt/Archive/ScopedA", 0755))
 	action("folders", 200)

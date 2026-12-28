@@ -2,6 +2,90 @@
 
 The original checkpoints used Linux AMD64 with Go 1.26.12, Python 3.12 and Chromium through Playwright 1.62.0. Client tests used isolated simulations or disposable real clients with synthetic data. Application details in [README](../README.md) and test IDs in [TESTING](TESTING.md).
 
+## 0.2.1 development · Phase 8
+
+S76 reproduced a rejected setup directory losing its old code when the reader encountered the code first. It also exposed unchecked marker entries. All seven directory cases passed after validating the whole listing before rotation. D44 reproduced staging into unrelated files or through a linked output directory. With the new destination check, two fresh runs produced matching checksums for each sample version. These checks used private fixtures. They do not establish registry state, hardware compatibility or approval for a release.
+
+## 0.2.1 development · Phase 7
+
+The unchanged Phase 6 checker passed. A delayed file read could refill a code the user had cleared. Setup also offered **Choose drives** when every detected drive needed access. U55 reproduced both cases and passed after the fixes using simulated API responses in Chromium, Firefox and WebKit. An interrupted deferral sent one settings request and no drive commands. D43 exercises the matching local and staged installation instructions with sample version numbers. The development stack still needs a compatible local build and a private claim. A generated page provides no evidence of publication.
+
+Portainer CE 2.33.6 accepted the exact stack through its API with direct Docker and Agent endpoints in an emulated ARM64 guest. The checks covered fresh setup, proof renewal, shared and selected scans, missing and conflicting mounts, and a port collision. Separate guest tests recreated the reader, web service, both services and Docker while preserving the original drive selection. These isolated checks use synthetic files. Hands-on testing with a physical phone and NAS remains separate.
+
+## 0.2.1 development · Phase 6
+
+The original Phase 5 checker passed. New tests reproduced a rejected Keep request, interrupted controller checks on refused changes and an accepted edit with a pending or uncertain command. A restart with a suspended mapping hid the command review. Removing the original monitored drive after a test allowed a stale save to another drive. The initial browser request policy also allowed redirects.
+
+C11–C16 passed five times with the race detector after the corrections. The tests use disposable HTTP services and a temporary SQLite database. They reject unexpected commands and verify the exact test credential. The deliberately blocked client check left another editor and the local dashboard available. U54 uses the real browser interface with synthetic replies to check both credential choices, cancellation, identity changes and same-origin requests. A44 exercises the separate real-client path. These checks do not establish compatibility with every client deployment or storage appliance.
+
+## 0.2.1 development · Scan recovery
+
+The original Phase 5 source passed the existing checker. A new SQLite failure test then reproduced a missing report timestamp and drive ID, an accepted immediate retry and a lost in-memory comparison baseline on a configured drive. A separate test changed private directory access while the reader was answering. The original code accepted both late replies.
+
+F24–F26 passed on the corrected source. The tests use a temporary SQLite database, simulated host reader replies and a real temporary tree for the configured drive. They check both directions of a selection change, the cooldown, refusal while storage is degraded, retention of the last successful comparison and explicit retry after restart. The private mount lab separately checked full filesystems, inode exhaustion and nested read-only roots.
+
+## 0.2.1 development · Phase 5
+
+The unchanged phase 4 checker passed. A private edit using the saved destination then failed with HTTP 400 on the old source. N18 now exercises that operation without resending credentials. N19 also caught a lost delivery result immediately after save. The accepted test stays on the new card and a newer delivery on an unchanged topic takes precedence.
+
+N18–N26 passed five times with the race detector. Disposable HTTP services exercised separate and shared routes, an unresponsive topic, rejection, cancellation and retry isolation. A failed database write left the live route untouched. Reopening restored the previous encrypted settings. These fixtures never contacted a public notification service.
+
+U53 exercised two named topics, private filter edits, a saved test, disable and enable, confirmed removal, and a complete new subscription in the phone layout with synthetic replies. Browser tests and local server receipts cannot verify delivery to a physical phone.
+
+## 0.2.1 development · Phase 4
+
+The unchanged phase 3 checker passed. New expectations exposed a rejected parent selector and missing file comparisons. A second pair reproduced an ambiguous inode when birth time was unavailable and a lost count when two selected roots were unreadable. [F18–F22 and S75](TESTING.md#021-phase-4) cover these cases, private progress, overlap, stale choices and revalidation. Five race repeats of the focused cases passed. A changed directory may require selection again when the filesystem offers only change time.
+
+F23 uses a real read-only bind in the private mount namespace. Three nested roots shared one hard-link ledger. Swapping a parent for a link during the walk produced a refusal, but the internal return value still held the old names. The transport already withheld rejected reports. The reader now returns an empty result on late rejection too. F23 and the earlier mount cases passed together.
+
+U52 exercised the phone picker, cancellation, retry and saved versus broader actions in the real browser with synthetic API responses. The accessibility harness initially caught a duplicate name for two different views. The corrected run verified 70 distinct views per width and theme in Chromium. H09 used a real read-only filesystem in an emulated ARM64 guest. It verified a nested selection, overlap refusal and reusing a saved choice after a web restart. The guest evidence checker now requires H09 in execution order before H07. In an isolated Portainer CE and Agent installation the unchanged local YAML supported all shared folders, a subset and a nested folder. Repeating the saved scan showed the earlier file size. The first test driver matched a hidden heading. The rerun targeted the visible button by role. D40 also retained capacity and discarded the report when a conflicting child appeared. D11 passed from 0.1.0 and 0.2.0 on AMD64 and emulated ARM64 with independent stopped backups.
+
+## 0.2.1 development · Phase 3
+
+The unchanged phase 2 checker passed. A separate expectation for a safe share beside an unrelated ambiguous mount failed in S67 and S68. The recovery view also lacked a direct explanation. [S73, S74, F16, F17 and U51](TESTING.md#021-phase-3) check the narrower decision, stale replies, explicit consent and interrupted walks. F16 caught an old report reappearing after the shared tree returned. Losing verification now discards the report and its comparison snapshot.
+
+In an isolated Linux guest the unchanged [development stack](GUIDE.md#one-paste-local-preview) ran under Portainer CE 2.33.6 with synthetic files. An unrelated stacked mount limited discovery. On the phone layout, granting permission started no scan. Scanning all shares and then a selection returned the expected files. Recreating each service, both together and restarting the guest Docker daemon preserved the monitor and history. D40 separately checked custom shares and a new mount inside one of them. The old selection failed, the earlier report disappeared and capacity remained available.
+
+A populated 0.1.0 upgrade exposed a report format change in a draft. The cooldown now uses existing server timestamps. The previous report comparison passed on AMD64 and emulated ARM64. D11 passed from both 0.1.0 and 0.2.0 on those targets.
+
+The guest originally bound the reader parent to itself. It failed the new parent check. The fixture now binds the guest's actual storage parent as in the stack and verifies that a late mount stays private until rebind. S74 retains the mismatched parent as a negative case. These are local development checks on disposable filesystems.
+
+## 0.2.1 development · Phase 2
+
+A follow-up [S70 and S77 check](TESTING.md#021-phase-2) held the mount details constant and changed only the simulated disk generation. The original handler accepted confirmation and rejected a new monitor. The corrected handler refuses the conflicting identity and archives the prior monitor only on a successful replacement save. A temporarily missing counter alone permits neither action. The socket, website request handler and SQLite database are real. This fixture simulates the device change.
+
+The previous build passed its unchanged checks. A separate expectation for automatic recovery after the reader was recreated timed out. S67 still requires confirmation with that weak evidence. [S70–S72](TESTING.md#021-phase-2) use real sockets and SQLite with synthetic mount tables, readings and kernel generations. Tests distinguish a new bind from a changed host mount and reject delayed evidence. Interrupted binding saves preserve the earlier choice.
+
+The [development stack](GUIDE.md#one-paste-local-preview) was pasted unchanged into Portainer CE 2.33.6. A disposable Linux ARM64 guest under emulation ran standalone Docker 26.1.5 with a virtual ext4 system disk. Recreating the reader alone, the web service alone and both retained the selected monitor and its history. The claim worked through Agent volume browsing and the direct Docker console. This evidence covers a virtual disk and local builds. Physical devices, production systems and native ARM64 remain outside this check.
+
+Restarting the Docker daemon inside that guest also preserved the monitor and history. The reader-only recreation took 15–17 seconds to show fresh capacity in two trials. These are sample observations under emulation. In a separate networkless guest, the unprivileged probe read two cloned ext4 partitions on virtual disks. They had equal filesystem evidence and distinct Linux disk generations. A generation counter alone cannot prove physical identity.
+
+Temporarily hiding the private socket directory during the refresh cooldown reproduced a delay when the same socket returned. S72 requires invalidation on loss, a fresh check after the cooldown and a new observation span.
+
+On the throttled disk the guest observed an offline reader before the next inventory. The old H05 test required a healthy reader even after deliberately stopping it. H05 now requires the offline state during that gap, checks for zero monitors and reports, then requires a healthy fresh inventory after restart.
+
+The regression run caught a clock mismatch in simulated discovery ticks, an inconsistent offline browser fixture, the missing focus return from review and an incomplete accessibility fixture. A concurrent confirmation also hit the busy guard. The tests now exercise that refusal and separately wait for the probe to finish before checking rejection of a replacement. U50 checks the focused monitor and explicit replacement choice. The native dialog’s text has separate visibility and contrast checks.
+
+## 0.2.1 development · Phase 1
+
+The [local preview](GUIDE.md#one-paste-local-preview) was exercised through Portainer CE 2.33.6 in Chromium against an isolated ARM64 Linux guest under emulation with standalone Docker 26.1.5. Both the Agent 2.33.6 and direct Docker endpoints saved the literal stack unchanged. The Agent offered volume browsing. A phone-sized browser selected the downloaded file and created an account. The setup file disappeared. Direct Docker had no Browse link. Its interactive custom console returned a usable code. Both services reached healthy status. The guest used the locally compiled program in a temporary scratch image.
+
+The guest published on IPv4 and IPv6. An occupied port failed, and two attempts with a missing bind both failed without creating it. A matching IPv6 loopback proxy allowed login. Changing the scheme at a TLS proxy failed the origin check. With the reader stopped, the UI identified unavailable discovery after refresh and recovered when it returned. Selecting a drive left warnings and scans off. The other profile could skip all drives. These were isolated tests, without a physical phone, native ARM board, external network or production data.
+
+The preserved source passed the initial checker. A new unclaimed-legacy test first showed that changing the setup method could replace the original claim. Startup now refuses that transition. The privacy check also caught a fixed test password, replaced with fresh random data. See the [regression register](TESTING.md#021-phase-1).
+
+## 0.2.1 development · Phase 0
+
+The unchanged source at `feb3179` passed the local checker with 76 Python tests, 242 required Go results in each of coverage and race mode and 84.6% statement coverage. The Linux AMD64 and ARM64 executables from the test-only change matched separate builds of the 0.2.0 tag byte for byte with Go 1.26.12. D11 passed from 0.1.0 on AMD64 and under ARM64 emulation. D11 correctly refuses two identical executables. Use the same-version baseline for that case.
+
+The [new cases](TESTING.md#021-phase-0) reproduce two independent effects. Changing the reader bind ID invalidates a cached reading and can require drive review. After confirmation, the original sample, warning rules and encrypted subscription return. Recovery can coexist with permission to enable scans. Separately, the reader omits system folder evidence for a limited inventory. An unrelated duplicate mount triggers this even when the shared directory passes its own checks. In a disposable copy, the proposed scope expectation failed only for that duplicate. This establishes a possible cause without identifying any particular host's mount layout.
+
+The existing ntfy editor returns the selected drives and events while withholding the topic and credential. A blank retest is rejected locally. Cancelling leaves the saved route active. There was no external delivery.
+
+An independent run with real mounts in an isolated ARM64 Linux guest under emulation reproduced S67 and S68 with Docker 26.1.5 and Compose 2.26.1. The test stacked two temporary mounts outside the shared directories and recreated just the reader with system folders enabled. The web container stayed up. The old reading became unavailable, refresh requested review and confirming the original restored capacity. Removing the extra layer and refreshing brought back the scan choice during recovery. Permission stayed off. The separate D40 run found only the two shared files, then only the selected file. These checks cover Linux Compose. They do not establish native hardware or Portainer behaviour.
+
+The first fixture runs exposed a startup timing assumption and namespace-root access to a mode-zero directory. The tests now wait for a completed inventory and drop capabilities on the isolated permission worker. A stale test import interrupted a client run during editing and was removed. The focused cases then passed five runs under the race detector. Docker VFS also exhausted the initial disk budget. The retry used temporary memory-backed caches and sequential profiles with unchanged assertions.
+
 ## 0.2.0 release
 
 [Release verification](https://github.com/Nicxx2/diskbeacon/actions/runs/51976071418) passed for [v0.2.0](https://github.com/Nicxx2/diskbeacon/tree/v0.2.0) at `5e97f9830c02b18bff384c95810d7f4e23178f77`. The [AMD64](https://github.com/Nicxx2/diskbeacon/actions/runs/51976071418/job/160720496871) and [ARM64](https://github.com/Nicxx2/diskbeacon/actions/runs/51976071418/job/160720496835) public pulls passed on separate runners. On 26 December 2026, `nicxx2/diskbeacon:0.2.0` and `latest` returned the same verified index. Pin `0.2.0` for repeatable installs.

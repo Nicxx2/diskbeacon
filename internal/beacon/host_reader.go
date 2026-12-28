@@ -139,8 +139,11 @@ func validatedHostReply(id string, body []byte) (hostResult, error) {
 	if err != nil || !bytes.Equal(canonical, bytes.TrimSpace(body)) {
 		return empty, noInventory
 	}
+	if out.Origin != "" && (!validDigest(out.Origin) || id == "list" || id == "verify") {
+		return empty, noInventory
+	}
 	if id == "list" || id == "verify" {
-		if out.Seal != "" || out.System != "" && (!out.Insights || out.Limited || !validDigest(out.System)) || out.Items == nil || len(out.Items) > 64 || out.Sample != nil || out.Proof != "" || out.Instance != "" {
+		if out.Seal != "" || out.Items == nil || len(out.Items) > 64 || !out.validScopes() || out.Sample != nil || out.Proof != "" || out.Instance != "" {
 			return empty, noInventory
 		}
 		names, ids := map[string]bool{}, map[string]bool{}
@@ -153,7 +156,7 @@ func validatedHostReply(id string, body []byte) (hostResult, error) {
 		}
 	} else {
 		c := out.Sample
-		if out.Seal != "" && !validDigest(out.Seal) || !validDigest(id) || c == nil || out.Items != nil || out.System != "" || out.Insights || out.Refreshing || out.Limited || !validDigest(out.Proof) || !validDigest(out.Instance) ||
+		if out.Seal != "" && !validDigest(out.Seal) || !validDigest(id) || c == nil || out.Scopes != nil || out.SystemIssue != "" || out.Truncated || out.Items != nil || out.System != "" || out.Insights || out.Refreshing || out.Limited || !validDigest(out.Proof) || !validDigest(out.Instance) ||
 			c.Total == 0 || c.Used > c.Total || c.Available > c.Total-c.Used || c.Reserved != c.Total-c.Used-c.Available || c.FreeInodes > c.Inodes {
 			return empty, noInventory
 		}
@@ -183,6 +186,7 @@ func NewHost(dir, version, verifier string) (*App, error) {
 func (a *App) attachHost(path string) error {
 	d := newDiscovery(hostScope, nil)
 	d.view.Host = true
+	d.reader = path
 	fetch := func(id string) ([]location, hostResult, error) {
 		result, err := readerCall(path, id)
 		if err != nil {
@@ -208,6 +212,7 @@ func (a *App) attachHost(path string) error {
 		return err
 	}
 	m.reader = path
+	d.recheck = m.wakeChanged
 	m.inspectItem = func(item location) (Reading, string, string) {
 		if !validDigest(item.ref) {
 			return Reading{}, "", verifyDrive
@@ -216,7 +221,7 @@ func (a *App) attachHost(path string) error {
 		if err != nil {
 			return Reading{}, "", "Drive check failed. Refresh storage and check access."
 		}
-		return Reading{Capacity: *out.Sample, Identity: item.ref + "/host", rootProof: out.Proof, seal: out.Seal}, out.Instance, ""
+		return Reading{Capacity: *out.Sample, Identity: item.ref + "/host", rootProof: out.Proof, seal: out.Seal, origin: out.Origin}, out.Instance, ""
 	}
 	a.discovery, a.drives = d, m
 	return nil

@@ -4,6 +4,10 @@
 
 > **Release 0.2.0** · Linux AMD64 and ARM64 · [Docker Hub tags](https://hub.docker.com/r/nicxx2/diskbeacon/tags)
 
+![DiskBeacon dashboard showing 84 GB free on the selected drive and a four-day trend](https://raw.githubusercontent.com/Nicxx2/diskbeacon/v0.2.0/docs/screenshots/overview.png)
+
+*The dashboard uses sample readings. Start with storage alone and add connections when you need them.*
+
 **Already installed?** [Upgrade your current stack](https://github.com/Nicxx2/diskbeacon/blob/v0.2.0/docs/GUIDE.md#upgrading-an-earlier-install) to keep your account, drive settings and history. The setup page is for fresh installations.
 
 ## Portainer
@@ -24,10 +28,6 @@ Save the link above as `portainer.html` and open the file in your browser. If yo
 
 **Want folder reports?** For system drive folders, open **NAS & custom locations**, share the data folders and select **System drive → Allow shared folder scans** before copying the YAML. In DiskBeacon, enable **Allow folder scans** for each local drive you want to scan. Network shares support capacity checks only.
 
-![DiskBeacon dashboard showing 84 GB free on the selected drive and a four-day trend](https://raw.githubusercontent.com/Nicxx2/diskbeacon/v0.2.0/docs/screenshots/overview.png)
-
-*The dashboard uses sample readings. Start with storage alone and add connections when you need them.*
-
 ## What can I do in the dashboard?
 
 - **Watch free space.** Check available space, reserved blocks and free inodes. Tap or click the graph to compare readings, from the last day to a year of recorded daily highs and lows.
@@ -35,7 +35,8 @@ Save the link above as `portainer.html` and open the file in your browser. If yo
 - **Choose warnings per drive.** For example, warn at 15 GB free, go critical at 5 GB and recover after five minutes at or above 20 GB. Leave warnings off on drives you just want to watch.
 - **Get phone alerts.** Open **Connections → Add connection → ntfy**. Select drives and events, test the connection, send a test notification and save. You can also choose **New storage detected**. No download client is required.
 
-## Optional download protection
+<details>
+<summary><strong>Optional download protection</strong></summary>
 
 Connect clients under **Connections**. Saving a client starts in monitor-only mode. For protection, start with **Dry run**. You can use qBittorrent 5.0.4 or 5.1.4, SABnzbd 4.5.3 or 4.5.5, or both. To control downloads, each client needs a verified connection, an explicit path mapping, a marked mount, a positive buffer and an enabled mode. Discovery alone never authorises download commands.
 
@@ -45,6 +46,8 @@ Connect clients under **Connections**. Saving a client starts in monitor-only mo
 - **Auto pause & resume** is experimental. It requires exclusive control of dedicated headless clients on private Linux loopback and can release only a new verified DiskBeacon hold. If anyone or any other tool uses the native client, keep this mode off. Standard modes require confirmation to resume an existing hold.
 
 Keep client-native safeguards enabled. Docker control requires a verified child mount under a dedicated read-only `rslave` bind. Read [private recovery](https://github.com/Nicxx2/diskbeacon/blob/v0.2.0/docs/PROTECTION.md#private-automatic-recovery) before enabling control. See the [single-drive](https://github.com/Nicxx2/diskbeacon/blob/v0.2.0/protection.example.json) and [split-drive](https://github.com/Nicxx2/diskbeacon/blob/v0.2.0/protection.split.example.json) examples.
+
+</details>
 
 ## Upgrades and backups
 
@@ -58,6 +61,9 @@ Disable download control and let pending work finish. Stop DiskBeacon and its re
 ## Docker Compose
 
 **Manual setup only.** Use this alternative for fixed paths on a Linux host with terminal access. If you already deployed the generated Portainer stack on port `18787`, you’re done.
+
+<details>
+<summary><strong>Fixed storage paths and terminal commands</strong></summary>
 
 **Manual examples without an `.env` file** · [One drive](https://github.com/Nicxx2/diskbeacon/raw/v0.2.0/docs/releases/0.2.0/compose.one-drive.yaml) · [Two drives](https://github.com/Nicxx2/diskbeacon/raw/v0.2.0/docs/releases/0.2.0/compose.two-drives.yaml)
 
@@ -142,6 +148,8 @@ docker pull nicxx2/diskbeacon:0.2.0
 ```
 
 The image runs as UID 65532. Keep the Docker socket and host root out of the container. A direct bind can stay attached to an old drive after the host unmounts it. Verify the mount and permissions independently. For custom layouts, see [configuration files and additional drives](https://github.com/Nicxx2/diskbeacon/blob/v0.2.0/docs/GUIDE.md#docker-with-a-configuration-file).
+
+</details>
 
 DiskBeacon uses the [Apache License 2.0](https://github.com/Nicxx2/diskbeacon/blob/v0.2.0/LICENSE). The image includes `/LICENSE` and `/THIRD_PARTY_NOTICES.txt`.
 

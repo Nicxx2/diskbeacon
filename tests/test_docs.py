@@ -66,7 +66,9 @@ class DocumentationTests(unittest.TestCase):
         for v in ("0.2.0", "0.2.1"):
             with self.subTest(version=v), tempfile.TemporaryDirectory() as work:
                 root = Path(work)
-                docs.render(root, v, "example/local")
+                # Exercise the historical profile even for a hypothetical new pin.
+                render = docs.render if v == "0.2.0" else docs.render_legacy
+                render(root, v, "example/local")
                 page = (root/"portainer.html").read_text()
                 self.assertNotIn("Local preview", page)
                 self.assertNotIn("via a proxy", page)
@@ -98,6 +100,127 @@ class DocumentationTests(unittest.TestCase):
                     self.assertEqual(body.encode(), (root/file).read_bytes())
                     if v == docs.release.check():
                         self.assertEqual(body.encode(), (docs.ROOT/"docs/releases"/v/file).read_bytes())
+
+    def test_one_paste(self):
+        """D43. Inspect what a new user will actually copy, including candidate pins."""
+        from scripts import docs
+        from pathlib import Path
+        import re
+        import tempfile
+        raw = (docs.ROOT/"compose.quickstart.yaml").read_text()
+        local, stack = docs.quickstart(docs.ROOT)
+        self.assertEqual(raw, stack)
+        self.assertIn("```yaml\n"+stack+"```", local)
+        for version in ("0.2.1-rc.1", "0.2.1", "1.2.3-rc.2", "1.2.3"):
+            with self.subTest(version=version), tempfile.TemporaryDirectory() as work:
+                root = Path(work)
+                docs.render(root, version, "example/local")
+                yaml = (root/"compose.yaml").read_text()
+                image = "nicxx2/diskbeacon:"+version
+                self.assertEqual(yaml, raw.split("\n", 1)[1].replace("diskbeacon:local", image)
+                                 .replace("pull_policy: never", "pull_policy: missing"))
+                self.assertEqual(yaml.count("image: "+image+"\n"), 2)
+                self.assertNotRegex(yaml, r"\$|BEACON_|setup-sha256|privileged|docker\.sock|:latest")
+                self.assertIn("diskbeacon_state:/data", yaml)
+                html = (root/"portainer.html").read_text()
+                self.assertIn("<small>"+version+"</small>", html)
+                self.assertEqual((root/"README.md").read_bytes(), (root/"DOCKERHUB.md").read_bytes())
+                for name in ("README.md","DOCKERHUB.md"):
+                    body = (root/name).read_text()
+                    self.assertLessEqual(len(body.encode()), 25000)
+                    self.assertIn(docs.banner(version),body)
+                    self.assertNotRegex(body, r"BEACON_STORAGE|:latest|diskbeacon:local|Local preview|docker build ")
+                    self.assertEqual(re.findall(r"^```yaml\n(.*?)^```$", body, re.M | re.S), [yaml])
+                    before, after = body.split("```yaml")
+                    self.assertNotIn("<details", before)
+                    self.assertIn("Trusted LAN only",before)
+                    self.assertIn("Already installed?",before)
+                    self.assertIn("18787",before)
+                    self.assertIn("private/setup.txt",after)
+                    for text in ("Monitor selected", "Decide later", "Open dashboard", "What’s using space?", "Manage drives"):
+                        self.assertIn(text, after)
+                    self.assertNotIn("<!-- pinned",body)
+                    self.assertIn("screenshots/folders.png",after)
+                    self.assertEqual(body, docs.release_page(body,version,"example/local"))
+                    self.assertEqual(body.count("Download the offline setup page"),1)
+                    self.assertEqual(body.splitlines().count("docker pull "+image),1)
+                    self.assertEqual(after.count("<details>"),after.count("</details>"))
+                    for extra in ("Copy stack YAML","Copy setup code","Manual setup","docker compose exec"):
+                        part = after.split(extra)
+                        self.assertEqual(len(part),2)
+                        self.assertGreater(part[0].rfind("<details>"),part[0].rfind("</details>"))
+                    raw_base = "https://raw.githubusercontent.com/example/local/v"+version+"/"
+                    ref = "https://github.com/example/local/blob/v"+version+"/"
+                    self.assertIn(raw_base+"docs/screenshots/overview.png",before)
+                    self.assertIn(raw_base+"docs/screenshots/choose-drives.png",after)
+                    self.assertIn(ref+"docs/GUIDE.md#upgrading-an-earlier-install",before)
+                    downloads = "https://github.com/example/local/raw/v"+version+"/docs/releases/"+version+"/"
+                    for file, text in docs.install_files(docs.ROOT, version).items():
+                        self.assertEqual((root/file).read_text(),text)
+                        if version == docs.release.check():
+                            shipped = docs.ROOT/"docs/releases"/version/file
+                            self.assertEqual(shipped.read_bytes(), (root/file).read_bytes())
+                        self.assertEqual(body.count(downloads+file+")"),1)
+                    for link in re.findall(r"\]\(([^)]+)\)",body):
+                        if link == "http://127.0.0.1:18787":
+                            continue
+                        self.assertTrue(link.startswith((raw_base,ref,downloads)),link)
+                        if not link.startswith(downloads):
+                            path = link.removeprefix(raw_base).removeprefix(ref).split("#")[0]
+                            self.assertTrue((docs.ROOT/path).is_file(),path)
+        with self.assertRaises(ValueError):
+            docs.quickstart(docs.ROOT, "0.2.0")
+        for version, repo in (("latest","example/local"),("0.2.1","../other"),("0.2.1","example/local?secret")):
+            with tempfile.TemporaryDirectory() as work, self.assertRaises(ValueError):
+                docs.render(Path(work),version,repo)
+
+    def test_quickstart_drift(self):
+        from scripts import docs
+        from pathlib import Path
+        import tempfile
+        import shutil
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            (root/"docs").mkdir()
+            for file in ("compose.quickstart.yaml", "CHANGELOG.md", "docs/GUIDE.md", "docs/PROTECTION.md",
+                         "docs/quickstart.md", "docs/portainer.html"):
+                shutil.copyfile(docs.ROOT/file, root/file)
+            shutil.copytree(docs.ROOT/"docs/screenshots", root/"docs/screenshots")
+            page = root/"docs/quickstart.md"
+            body, _ = docs.quickstart(root)
+            for old, new in (("read_only: true","read_only: false"),("18787:8787","8787:8787"),
+                             ("diskbeacon:local\n","diskbeacon:latest\n"),("private/setup.txt","settings"),
+                             ("Trusted LAN only",""),("choose-drives.png","missing.png"),
+                             ("upgrading-an-earlier-install","no-such-section"),("GUIDE.md","../missing"),
+                             ("```yaml","<details>\n```yaml"),("Use file","Paste")):
+                self.assertIn(old,body)
+                page.write_text(body.replace(old,new,1))
+                with self.subTest(change=old), self.assertRaises(ValueError):
+                    docs.quickstart(root)
+            page.write_text(body)
+            shot=root/"docs/screenshots/choose-drives.png"
+            original=shot.read_bytes()
+            shot.write_bytes(b"corrupt")
+            with self.assertRaises(ValueError):
+                docs.quickstart(root)
+            shot.write_bytes(original)
+            page.write_text(body+body)
+            with self.assertRaises(ValueError):
+                docs.quickstart(root)
+
+    def test_portainer_quickstart(self):
+        from scripts.docs import ROOT
+        raw = (ROOT/"compose.quickstart.yaml").read_text()
+        header, stack = raw.split("services:\n", 1)
+        self.assertIn("trusted LAN", header)
+        self.assertIn("all interfaces", header)
+        # Freeze every grant relative to the independently checked private profile.
+        original = (ROOT/"compose.portainer.yaml").read_text().split("services:\n", 1)[1]
+        expected = (original.replace('"-folder-insights"]', '"-folder-insights", "-system-folders"]')
+                    .replace('"-host-discovery",', '"-host-discovery", "-setup-volume", "/pairing/private",')
+                    .replace("127.0.0.1:18787", "18787")
+                    .replace("diskbeacon_state:/data", "diskbeacon_state:/data\n      - setup:/pairing"))
+        self.assertEqual(stack, expected + "  setup:\n")
 
     def test_portainer_profile(self):
         import json

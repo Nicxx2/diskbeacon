@@ -19,6 +19,9 @@ const webDrive = "web:"
 const verifyDrive = "Mount changed. Check the original drive in Manage drives."
 
 type driveChoice struct {
+	Tree                                 string `json:",omitempty"`
+	Picked                               string `json:",omitempty"`
+	Origin                               string `json:",omitempty"`
 	Seal                                 string `json:",omitempty"`
 	System                               string `json:",omitempty"`
 	Insights                             bool   `json:",omitempty"`
@@ -36,9 +39,13 @@ type driveRow struct {
 	New                                  bool `json:",omitempty"`
 	Movable                              bool `json:",omitempty"`
 	System                               bool `json:",omitempty"`
-	scope                                string
-	CanInspect                           bool `json:",omitempty"`
-	Insights                             bool `json:",omitempty"`
+	scope, boundary                      string
+	Selected                             int `json:",omitempty"`
+	picked                               string
+	Granted                              bool   `json:",omitempty"`
+	ScanBlock                            string `json:",omitempty"`
+	CanInspect                           bool   `json:",omitempty"`
+	Insights                             bool   `json:",omitempty"`
 	ID, Name, Relative, Filesystem, Mode string
 	Available                            bool
 	item                                 location
@@ -48,9 +55,10 @@ type driveMenu struct {
 	Rows     []driveRow
 }
 type driveWatch struct {
-	t      *target
-	hint   string
-	cancel context.CancelFunc
+	t            *target
+	hint         string
+	scanBoundary string
+	cancel       context.CancelFunc
 }
 type driveManager struct {
 	tracking               bool
@@ -68,6 +76,12 @@ type driveManager struct {
 }
 
 func (c driveChoice) valid() bool {
+	if c.Tree != "" && (!c.Insights || !validDigest(c.Tree)) || c.Picked != "" && (c.Tree == "" || !validPicks(strings.Split(c.Picked, ","))) {
+		return false
+	}
+	if c.Origin != "" && (!validDigest(c.Origin) || !localBlock(c.Filesystem) || c.Mode == "ignored") {
+		return false
+	}
 	if !strings.HasPrefix(c.ID, webDrive) || !validDigest(strings.TrimPrefix(c.ID, webDrive)) ||
 		!filepath.IsLocal(c.Relative) || c.Relative == "." || filepath.Clean(c.Relative) != c.Relative ||
 		!safeMountName(c.Relative) || !(mountRow{root: "/", kind: c.Filesystem}).eligible() ||
@@ -85,8 +99,8 @@ func (c driveChoice) valid() bool {
 func newDriveManager(a *App, root string) (*driveManager, error) {
 	m := &driveManager{app: a, root: root, key: "drives/" + digest(root), nonce: randomID(), live: make(map[string]*driveWatch), verifying: make(chan struct{}, 4)}
 	m.boot = m.nonce
-	if b, e := readLocal("/proc/sys/kernel/random/boot_id", 64, false); e == nil && len(b) == 37 {
-		m.boot = digest(b)
+	if boot := bootKey(); boot != "" {
+		m.boot = boot
 	}
 	m.inspect = m.probe
 	m.book = driveBook{Version: 1, Revision: randomID(), Choices: []driveChoice{}}
@@ -104,7 +118,7 @@ func newDriveManager(a *App, root string) (*driveManager, error) {
 	}
 	seen, paths := map[string]bool{}, map[string]bool{}
 	for _, c := range book.Choices {
-		if !c.valid() || seen[c.ID] || c.System != "" && (!c.Insights || c.Relative != "System drive" || !validDigest(c.System)) ||
+		if !c.valid() || c.Origin != "" && root != hostScope || seen[c.ID] || c.System != "" && (!c.Insights || c.Relative != "System drive" || !validDigest(c.System)) ||
 			c.Insights && (root != hostScope || c.Mode != "watch" || !scanCapability(c.Relative, c.Filesystem, c.System)) {
 			return nil, invalid
 		}
@@ -196,6 +210,16 @@ func (m *driveManager) check(c driveChoice, item location) (Reading, string, str
 	if !portable(item.Filesystem) {
 		r.seal = ""
 	}
+	if r.origin != "" {
+		if m.reader == "" || !validDigest(r.origin) || !localBlock(item.Filesystem) {
+			return Reading{}, "", verifyDrive
+		}
+		if m.boot == m.nonce {
+			r.origin = ""
+		} else {
+			r.origin = boundOrigin(m.boot, r.origin)
+		}
+	}
 	if r.seal != "" && !validDigest(r.seal) {
 		return Reading{}, "", verifyDrive
 	}
@@ -205,6 +229,9 @@ func (m *driveManager) sample(c driveChoice) (Reading, string) {
 	d := m.app.discovery.snapshot(time.Now)
 	if d.Unavailable {
 		return Reading{}, "Storage discovery unavailable"
+	}
+	if d.Host && !d.source.live(m.reader) {
+		return Reading{}, "Waiting for the storage reader."
 	}
 	for _, item := range d.Items {
 		if item.Name != c.Relative {
@@ -218,16 +245,43 @@ func (m *driveManager) sample(c driveChoice) (Reading, string) {
 			return Reading{}, why
 		}
 		after := m.app.discovery.snapshot(time.Now)
-		if after.Unavailable || !slices.Contains(after.Items, item) || d.spans[item] != after.spans[item] {
+		if after.Unavailable || d.Host && !d.source.live(m.reader) || !slices.Contains(after.Items, item) || d.spans[item] != after.spans[item] {
 			return Reading{}, "Storage changed during check"
 		}
-		if k != c.Instance || r.rootProof != c.Proof || c.Seal != "" && r.seal != c.Seal {
+		if k != c.Instance || r.rootProof != c.Proof || c.Seal != "" && r.seal != c.Seal || c.Origin != "" && c.Origin != r.origin {
 			return Reading{}, verifyDrive
 		}
 		r.span = d.spans[item]
 		return r, ""
 	}
 	return Reading{}, "Mount unavailable. Check the connection and refresh storage."
+}
+
+func (m *driveManager) wakeChanged() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	d := m.app.discovery.snapshot(time.Now)
+	for _, w := range m.live {
+		v := w.t.view(time.Now())
+		current := m.current(w, v)
+		// A scan boundary can change independently of the capacity mount.
+		// Never revive an old report when a blocked share becomes visible again.
+		clean := slices.ContainsFunc(d.Items, func(x location) bool {
+			return x.Name == w.t.v.Name && d.scanBlock(x) == "" && (w.scanBoundary == "" || w.scanBoundary == d.scopes[x.ref])
+		})
+		if !current || !clean {
+			m.app.scans.forget(v.ID)
+			w.scanBoundary = ""
+		}
+		if v.State == "Unavailable" || v.State == "Stale" || !current {
+			if slices.ContainsFunc(d.Items, func(x location) bool { return x.Name == w.t.v.Name && !needsAccess(x) }) {
+				select {
+				case w.t.wake <- struct{}{}:
+				default:
+				}
+			}
+		}
+	}
 }
 func (m *driveManager) start() {
 	m.mu.Lock()
@@ -251,7 +305,11 @@ func (m *driveManager) launch(c driveChoice, w *driveWatch) {
 			return
 		case <-m.app.discovery.ready:
 		}
+		var attempted uint64
 		w.t.loop(ctx, func(Volume) (Reading, string) { return m.sample(c) }, time.Now, 4*time.Second, func(v View) {
+			if v.State == "Unavailable" && v.Reason == verifyDrive && c.Origin != "" && m.restoreBind(ctx, c, w, &attempted) {
+				return
+			}
 			m.mu.Lock()
 			defer m.mu.Unlock()
 			if ctx.Err() == nil && m.live[c.ID] == w {
@@ -306,11 +364,17 @@ func (m *driveManager) menu(d discoveryView) (driveMenu, []location) {
 		}
 		ready := present && !d.Unavailable
 		scope := d.scopeKey(c.Relative)
-		can := d.Insights && ready && mode == "watch" && scanCapability(c.Relative, c.Filesystem, scope)
+		block := d.scanBlock(x)
+		can := ready && mode == "watch" && block == "" && scanCapability(c.Relative, c.Filesystem, scope)
+		granted := can && c.Insights && c.System == scope && (c.Tree == "" || c.Tree == d.scopes[x.ref])
+		count := 0
+		if granted && c.Picked != "" {
+			count = strings.Count(c.Picked, ",") + 1
+		}
 		menu.Rows = append(menu.Rows, driveRow{ID: c.ID, Name: name, Relative: c.Relative, Filesystem: c.Filesystem, Mode: mode,
 			Movable:   c.Seal != "" && c.Relative != "System drive" && !d.Unavailable && !d.Limited && x.Name == "",
-			Available: ready, System: scope != "", scope: scope, CanInspect: can,
-			Insights: can && c.Insights && c.System == scope, item: x})
+			Available: ready, System: scope != "", scope: scope, CanInspect: can, Granted: c.Insights, ScanBlock: block, boundary: d.scopes[x.ref],
+			Insights: granted, Selected: count, picked: c.Picked, item: x})
 	}
 	available := []location{}
 	for _, x := range d.Items {
@@ -325,9 +389,9 @@ func (m *driveManager) menu(d discoveryView) (driveMenu, []location) {
 		}
 		ready := !d.Unavailable && !needsAccess(x)
 		menu.Rows = append(menu.Rows, driveRow{New: ready && !d.Limited && !d.Refreshing && m.book.Inbox.due(x, m.app.now()), ID: id, Name: x.Name, Relative: x.Name, Filesystem: x.Filesystem, Mode: mode,
-			Available: ready, System: d.scopeKey(x.Name) != "", scope: d.scopeKey(x.Name), CanInspect: d.Insights && ready && scanCapability(x.Name, x.Filesystem, d.system), item: x})
+			Available: ready, System: d.scopeKey(x.Name) != "", scope: d.scopeKey(x.Name), CanInspect: ready && d.scanBlock(x) == "", boundary: d.scopes[x.ref], item: x})
 	}
-	menu.Revision = digest(m.nonce, m.book.Revision, d.Unavailable, d.Limited, d.system, d.Items, refs, spans, menu.Rows)
+	menu.Revision = digest(m.nonce, m.book.Revision, d.Unavailable, d.Limited, d.system, d.scopes, d.Items, refs, spans, menu.Rows)
 	return menu, available
 }
 
@@ -359,20 +423,34 @@ func (a *App) appendDrives(d *dashboard) {
 				if !row.Available {
 					v.State = "Unavailable"
 					v.Reason = "Mount unavailable. Refresh storage or check its connection."
+					switch {
+					case d.Discovery.Offline:
+						v.Reason = "Storage reader offline. Check that the reader is running."
+					case d.Discovery.Unavailable:
+						v.Reason = "Storage list out of date. Waiting for a fresh check."
+					case needsAccess(row.item):
+						v.Reason = "Drive detected. Check the reader’s read-only access."
+					}
 				}
 				v.Capacity = Capacity{}
 				v.Good = time.Time{}
 			} else {
 				visible[row.ID] = true
-				allowed[row.ID] = row.Insights
+				allowed[row.ID] = row.Insights && d.Scans[row.ID].boundary == row.boundary && !d.Scans[row.ID].At.After(time.Now())
 			}
 			d.Volumes = append(d.Volumes, v)
 		}
 	}
 	hidden := func(id string) bool { return strings.HasPrefix(id, webDrive) && !visible[id] }
 	for id := range d.Scans {
-		if strings.HasPrefix(id, webDrive) && !allowed[id] {
-			delete(d.Scans, id)
+		if strings.HasPrefix(id, webDrive) {
+			if !allowed[id] {
+				delete(d.Scans, id)
+				continue
+			}
+			report := d.Scans[id]
+			report.Identity = ""
+			d.Scans[id] = report
 		}
 	}
 	for id := range d.History {

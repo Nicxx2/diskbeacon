@@ -157,7 +157,7 @@ def boot(work, kernel, phase, slow):
             milestones = []
             for line in vm.stdout:
                 print(line.rstrip(), flush=True)
-                if line.startswith(("H01 ", "H02 ", "H03 ", "H04 ", "H05 ", "H06 ", "H07 ", "H08 ")):
+                if line.startswith(("H01 ", "H02 ", "H03 ", "H04 ", "H05 ", "H06 ", "H07 ", "H08 ", "H09 ")):
                     milestones.append(line.strip())
                 if line.strip() == "H02 CLEAN" and phase == "share" and vm.wait(timeout=15) == 0:
                     if milestones != ["H02 NFS timed out", "H02 NFS recovering", "H02 NFS normal",
@@ -182,6 +182,7 @@ def boot(work, kernel, phase, slow):
                             "H05 later ext4 mount requested reader refresh and recovered without a web restart",
                             "H04 running reader found a later mount without starting monitoring",
                             "H06 explicit read-only metadata scan, symlink exclusion and revocation",
+                            "H09 nested selection, overlap refusal and saved scope after restart",
                             "H07 selected folders, hard links and replacement refusal",
                             "H08 ext4 move, explicit confirmation, grant reset and restart",
                             "H04 host inventory, ext4 selection and pinned mount loss", "H01 CLEAN",

@@ -2,6 +2,16 @@
 
 This document describes target behaviour. See [current scope](README.md) and [verification](docs/EVIDENCE.md) for what exists.
 
+## Local first claim
+
+The [development stack](compose.quickstart.yaml) requires independent administrator proof before any private dashboard data is available. The website may accept a private file or a manually copied console value. It may never fetch that file. Keep the pairing directory out of the reader, database and backups. Expire proof after 15 minutes or one use. Restarting an unclaimed service rotates it. An existing account always takes precedence. Preserve the legacy code file and offline verifier on their original profiles.
+
+### Setup choices
+
+The [one-stack installation](docs/quickstart.md) targets a fresh Linux installation on a trusted network. Preserve explicitly configured installations. Offer currently eligible drives without selecting any. Continue without a drive if access is limited or the reader is offline. Manage drives remains available after setup. Server names, warnings, scan consent and optional connections are independent decisions. A website choice cannot reveal storage outside the reader’s read-only mappings.
+
+A private setup file selected in the browser may populate the claim field only while the same request and screen are current. Subsequent manual edits, including clearing the field, take precedence. Clear private setup details and server drafts when the session ends.
+
 ## Storage review in the 0.2 development build
 
 Keep a private, bounded list of previously available locations. The initial inventory establishes a quiet baseline. Later arrivals allow an explicit choice in Manage drives. Never infer identity from that list. A saved reminder cannot alter permissions. Offer a separate opt-in ntfy event. Use existing read permissions for a bounded, in-memory folder explorer. Keep nested labels out of persistent reports. A selected branch cannot invoke a filesystem operation.
@@ -11,6 +21,8 @@ Keep a private, bounded list of previously available locations. The initial inve
 Offer 24 hours, seven days, 30 days and one year inside Capacity. Record actual changed observations at least 15 minutes apart. For longer ranges retain up to two time-stamped extrema per UTC day for today and the preceding 364 days. Never turn these samples into a claim of continuous availability, precise incident timing or a forecast. A history selection cannot affect live capacity, drive trust, alerts or download admission. Keep the detailed weekly API and the existing schema.
 
 ## Drive identity in the 0.2 development build
+
+In the local 0.2.1 preview, distinguish a new container bind from a changed host mount. A replacement socket invalidates the inventory span. Recheck only previously selected monitors after a fresh list. Automatic rebinding requires a matching host mount and filesystem root, kernel boot, block device generation and unchanged reader evidence around a pinned read. Keep these private. A missing or ambiguous comparison requires review. If the boot and mount hint is unchanged, reject confirmation when saved generation evidence conflicts with a fresh reading. Allow a replacement to start separately even when every other mount field matches. If the only change is missing evidence, keep the original binding until a retry. Origins can legitimately differ after a reboot or a mount change. Never grant scans while rebinding. Discard old reports and persist the new binding atomically before switching workers.
 
 Keep a website monitor tied to a verified filesystem root. Bind a reading to the uninterrupted visibility of that mount. After a gap show no previous capacity until a fresh check succeeds. On changed evidence, offer confirmation of the original or a fresh monitor. Permit an explicit move between visible locations only with sufficient matching evidence and no known conflicting monitor. Preserve consent boundaries across restarts. A filesystem comparison cannot establish the identity of physical hardware. Keep deployment-defined volumes and download routes under their own binding rules.
 
@@ -59,6 +71,10 @@ An operator opens one local page, sees how much room each drive has left and lea
 
 ## 2 · Connections and ntfy
 
+The local preview supports [private edits](docs/TESTING.md#021-phase-6) for website qBittorrent and SABnzbd connections. An existing credential can be reused only for the same verified server and account. Require the previous binding, validate the proposed mapping separately and keep the original service active until an explicit save. Replacing a credential never transfers control rights. Refuse changes during active protection, outstanding holds, queued submissions or unresolved commands. Preserve command review when a mapping is lost.
+
+The local preview supports up to eight named website ntfy destinations. Each has a stable ID, an edit revision, its own drive and event filters, an enabled state and an independent delivery worker when active. The original encrypted entry remains valid. An unchanged edit keeps its private values on the server. Replacing the destination requires fresh values. Sending a test from a saved card never saves or enables a connection. Recheck uniqueness and drive binding on save. Cancel obsolete work and leave other destinations intact. See [topic checks](docs/TESTING.md#021-phase-5).
+
 **0.2 Phase 8 scope.** The signed-in website can configure one ntfy, qBittorrent and SABnzbd service each. A service already supplied by deployment keeps its existing approval path. Support per-drive and per-event ntfy subscriptions for low space, critical space, unavailable and recovery, with the current server name. Templates, periodic reminders and extra event classes below remain future work. Preserve the existing storage permissions and require separate protection consent. A successful test never enables downloads or notifications by itself.
 
 - The empty Connections page contains a short explanation and **Add connection**. Only this picker lists available services. Show only implemented adapters. Start with connection details and a **Test connection** action. Validate the endpoint, credentials and actual supported capabilities. A simple HTTP success or login page is insufficient.
@@ -83,6 +99,12 @@ Example notifications on one topic, using synthetic data
 Only include folder growth and actions when backed by actual observations.
 
 ## 3 · What is taking up space?
+
+For the 0.2.1 explorer, list only immediate eligible directories on explicit request. A selector contains a parent-bound chain of up to five opaque IDs. A choice includes eligible descendants. Reject duplicate and overlapping roots. Reopen each chain beneath the same verified read-only root without links or mount crossings before, during and after work. Keep one bounded walk and one hard-link ledger across choices. Persist only the verified scope and opaque selection with the existing drive record. Never start a scan on grant, refresh or restart. A failed saved choice must never fall back to all folders. Revocation cancels the walk, discards results and clears the preference.
+
+Compare matching displayed paths in complete reports with the same drive, selected roots and boundary. Keep nested details, file names and entry counts for in-progress scans in memory. Report partial coverage explicitly. Private progress messages are bounded, increasing counts and carry no names.
+
+In the 0.2.1 preview, show the selected drive’s scan status even when it cannot be scanned. An administrator may enable on-demand scans within verified shares. Distinguish an unrelated ambiguous location from a missing or conflicting boundary inside the requested tree. The latter blocks access. Preserve global inventory limits for moves, refresh and notifications. Keep the system file capacity-only, reject truncated evidence and discard obsolete reports.
 
 - Default to an on-demand scan. Keep capacity sampling independent. Optional scheduled or idle scans need explicit limits, cooldown and a documented idle signal. If the idle signal is unavailable, stay on demand.
 - Show largest folders and biggest increases separately. Report snapshot timestamps, partial results, exclusions and unreadable counts. Provide bounded drill-down within allowed roots. Recheck the configured root at scan completion. Use comparable completed snapshots for differences. A cancelled, partial or failed scan must not replace the previous complete baseline. Only label a comparison “24h” when the sample ages justify it.

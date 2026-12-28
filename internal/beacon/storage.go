@@ -182,6 +182,7 @@ type Reading struct {
 	Binding   string
 	rootProof string
 	seal      string
+	origin    string
 	span      uint64
 	Pinned    bool
 }

@@ -45,6 +45,7 @@ sample.Scans.data.At=adjust(sample.Scans.data.At);
 sample.Scans.data.Compared=adjust(sample.Scans.data.Compared);
 sample.Events[0].Time=adjust(sample.Events[0].Time);
 for(const v of sample.Volumes)v.Good=new Date(now-8000).toISOString();
+let exampleRoute, exampleNumber=0;
 async function request(path,b){
  if(path==='dashboard')return sample;
  if(path==='settings/server'){
@@ -57,10 +58,33 @@ async function request(path,b){
  }
  if(path==='providers')return [];
  if(path==='settings/connection'){
+   if (b.Kind === "ntfy") {
+     const list=sample.Topics ||= [];
+     const row=list.find(x=>x.ID===b.ID);
+     if (b.Action==="open") return {ID:b.ID,Revision:"sample",Name:row?.Name,
+       Fields:row ? {URL:"https://service.example",Drives:row.Drives,Events:row.Events} : undefined};
+     if (b.Action==="test") {
+       exampleRoute={Name:b.Name,Drives:b.Fields.Drives,Events:b.Fields.Events};
+       return {Ticket:"demo"};
+     }
+     if (b.Action==="send") return {};
+     if (b.Action==="cancel") exampleRoute=null;
+     if (b.Action==="probe" && row) Object.assign(row,{Status:"Simulated test", Last:sample.AsOf});
+     if ((b.Action==="disable" || b.Action==="enable") && row) row.Disabled=b.Action==="disable";
+     if (b.Action==="save" && exampleRoute) {
+       const topic=row || {ID:"ntfy-"+(++exampleNumber),Server:"service.example",Revision:"sample"};
+       Object.assign(topic,exampleRoute,{Status:"Simulated", Last:sample.AsOf});
+       if (!row) list.push(topic);
+       exampleRoute=null;
+     }
+     if (b.Action==="disconnect" && row) list.splice(list.indexOf(row),1);
+     sample.Connections=sample.Connections.filter(l=>l.Kind!=="ntfy");
+     if (list.length) sample.Connections.unshift({Kind:"ntfy",Status:"Simulated"});
+     return {};
+   }
    if(b.Action==='open'){
-     const fields={URL:"https://service.example",Username:"reader",Volume:"media",Prefix:"/downloads",BufferGB:8};
-     if(b.Kind==='ntfy')Object.assign(fields,{Drives:["data"],Events:["Warning","Critical","Unavailable","Normal"]});
-     return {Fields:fields,Revision:"sample",Protected:["media","data"]};
+     const fields={URL:"https://service.example",Username:b.Kind==="qb"?"reader":"",Volume:"media",Prefix:"/downloads",BufferGB:8};
+     return {Fields:fields,CanKeep:!!sample.WebLinks?.[b.Kind],Revision:"sample",Protected:["media","data"]};
    }
    if(b.Action==='test')return {Ticket:"demo"};
    if(b.Action==='send'||b.Action==='cancel')return {};
@@ -89,8 +113,8 @@ async function request(path,b){
    sample.Scans[b.ID].At=new Date().toISOString();
  }
  if(path==='connection'){
-   if(b.Action==='disconnect')sample.Connections=sample.Connections.filter(l=>l.Kind!==b.ID);
-   if(b.Action==='save')sample.Connections.push({Kind:b.ID,Status:'Simulated',PrivateRecovery:b.ID==='sab',Volume:b.ID==='ntfy'?'':'media',TempVolume:b.ID==='ntfy'?'':'data',BufferGB:b.ID==='ntfy'?0:8});
+   if(b.Action==='disconnect'||b.Action==='save')sample.Connections=sample.Connections.filter(l=>l.Kind!==b.ID);
+   if(b.Action==='save')sample.Connections.push({Kind:b.ID,Status:'Simulated',Volume:b.ID==='ntfy'?'':'media',TempVolume:b.ID==='ntfy'?'':'data',BufferGB:b.ID==='ntfy'?0:8});
    if(b.ID!=='ntfy'&&['save','disconnect'].includes(b.Action)){
       sample.Protection=sample.Connections.some(l=>l.BufferGB)?{Checked:new Date().toISOString(),Modes:{},Rows:[],History:[],Message:"Simulated protection · select a mode for an example."}:null;
    }
@@ -134,7 +158,7 @@ js=js.replace("Test accepted by the server","Simulated test · No notification s
 # Populate only the local simulation. Discard entered fields on every action.
 js=js.replace('esc(f[key] || "")','esc(type === "password" ? "example" : f[key] || "")')
 js=js.replace("Test accepted. Check your device before you save.","Simulated delivery. No message was sent.").replace("Queue verified. Saving starts in monitor-only mode.","Simulated queue. No client was contacted.")
-js=js.replace("Enter credentials again when editing. Your current connection stays active until you save.","Sample fields only. Leave the placeholders in place.")
+js=js.replace("Your current connection stays active until you test and save.","Sample fields only. Leave the placeholders in place.")
 html=html.replace("</body>","<script>"+js+"</script></body>")
 Path(sys.argv[1]).write_text(html)
 

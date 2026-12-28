@@ -27,6 +27,8 @@ type connectionFields struct {
 }
 type connectionSpec struct {
 	Kind, Binding string
+	Name          string `json:",omitempty"`
+	Disabled      bool   `json:",omitempty"`
 	Fields        connectionFields
 	Topic, Secret string
 	Pin           netip.Addr

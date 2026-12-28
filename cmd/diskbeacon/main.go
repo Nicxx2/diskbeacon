@@ -25,6 +25,15 @@ func main() {
 	reader := flag.Bool("host-reader", false, "serve local host capacity requests only")
 	readerHealth := flag.Bool("reader-health", false, "check the isolated reader")
 	automatic := flag.Bool("host-discovery", false, "discover capacity through the isolated host reader")
+	var pairing string
+	flag.Func("setup-volume", "private directory for a temporary Portainer setup code", func(value string) error {
+		if pairing != "" || value != beacon.PortainerSetupDir {
+			return fmt.Errorf("use the dedicated Portainer setup volume")
+		}
+		pairing = value
+		return nil
+	})
+	pairCode := flag.Bool("pair-code", false, "show the temporary setup code in a private interactive console")
 	var verifier string
 	flag.Func("setup-sha256", "offline installer setup verifier for host discovery", func(value string) error {
 		if verifier != "" || len(value) != 64 {
@@ -92,16 +101,30 @@ func main() {
 		}
 		return
 	}
-	if *automatic || verifier != "" {
+	if *pairCode {
+		if flag.NFlag() != 1 {
+			log.Fatal("use -pair-code alone")
+		}
+		code, err := beacon.PortainerCode()
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println(code)
+		return
+	}
+	if *automatic || verifier != "" || pairing != "" {
 		flag.Visit(func(f *flag.Flag) {
 			switch f.Name {
-			case "host-discovery", "setup-sha256", "listen", "data":
+			case "host-discovery", "setup-sha256", "setup-volume", "listen", "data":
 			default:
 				log.Fatal("use host discovery with private state and no other storage modes")
 			}
 		})
 		if !*automatic {
 			log.Fatal("installer requires host discovery")
+		}
+		if pairing != "" && (verifier != "" || dir != "/data/state") {
+			log.Fatal("use the private setup volume with /data/state and no other setup method")
 		}
 	}
 	if (*version || *health) && flag.NFlag() != 1 {
@@ -181,7 +204,9 @@ func main() {
 		}
 	}
 	var a *beacon.App
-	if *automatic {
+	if pairing != "" {
+		a, e = beacon.NewPairedHost(dir, diskbeacon.Version(), pairing)
+	} else if *automatic {
 		a, e = beacon.NewHost(dir, diskbeacon.Version(), verifier)
 	} else if discovery != "" {
 		a, e = beacon.NewWithDiscovery(c, dir, *key, diskbeacon.Version(), discovery)
@@ -202,6 +227,9 @@ func main() {
 	a.TrackPrivateAccess(&srv)
 	a.Start()
 	log.Printf("DiskBeacon %s listening on %s", diskbeacon.Version(), ln.Addr())
+	if pairing != "" {
+		log.Print("For first setup, open DiskBeacon and follow Where do I find my code? Use the private setup volume in Portainer.")
+	}
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ln) }()
 	select {

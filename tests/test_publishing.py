@@ -41,6 +41,27 @@ def bundle(path, version=VERSION):
     return index
 
 
+def audit_layout(source, version):
+    from scripts import stage
+    blob = source/"blobs/sha256"
+    index = json.loads(bundle(source, version))
+    # Make the tiny fixture use the uncompressed format from the Docker audit.
+    def replace(desc, obj):
+        data = stage.encode(obj)
+        (blob/digest(data)[7:]).write_bytes(data)
+        desc.update(size=len(data), digest=digest(data))
+    for item in index["manifests"]:
+        manifest = json.loads((blob/item["digest"][7:]).read_bytes())
+        manifest["layers"][0]["mediaType"] = MEDIA + "layer.v1.tar"
+        config = manifest["config"]
+        info = json.loads((blob/config["digest"][7:]).read_bytes())
+        info["rootfs"] = dict(diff_ids=[digest(b"payload")])
+        replace(config, info)
+        replace(item, manifest)
+    (source/"index.json").write_bytes(stage.encode(index))
+    return blob
+
+
 class MemoryHub:
     def __init__(self):
         self.refs = {}
@@ -515,7 +536,7 @@ class ReleaseEnvironment(unittest.TestCase):
         for v in ("1.2.3", "1.2.3-rc.2"):
             with tempfile.TemporaryDirectory() as work:
                 root = Path(work)
-                docs.render(root, v, "example/local")
+                docs.render_legacy(root, v, "example/local")
                 yaml = (root/"compose.yaml").read_text()
                 self.assertIn("image: nicxx2/diskbeacon:"+v+"\n", yaml)
                 self.assertNotIn("latest", yaml)
@@ -628,28 +649,72 @@ class ReleaseEnvironment(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
             source = root/"audit"
-            blob = source/"blobs/sha256"
-            index = json.loads(bundle(source))
-            # Make the tiny fixture use the uncompressed format from the Docker audit.
-            def replace(desc, obj):
-                data = stage.encode(obj)
-                (blob/digest(data)[7:]).write_bytes(data)
-                desc.update(size=len(data), digest=digest(data))
-            for item in index["manifests"]:
-                manifest = json.loads((blob/item["digest"][7:]).read_bytes())
-                manifest["layers"][0]["mediaType"] = MEDIA + "layer.v1.tar"
-                config = manifest["config"]
-                info = json.loads((blob/config["digest"][7:]).read_bytes())
-                info["rootfs"] = dict(diff_ids=[digest(b"payload")])
-                replace(config, info)
-                replace(item, manifest)
-            (source/"index.json").write_bytes(stage.encode(index))
+            blob = audit_layout(source, VERSION)
             key = stage.stage(source, root/"one", VERSION, REV)
             self.assertEqual(key, stage.stage(source, root/"two", VERSION, REV))
             self.assertNotEqual(key, stage.stage(source, root/"three", VERSION, "a"*40))
             (blob/digest(b"payload")[7:]).write_bytes(b"changed")
             with self.assertRaises(ValueError):
                 stage.stage(source, root/"broken", VERSION, REV)
+
+    def test_release_bundle_isolation(self):
+        import contextlib
+        import io
+        from scripts import release, stage
+
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+
+            def prepare(dest):
+                args = [str(audit), str(dest), "--tag", "v"+version,
+                        "--revision", REV, "--repository", "example/project"]
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out), \
+                        patch.object(release, "check", return_value=version) as metadata:
+                    stage.main(args)
+                metadata.assert_called_once_with(tag="v"+version)
+                return out.getvalue().strip()
+
+            for version in (VERSION+"-rc.1", VERSION):
+                audit = root/("audit-"+version)
+                audit_layout(audit/"oci", version)
+                (audit/"sbom.cdx.json").write_bytes(b"{}")
+                for case in ("stale", "link", "file"):
+                    dest = root/(case+version)
+                    if case == "link":
+                        empty = root/("empty"+version)
+                        empty.mkdir()
+                        dest.symlink_to(empty)
+                    elif case == "stale":
+                        dest.mkdir()
+                        (dest/"unrelated").write_bytes(b"private fixture")
+                    else:
+                        dest.touch()
+                    with self.subTest(version=version, case=case):
+                        with self.assertRaisesRegex(ValueError, "empty"):
+                            prepare(dest)
+                        if case == "stale":
+                            self.assertEqual(list(dest.iterdir()), [dest/"unrelated"])
+                            self.assertEqual((dest/"unrelated").read_bytes(), b"private fixture")
+                        if case == "link":
+                            self.assertFalse(any(empty.iterdir()))
+                first = root/("fresh"+version)
+                second = root/("retry"+version)
+                second.mkdir()
+                key = prepare(first)
+                self.assertEqual(key, prepare(second))
+                for dest in (first, second):
+                    paths = sorted(f for f in dest.rglob("*") if f.is_file() and f.name != "SHA256SUMS")
+                    manifest = "".join(f"{digest(f.read_bytes())[7:]}  {f.relative_to(dest)}\n" for f in paths)
+                    self.assertEqual(manifest, (dest/"SHA256SUMS").read_text())
+                    self.assertEqual(manifest, (first/"SHA256SUMS").read_text())
+                    self.assertEqual(key, digest((dest/"oci/index.json").read_bytes()))
+                    stack = (dest/"compose.yaml").read_text()
+                    self.assertEqual(stack.count("image: nicxx2/diskbeacon:"+version+"\n"), 2)
+                    page = (dest/"README.md").read_text()
+                    self.assertEqual(page, (dest/"DOCKERHUB.md").read_text())
+                    self.assertEqual(page.count("```yaml\n"+stack+"```"), 1)
+                    self.assertEqual((dest/"sbom.cdx.json").read_bytes(), b"{}")
 
     def test_conflicting_latest_listing(self):
         with tempfile.TemporaryDirectory() as work:

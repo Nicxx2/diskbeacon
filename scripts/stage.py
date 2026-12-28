@@ -62,15 +62,20 @@ def stage(source, dest, version, revision):
     return key
 
 
-if __name__ == "__main__":
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("audit", type=Path)
     parser.add_argument("dest", type=Path)
     parser.add_argument("--tag", required=True)
     parser.add_argument("--revision", required=True)
     parser.add_argument("--repository", required=True)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     version = release.check(tag=args.tag)
+    # The upload includes the entire directory. Never sign off on leftovers
+    # from a previous attempt or follow an output link.
+    dest = args.dest
+    require(not dest.is_symlink() and (not dest.exists() or dest.is_dir() and not any(dest.iterdir())),
+            "Use a new or empty release staging directory")
     key = stage(args.audit/"oci", args.dest/"oci", version, args.revision)
     (args.dest/"sbom.cdx.json").write_bytes((args.audit/"sbom.cdx.json").read_bytes())
     docs.render(args.dest, version, args.repository)
@@ -78,3 +83,7 @@ if __name__ == "__main__":
         f"{digest(f.read_bytes())[7:]}  {f.relative_to(args.dest)}\n"
         for f in sorted(args.dest.rglob("*")) if f.is_file()))
     print(key)
+
+
+if __name__ == "__main__":
+    main()

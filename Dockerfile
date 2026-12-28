@@ -12,12 +12,14 @@ ARG TARGETARCH
 # Seed a fresh named volume with an owner-only state directory. Existing
 # bind mounts keep their own owner and mode.
 RUN CGO_ENABLED=0 GOARCH=$TARGETARCH go build -buildvcs=false -trimpath -ldflags="-s -w" -o /out/diskbeacon ./cmd/diskbeacon && \
-    mkdir -m 0755 /out/volume && mkdir -m 0700 /out/volume/state && touch /out/volume/state/.keep
+    mkdir -m 0755 /out/volume /out/pairing && mkdir -m 0700 /out/volume/state /out/pairing/private && \
+    touch /out/volume/state/.keep /out/pairing/private/.keep
 
 FROM scratch
 LABEL org.opencontainers.image.licenses="Apache-2.0"
 ENV DISKBEACON_CONTAINER=1
 COPY --from=build --chown=65532:65532 /out/volume/ /data/
+COPY --from=build --chown=65532:65532 /out/pairing/ /pairing/
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /out/diskbeacon /diskbeacon
 COPY --chmod=0444 THIRD_PARTY_NOTICES.txt /THIRD_PARTY_NOTICES.txt

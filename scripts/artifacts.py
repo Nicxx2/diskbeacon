@@ -172,8 +172,8 @@ def image(source, arch, version, binary, blobs):
         validate_config(config, arch, version)
         diff_ids = config["rootfs"]["diff_ids"]
         require(len(diff_ids) == len(manifest["layers"]), "Unexpected layer count")
-        dirs = {"data", "data/state", "etc", "etc/ssl", "etc/ssl/certs"}
-        allowed = {"data/state/.keep", CA, NOTICES, "LICENSE", "diskbeacon"}
+        dirs = {"data", "data/state", "pairing", "pairing/private", "etc", "etc/ssl", "etc/ssl/certs"}
+        allowed = {"data/state/.keep", "pairing/private/.keep", CA, NOTICES, "LICENSE", "diskbeacon"}
         found = {}
         for layer, expected in zip(manifest["layers"], diff_ids):
             kind = "layer.v1.tar+gzip" if layer["mediaType"] == MEDIA + "layer.v1.tar+gzip" else "layer.v1.tar"
@@ -185,13 +185,13 @@ def image(source, arch, version, binary, blobs):
                             "Unexpected path, link or file type in image layer")
                     require(name not in found and item.size < 32 << 20, "Duplicate or oversized image entry")
                     found[name] = files.extractfile(item).read() if item.isreg() else None
-                    if name == "data/state":
+                    if name in ("data/state", "pairing/private"):
                         require(item.mode == 0o700 and item.uid == item.gid == 65532, "State permissions")
                     if name == "diskbeacon":
                         require(item.mode == 0o755 and item.uid == 0, "Executable permissions")
                     if name in (NOTICES, "LICENSE"):
                         require(item.mode == 0o444 and item.uid == item.gid == 0, "Notice permissions")
-        require(set(found) == dirs | allowed and found["data/state/.keep"] == b"" and found[CA],
+        require(set(found) == dirs | allowed and found["data/state/.keep"] == found["pairing/private/.keep"] == b"" and found[CA],
                 "Incomplete runtime image")
         require(found["diskbeacon"] == binary, "Image differs from built executable")
         require(digest(found[CA]) == CA_HASH, "Unreviewed runtime CA bundle")

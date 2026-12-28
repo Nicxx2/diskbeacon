@@ -4,7 +4,21 @@ The application in [the embedded UI](internal/beacon/web/index.html) is the impl
 
 Open [preview.html](docs/preview.html) locally to explore the intended layout. The sample servers are fictional. The server switcher, synthetic scan results, resource figures and recovery button illustrate future states. Production must show only measured data and implemented controls. Product and safety rules override sample values.
 
+## First visit
+
+Give each screen one obvious next action. On a phone, keep **Use file** beside the private code field. Show the fallback command only when someone needs it. Keep errors close to the fields. Announce a successful file selection without showing its contents.
+
+Show up to three detected drives under the server name, with eligible choices first. Use **Choose drives** and a quieter **Decide later** when there are drives ready to select. Otherwise lead with **Open dashboard**. Show access or reader guidance inline. A refresh must preserve the server name draft, keyboard focus and the user's choices. Avoid permanently visible help text when an accessible disclosure works.
+
 ## Progressive disclosure
+
+Keep one primary scan action. Label its scope explicitly. After a selection, keep the broader action inside a disclosure that explains the effect of replacing the selection. In the phone picker, separate checking a folder from opening it. Indicate selections inside closed folders and preserve them when going back. Keep the count visible, restore focus to the opened row and clear private names when leaving. Use an entry count during longer scans. A percentage would require knowing the total in advance.
+
+Keep **What’s using space?** between capacity and recent activity. Offer **Allow scans** only when permission is available. Keep the two scan choices together and the scope explanation under **What’s included?**. Show an actionable reason when access is blocked. Refer to the existing card action for reader or identity recovery. Keep permission changes separate from scanning. Preserve keyboard focus when switching from permission to scan controls.
+
+When a monitored drive loses its reading, show one relevant action on its card. Use **Retry reader** when the reader is offline and **Refresh storage** for an unavailable list or mount. **Review drive** opens the matching row and focuses its summary. Keep **Monitor as new** inside the replacement disclosure. Escape returns to the card when it still exists. Keep low space and recovery dwell separate from identity review.
+
+In the fresh local profile, keep the setup code masked and offer **Use file** alongside it. Show the 15-minute limit immediately. Put Portainer steps and the manual fallback inside the existing help disclosure. A failed or expired claim must never display a secret. Give an expired claim one clear action to check again after renewal. Explain the scope of any draft discarded during first-run setup.
 
 Keep one arrival message beside **Manage drives** when there are new eligible locations. Put **Remind tomorrow** beside the affected entry. Keep the monitor action explicit. Show drill-down arrows only where a scan recorded children. Keep totals visible when a folder opens, preserve focus through refreshes and close old branches after a new scan.
 
@@ -61,6 +75,10 @@ Lead with the drive requiring attention. Keep the current selection stable while
 | Selected drive | Large available figure, usage gauge, path, status, last check and next useful action | Stack the details. Keep free space and status visible without horizontal scrolling |
 | Below | Local incidents, then optional folder growth and verified services for this drive | Stacked sections with expandable rows |
 | Cost | Poll interval and actual scan state. Show resource measurements only when available | Compact text with a timestamp |
+
+**Client edits in the local preview.** Show the existing address, username where applicable and drive mapping. A small **Keep** or **Replace** choice identifies the saved password or API key. Show a blank credential field only when needed. Changing the server or username clears any typed replacement, selects Replace and explains why. Keep the same test and save actions on mobile and desktop.
+
+**Website topics in the local preview.** Keep one compact card per saved ntfy destination. A name, host, drive and event summary are enough to recognise the route. Keep saved credentials on the server. Separate sending a test from changing delivery. Put removal inside the editor with confirmation. Use one explicit replacement control and show private inputs only when needed.
 
 **Connection forms in 0.2.** Keep the storage-only view quiet. Show just the chosen service. Present the ntfy topic first, with the server name and drive and event counts visible on collapsible options. Show a single next action after each test. Keep Change available, lock the tested fields, and use an inline error on failure. Show advanced client settings only when deployment mounts are eligible. Retain Edit and Disconnect during a slow check. Clear old notices when navigating.
 

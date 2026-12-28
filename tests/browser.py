@@ -4,11 +4,12 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import shutil
 import subprocess
 import sys
 import tempfile
-from playwright.sync_api import sync_playwright, expect
+from playwright.sync_api import sync_playwright, expect, Error as BrowserError
 
 if not __debug__:
     raise RuntimeError("Run browser checks with assertions enabled")
@@ -182,6 +183,11 @@ def check_history(page, d):
     page.evaluate("refresh(true)")
     expect(page.locator(".branch[open]")).to_have_count(0)
     page.locator("[data-action=size]").click()
+    expect(page.locator("#panel")).to_contain_text("Wait five seconds")
+    expect(page.locator("[data-action=scan]")).to_have_count(0)
+    snap["At"]=(datetime.datetime.fromisoformat(d["AsOf"])-datetime.timedelta(seconds=5)).isoformat()
+    page.evaluate("refresh(true)")
+    expect(page.locator("[data-action=scan]")).to_be_visible()
     print("U42 bounded snapshot explorer passed")
 
 
@@ -315,10 +321,24 @@ def check_web_connections(page, d):
         button("Save connection").click()
         expect(button("Edit")).to_have_count(len(saved))
     capture(page, "connected-phone")
+    prior = len(calls)
     button("Edit").first.click()
     expect(field("Topic")).to_have_value("")
     expect(field("Secret")).to_have_value("")
+    expect(field("URL")).to_have_value(saved["ntfy"]["URL"])
+    page.locator("#notify-filter summary").click()
+    for key in ("Drives", "Events"):
+        checked = page.locator(f"#notify-filter input[name={key}]:checked")
+        assert checked.evaluate_all("inputs => inputs.map(i => i.value)") == saved["ntfy"][key]
+    page.get_by_label("Recovered", exact=True).check()
     button("Back").click()
+    expect(button("Edit")).to_have_count(3)
+    button("Edit").first.click()
+    expect(page.get_by_label("Recovered", exact=True)).not_to_be_checked()
+    button("Back").click()
+    expect(button("Edit")).to_have_count(3)
+    assert calls[prior:] == [("ntfy", "open"), ("ntfy", "open")]
+    print("U45 saved topic edit and cancellation passed")
     for count in (2,1,0):
         page.once("dialog", lambda dialog: dialog.accept())
         button("Disconnect").first.click()
@@ -330,6 +350,241 @@ def check_web_connections(page, d):
     page.set_viewport_size(before)
     button("Overview").click()
     print("U38 website alerts and both download clients passed")
+
+
+def check_client_edits(page, d):
+    # Inspect the actual fetch options without submitting real credentials
+    # or letting the test probe an external server.
+    policy = page.evaluate("""async () => {
+        const original = window.fetch;
+        let policy;
+        window.fetch = async (path, init) => {
+            const req = new Request(path, init);
+            policy = [req.mode, req.redirect, req.credentials];
+            return Response.json({});
+        };
+        try { await request(connectionPath, {Action:"open", Kind:"qb"}); }
+        finally { window.fetch = original; }
+        return policy;
+    }""")
+    assert policy == ["same-origin","error","same-origin"], policy
+    before = page.viewport_size
+    calls = []
+    fields = {k:dict(URL="https://service.example/proxy", Username="reader" if k=="qb" else "",
+                     Volume="data", Prefix="/downloads", BufferGB=4, TempVolume="data",
+                     TempPrefix="/stage", RepairGB=0, UnpackGB=0) for k in ("qb","sab")}
+    revisions = dict(qb="a"*64, sab="b"*64)
+    def reply(route):
+        b = route.request.post_data_json
+        kind, op = b["Kind"], b["Action"]
+        calls.append((kind, op))
+        if op == "open":
+            assert b["Revision"] == revisions[kind]
+            return route.fulfill(json=dict(Revision=revisions[kind], Fields=fields[kind],
+                                           Protected=["data"], CanKeep=True))
+        assert b["Revision"] == revisions[kind]
+        if op == "test":
+            if b.get("Keep"):
+                assert "Secret" not in b and "Topic" not in b
+                expected = dict(fields[kind], Prefix="/archive")
+                if kind=="sab":
+                    del expected["Username"]  # SABnzbd has no username input.
+                assert b["Fields"] == expected
+            else:
+                assert b["Secret"] == "temporary-value" and b["Fields"]["URL"].endswith("/new")
+            return route.fulfill(json=dict(Ticket="test-only"))
+        assert op in ("cancel","save") and b["Ticket"]=="test-only"
+        assert not {"Fields","Keep","Secret","Topic"}.intersection(b)
+        route.fulfill(json={})
+    page.route("**/api/settings/connection", reply)
+    button = lambda name: page.get_by_role("button", name=name, exact=True)
+    field = lambda name: page.locator("#service [name="+name+"]")
+    d.update(WebLinks=revisions, Connections=[dict(Kind=k, Volume="data", Status="Monitor only") for k in fields])
+    page.evaluate("refresh(true)")
+    button("Connections").click()
+    for kind, width in (("qb",320),("sab",1280)):
+        page.set_viewport_size(dict(width=width,height=864))
+        page.locator("[data-action=edit-"+kind+"]").click()
+        keep = page.get_by_role("radio",name="Keep",exact=True)
+        replace = page.get_by_role("radio",name="Replace",exact=True)
+        expect(keep).to_be_checked()
+        expect(field("Secret")).to_be_disabled()
+        expect(field("Secret")).to_be_hidden()
+        for key in ("URL","Volume","Prefix","TempVolume","TempPrefix","BufferGB"):
+            expect(field(key)).to_have_value(str(fields[kind][key]))
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        capture(page, "keep-"+kind)
+        replace.check()
+        field("Secret").fill("temporary-value")
+        keep.check()
+        expect(field("Secret")).to_have_value("")
+        if kind=="qb":
+            field("Username").fill("different")
+            expect(keep).to_be_disabled()
+            expect(replace).to_be_checked()
+            field("Secret").fill("temporary-value")
+            field("Username").fill("reader")
+            expect(field("Secret")).to_have_value("")
+            keep.check()
+        field("Prefix").fill("/archive")
+        page.evaluate("refresh()")
+        button("Test connection").click()
+        button("Change").click()
+        field("URL").fill("https://service.example/other")
+        expect(keep).to_be_disabled()
+        expect(replace).to_be_checked()
+        field("Secret").fill("temporary-value")
+        field("URL").fill("https://service.example/new")
+        expect(field("Secret")).to_have_value("")
+        field("Secret").fill("temporary-value")
+        button("Test connection").click()
+        button("Change").click()
+        field("URL").fill(fields[kind]["URL"])
+        expect(field("Secret")).to_have_value("")
+        keep.check()
+        button("Test connection").click()
+        button("Save connection").click()
+        expect(button("Edit")).to_have_count(2)
+        assert [op for k,op in calls if k==kind] == ["open","test","cancel","test","cancel","test","save"]
+    assert page.evaluate("![localStorage,sessionStorage].some(s => JSON.stringify(s).includes('temporary-value'))")
+    d.pop("WebLinks")
+    d["Connections"]=[]
+    page.unroute("**/api/settings/connection", reply)
+    page.set_viewport_size(before)
+    page.evaluate("refresh(true)")
+    button("Overview").click()
+    print("U54 saved client credentials and identity changes passed")
+
+
+def check_topics(page, d):
+    before = page.viewport_size
+    ids = [v["ID"] for v in d["Volumes"]]
+    topics = [dict(ID="ntfy", Name="System alerts", Revision="a"*64, Drives=[ids[0]], Events=["Critical"]),
+              dict(ID="ntfy-"+"b"*64, Name="Media alerts", Revision="b"*64, Drives=[ids[1]], Events=["Warning","Normal"])]
+    for t in topics:
+        t.update(Server="ntfy.sh", Disabled=False)
+    d.update(Topics=topics, Connections=[dict(Kind="ntfy",Status="Alerts enabled")])
+    calls, drafts = [], {}
+    def reply(route):
+        b = route.request.post_data_json
+        assert b["Kind"] == "ntfy"
+        key, op = b["ID"], b["Action"]
+        calls.append((key, op))
+        if key == "new":
+            if op == "open":
+                return route.fulfill(json=dict(ID=key, Revision="c"*64))
+            assert b["Revision"] == "c"*64
+            if op == "test":
+                assert b["Topic"] == sample and not b.get("Keep") and b["Name"] == "Backup alerts"
+                assert b["Fields"]["Drives"] == [ids[2]]
+                drafts[key] = b
+                return route.fulfill(json=dict(Ticket="new-ticket"))
+            assert b["Ticket"] == "new-ticket" and key in drafts and op in ("send","save")
+            assert "Topic" not in b and "Secret" not in b
+            if op == "save":
+                assert calls[-2] == (key, "send")
+                pending = drafts.pop(key)
+                topics.append(dict(ID="ntfy-"+"c"*64, Revision="g"*64, Server="ntfy.sh", Disabled=False,
+                                   Name=pending["Name"], Drives=pending["Fields"]["Drives"],
+                                   Events=pending["Fields"]["Events"], Status="Test accepted by server", Last=d["AsOf"]))
+            return route.fulfill(json={})
+        t = next(x for x in topics if x["ID"] == key)
+        assert b["Revision"] == t["Revision"]
+        if op == "open":
+            return route.fulfill(json=dict(ID=key, Revision=t["Revision"], Name=t["Name"],
+                Fields=dict(URL="https://ntfy.sh", Drives=t["Drives"], Events=t["Events"])))
+        assert "Topic" not in b and "Secret" not in b
+        if op == "test":
+            assert b["Keep"] and b["Fields"]["URL"] == "https://ntfy.sh"
+            drafts[key] = b
+            return route.fulfill(json=dict(Ticket="ticket"))
+        if op in ("send","save","cancel"):
+            assert b["Ticket"] == "ticket" and key in drafts
+        if op == "save":
+            t.update(Name=drafts[key]["Name"], Drives=drafts[key]["Fields"]["Drives"], Revision="d"*64)
+        elif op == "probe":
+            t.update(Status="Test accepted by server", Last=d["AsOf"])
+        elif op in ("disable","enable"):
+            t.update(Disabled=op=="disable", Revision=("e" if op=="disable" else "f")*64)
+        elif op == "disconnect":
+            topics.remove(t)
+        else:
+            assert op in ("cancel","send")
+        route.fulfill(json={})
+    button = lambda name: page.get_by_role("button", name=name, exact=True)
+    page.route("**/api/settings/connection", reply)
+    page.set_viewport_size(dict(width=320, height=800))
+    page.evaluate("refresh(true)")
+    button("Connections").click()
+    cards = page.locator(".topic-card")
+    expect(cards).to_have_count(2)
+    expect(cards.first).to_contain_text(d["Volumes"][0]["Name"])
+    expect(cards.last).to_contain_text(d["Volumes"][1]["Name"])
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    capture(page, "topics-phone")
+    button("Edit").first.click()
+    expect(page.locator("#topic-entry")).to_be_hidden()
+    expect(page.locator("#service")).to_contain_text("Topic saved")
+    expect(page.locator("[name=Name]")).to_have_value("System alerts")
+    page.locator("[name=Replace]").check()
+    page.locator("[name=Topic]").fill("temporary-value")
+    page.locator("#notify-options summary").click()
+    page.locator("[name=Secret]").fill("temporary-value")
+    page.locator("[name=Replace]").uncheck()
+    for key in ("Topic","Secret"):
+        expect(page.locator("[name="+key+"]")).to_have_value("")
+    page.locator("[name=Name]").fill("Home alerts")
+    page.locator("[name=Drives]").nth(1).check()
+    page.evaluate("refresh()")
+    expect(page.locator("[name=Name]")).to_have_value("Home alerts")
+    capture(page,"edit-topic-phone")
+    button("Test connection").click()
+    expect(button("Save connection")).to_have_count(0)
+    button("Send test notification").click()
+    button("Save connection").click()
+    expect(cards.first).to_contain_text("Home alerts")
+    assert topics[0]["Drives"] == ids[:2] and topics[1]["Drives"] == [ids[1]]
+    page.once("dialog",lambda dialog:dialog.accept())
+    button("Send test").last.click()
+    expect(cards.last).to_contain_text("Test accepted by server")
+    button("Disable").last.click()
+    expect(cards.last).to_contain_text("Disabled")
+    button("Enable").click()
+    expect(button("Disable")).to_have_count(2)
+    button("Add topic").click()
+    expect(page.locator("[name=Topic]")).to_be_visible()
+    button("Back").click()
+    button("Edit").last.click()
+    page.once("dialog",lambda dialog:dialog.dismiss())
+    button("Remove topic").click()
+    assert len(topics)==2
+    page.once("dialog",lambda dialog:dialog.accept())
+    button("Remove topic").click()
+    expect(cards).to_have_count(1)
+    assert topics[0]["Name"]=="Home alerts" and [op for _,op in calls].count("probe")==1
+    sample = secrets.token_hex(16)
+    button("Add topic").click()
+    page.locator("[name=Name]").fill("Backup alerts")
+    page.locator("[name=Topic]").fill(sample)
+    page.locator("#notify-filter summary").click()
+    for i, field in enumerate(page.locator("[name=Drives]").all()):
+        field.set_checked(i == 2)
+    page.locator("[name=Events]").first.check()
+    button("Test connection").click()
+    button("Send test notification").click()
+    button("Save connection").click()
+    expect(cards.last).to_contain_text("Backup alerts")
+    expect(cards.last).to_contain_text("Test accepted by server")
+    assert topics[-1]["Drives"] == [ids[2]]
+    assert sample not in page.content()
+    assert page.evaluate("s => ![localStorage,sessionStorage].some(x => JSON.stringify(x).includes(s))", sample)
+    assert page.evaluate("![localStorage,sessionStorage].some(s => JSON.stringify(s).includes('temporary-value'))")
+    d.pop("Topics")
+    d["Connections"]=[]
+    page.unroute("**/api/settings/connection")
+    page.set_viewport_size(before)
+    button("Overview").click()
+    print("U53 private topic controls and drive routing passed")
 
 
 def check_ntfy_confirmation(page):
@@ -647,7 +902,8 @@ def check_drive_management(page, d, items, drives):
     expect(page.locator(".hero code")).to_have_text(items[0]["Filesystem"])
     expect(page.locator("[data-action=scan]")).to_have_count(0)
     expect(page.locator("#identity")).not_to_contain_text("Same observed device")
-    expect(page.locator("#panel")).not_to_contain_text("What’s using space?")
+    expect(page.get_by_role("heading",name="What’s using space?",exact=True)).to_be_visible()
+    expect(page.locator("[data-action=allow-scans], [data-action=pick-folders], #largest-files, .folder")).to_have_count(0)
     page.set_viewport_size({"width":320,"height":700})
     click("[data-action=manage]")
     click(".drive-edit summary")
@@ -737,6 +993,118 @@ def check_drive_management(page, d, items, drives):
     print("U29 drive selection, stale edits and local monitoring passed")
 
 
+def check_system_scope(page, d):
+    # Hold recovery constant. Only the reader inventory and scope change.
+    original = d["Volumes"], d["Discovery"], d["Management"]
+    drive = dict(d["Volumes"][0], Managed=True, Name="System drive", Path="System drive",
+                 State="Recovering", Reason="Waiting for stable readings")
+    row = dict(ID=drive["ID"], Name=drive["Name"], Relative=drive["Path"], Filesystem="ext4",
+               Available=True, Mode="watch", Insights=False)
+    d["Volumes"] = [drive]
+    d["Discovery"] = dict(d["Discovery"], Host=True, Items=[], Checking=False, Unavailable=False, Insights=True)
+    d["Management"] = dict(d["Management"], Rows=[row])
+    for limited in (True, False):
+        d["Discovery"]["Limited"] = limited
+        row.update(CanInspect=not limited, System=not limited)
+        page.evaluate("refresh(true)")
+        expect(page.locator(".hero")).to_contain_text("Waiting for stable readings")
+        expect(page.locator("[data-action=scan]")).to_have_count(0)
+        if limited:
+            expect(page.locator("#discovery-list summary").first).to_contain_text("Some locations hidden")
+        page.locator("[data-action=manage]").click()
+        page.locator(".drive-edit > summary").click()
+        expect(page.locator("[data-edit=folders]")).to_have_count(0 if limited else 1)
+        expect(page.locator(".drive-edit")).to_contain_text("Capacity only" if limited else "Allow folder scans")
+        page.keyboard.press("Escape")
+    # The global list can be limited while this scope is independently safe.
+    d["Discovery"]["Limited"] = True
+    row.update(CanInspect=False, System=False)
+    card = page.locator("section").filter(has=page.get_by_role("heading", name="What’s using space?", exact=True))
+    for block, text in [("off", "sharing is off"), ("disabled", "disabled on the reader"),
+                        ("missing", "No folders"), ("access", "read-only access"), ("limit", "too many"),
+                        ("unsupported", "Network drives"), ("conflict", "verify all mounts")]:
+        row["ScanBlock"] = block
+        page.evaluate("refresh(true)")
+        expect(card).to_contain_text(text)
+        expect(card.locator("button[data-action=allow-scans]")).to_have_count(0)
+        expect(page.locator("button[data-action=scan]")).to_have_count(0)
+    expect(card).to_contain_text("Refresh storage")
+    row.pop("ScanBlock")
+    row.update(CanInspect=True, System=True)
+    old_scans, d["Scans"] = d["Scans"], {}
+    page.evaluate("refresh(true)")
+    allow = card.locator("[data-action=allow-scans]")
+    expect(allow).to_be_visible()
+    if OUT:
+        card.screenshot(path=str(Path(OUT)/"scan-permission.png"))
+    calls = []
+    def grant(route):
+        calls.append(route.request.post_data_json)
+        row.update(Insights=True, Granted=True)
+        route.fulfill(json=True)
+    page.route("**/api/settings/drives", grant)
+    try:
+        allow.press("Enter")
+        page.wait_for_function("() => !busy")
+        expect(card.locator("[data-action=scan]")).to_be_focused()
+        expect(card).to_contain_text("Scan all shared")
+        expect(card).to_contain_text("Choose folders")
+        card.locator("#scan-coverage summary").press("Enter")
+        expect(card).to_contain_text("entire filesystem")
+        if OUT:
+            card.screenshot(path=str(Path(OUT)/"scan-ready.png"))
+        d["Scanning"] = drive["ID"]
+        page.evaluate("refresh(true)")
+        expect(card).to_contain_text("Cancel scan")
+        expect(card.locator("[data-action=pick-folders]")).to_have_count(0)
+        d["Scanning"] = ""
+        d["Scans"] = {drive["ID"]:dict(At=d["AsOf"],Compared=d["AsOf"],Folders=[],Entries=0,
+                                      Partial=True,Skipped=1,Message="")}
+        page.evaluate("refresh(true)")
+        expect(card).to_contain_text("Wait five seconds")
+        expect(card).to_contain_text("Scan incomplete")
+        expect(card).not_to_contain_text("No allocated files")
+        expect(page.locator("[data-action=scan]")).to_have_count(0)
+        assert calls == [dict(Action="folders",IDs=[row["ID"]],Revision=d["Management"]["Revision"])]
+    finally:
+        page.unroute("**/api/settings/drives", grant)
+        d["Scans"] = old_scans
+        row.update(Insights=False, Granted=False)
+    print("U51 explicit scan access and scope guidance passed")
+    drive.update(State="Unavailable", Reason="Storage reader offline.", Total=0)
+    row.update(Available=False, CanInspect=False)
+    d["Discovery"].update(Offline=True, Unavailable=True)
+    page.evaluate("refresh(true)")
+    hero = page.locator(".hero")
+    expect(hero).to_contain_text("Retry reader")
+    expect(hero).not_to_contain_text("Review drive")
+    with page.expect_response("**/api/discovery/refresh") as pending:
+        hero.locator("[data-action=retry-storage]").click()
+    assert pending.value.request.post_data_json == {} and pending.value.status in (202, 429)
+    page.wait_for_function("() => !busy")
+    expect(hero.locator("[data-action=retry-storage]")).to_be_focused()
+    d["Discovery"].update(Offline=False)
+    page.evaluate("refresh(true)")
+    expect(hero).to_contain_text("Refresh storage")
+    d["Discovery"].update(Unavailable=False)
+    row.update(Available=True, Mode="review")
+    drive["Reason"] = "Mount changed."
+    d["Management"]["Rows"] = [dict(row, ID="another", Name="Another drive"), row]
+    page.evaluate("refresh(true)")
+    review = hero.locator("[data-action=review-drive]")
+    review.press("Enter")
+    expect(page.locator("#drive-review-list .drive-edit[open] > summary")).to_be_focused()
+    expect(page.locator("#drive-review-list .drive-edit[open]")).to_contain_text("System drive")
+    expect(page.locator("#drive-review-list .drive-edit[open]")).to_contain_text("alert settings")
+    expect(page.locator("#drive-review-list [data-edit=new]:visible")).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(review).to_be_focused()
+    print("U50 reader retry and focused drive review passed")
+    d["Volumes"], d["Discovery"], d["Management"] = original
+    page.evaluate("refresh(true)")
+    print("U44 system share availability during recovery passed")
+
+
 def check_discovery(page, d):
     # The running API supplies the empty, filtered tmpfs view. Use synthetic
     # locations to exercise remote, limited and stale readings on a phone.
@@ -752,6 +1120,7 @@ def check_discovery(page, d):
     page.wait_for_function("() => !busy")
     expect(refresh).to_be_focused()
     expect(page.locator("#discovery-list")).to_have_attribute("open", "")
+    check_system_scope(page, d)
     drives = d["Volumes"]
     d["Volumes"] = []
     items = [{"Name":"Archive", "Filesystem":"ext4"}, {"Name":"Backups", "Filesystem":"nfs4"},
@@ -789,6 +1158,180 @@ def check_discovery(page, d):
     print("U28 scoped discovery, refresh and stale inventory passed")
 
 
+def check_quick_start(browser, url):
+    """U55. A slow file picker, an empty server and a returning owner."""
+    tab = browser.new_page(viewport={"width":320,"height":680}, has_touch=True, reduced_motion="reduce")
+    errors, unexpected = [], []
+    tab.on("pageerror", lambda exc: errors.append(type(exc).__name__))
+    writes = []
+    state = {"setup":True, "pairing":"ready"}
+    def handle(route):
+        if route.request.url == url+"/api/dashboard" and route.request.method == "GET":
+            if state.get("offline"):
+                return route.abort()
+            return route.fulfill(status=401 if "setup" in state else 200, json=state)
+        if route.request.method == "POST" and route.request.url == url+"/api/settings/server":
+            writes.append(route.request.post_data_json)
+            return route.abort()
+        unexpected.append(route.request.method)
+        route.abort()
+    tab.route("**/api/**", handle)
+    tab.goto(url)
+    code = tab.locator("#code")
+    expect(code).to_be_focused()
+    # Finishing an older read must never reinsert a discarded credential.
+    tab.evaluate("""() => {
+      File.prototype.text = () => new Promise(resolve => window.finishRead = resolve);
+    }""")
+    tab.locator("#pair-file").set_input_files({"name":"setup.txt","mimeType":"text/plain","buffer":b"a"*65})
+    tab.wait_for_function("() => !!window.finishRead")
+    code.fill("x")
+    code.fill("")
+    tab.evaluate("() => finishRead('a'.repeat(64)+'\\n')")
+    assert code.input_value()=="" and not unexpected, "Late file overwrote a cleared code"
+    expect(code).to_be_focused()
+    expect(tab.locator("#pair-status")).to_be_empty()
+    tab.reload()
+    expect(code).to_be_focused()
+    capture(tab,"pair-start")
+    tab.locator("#code-help > summary").tap()
+    tab.locator("#pair-manual summary").tap()
+    expect(tab.locator("#pair-manual samp")).to_have_text("/diskbeacon -pair-code")
+    state.clear()
+    rows,items=[],[]
+    state.update(Server="Home NAS", Welcome="a"*64, Volumes=[], Management=dict(Revision="b"*64,Rows=rows),
+                 Discovery=dict(Host=True,Items=items,Unavailable=True,Offline=True,Checking=False))
+    tab.reload()
+    expect(tab.locator("#welcome-title")).to_be_focused()
+    name = tab.locator("#welcome-name")
+    name.fill("Test draft")
+    open_button, manage = tab.locator("#welcome-open"), tab.locator("#welcome-manage")
+    def primary(button):
+        expect(tab.locator("#welcome button.primary:visible")).to_have_count(1)
+        expect(button).to_have_class(re.compile(r"\bprimary\b"))
+        assert tab.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    expect(tab.locator("#welcome-discovery")).to_contain_text("retry")
+    primary(open_button)
+    state["Discovery"].update(Offline=False,Unavailable=False)
+    for n in range(4):
+        item=dict(Name="mnt/"+"a"*64+str(n),Filesystem="ext4")
+        items.append(item)
+        rows.append(dict(ID=str(n+1)*64,Relative=item["Name"],Mode="access",Available=False,**item))
+    tab.evaluate("refresh(true)")
+    expect(manage).to_have_text("Manage drives")
+    expect(tab.locator("#welcome-discovery")).to_contain_text("access")
+    primary(open_button)
+    # Remembered drives still have names and filesystems, but are not new choices.
+    for row,mode in zip(rows, ("ignored","paused","ignored","paused")):
+        row.update(Mode=mode,Available=True)
+    tab.evaluate("refresh(true)")
+    primary(open_button)
+    expect(tab.locator("#welcome-discovery")).to_contain_text("Review these")
+    rows[-1].update(Mode="available", Available=True)
+    manage.focus()
+    tab.evaluate("refresh(true)")
+    expect(manage).to_be_focused()
+    expect(manage).to_have_text("Choose drives")
+    expect(tab.locator("#welcome-found li")).to_have_count(3)
+    expect(tab.locator("#welcome-found li").first).to_contain_text(items[-1]["Name"])
+    primary(manage)
+    expect(open_button).to_be_enabled()
+    name.focus()
+    name.press("Enter")
+    expect(tab.locator("#drive-dialog")).to_be_visible()
+    tab.keyboard.press("Escape")
+    expect(manage).to_be_focused()
+    # Decide later attempts only a server save, even on an interrupted reply.
+    assert not writes
+    expect(open_button).to_have_text("Decide later")
+    open_button.tap()
+    expect(tab.locator("#welcome-error")).to_contain_text("Save unconfirmed")
+    assert writes == [{"Name":"Test draft","Revision":"a"*64,"Action":"finish"}]
+    expect(name).to_have_value("Test draft")
+    state["offline"]=True
+    tab.evaluate("refresh(true)")
+    expect(manage).to_be_disabled()
+    expect(open_button).to_be_disabled()
+    del state["offline"]
+    # A new list after a long absence cannot select a drive or lose a draft.
+    items.clear()
+    rows.clear()
+    state["Management"]["Revision"]="c"*64
+    tab.evaluate("refresh(true)")
+    primary(open_button)
+    expect(tab.locator("#welcome-found")).to_be_empty()
+    expect(name).to_have_value("Test draft")
+    expect(tab.locator("#welcome-discovery")).to_contain_text("10 minutes")
+    state.clear()
+    state["setup"]=False
+    tab.evaluate("refresh(true)")
+    expect(tab.locator("#auth-title")).to_have_text("Welcome back")
+    expect(name).to_have_value("")
+    expect(tab.locator("#pair-manual")).not_to_have_attribute("open","")
+    assert len(writes)==1 and not errors and not unexpected
+    tab.close()
+    print("U55 private setup and guided drive choices passed")
+
+
+def check_private_file(browser, url):
+    tab = browser.new_page(viewport={"width":320,"height":680}, has_touch=True)
+    tab.set_default_timeout(5000)
+    errors = []
+    tab.on("pageerror", lambda _: errors.append("script"))
+    key = secrets.token_hex(32)
+    claims = []
+
+    def handle(route):
+        req = route.request
+        if req.url == url+"/api/dashboard":
+            return route.fulfill(status=401, json={"setup": len(claims)<2, "pairing":"ready"})
+        if req.url == url+"/api/setup" and req.method == "POST":
+            claims.append(req.post_data_json.get("Key") == key)
+            if len(claims) == 1:
+                return route.fulfill(status=410, json={"error":"expired"})
+            return route.abort()  # A saved account with a lost response must not be replayed.
+        errors.append("unexpected request")
+        route.abort()
+
+    tab.route("**/api/**", handle)
+    tab.goto(url)
+    code = tab.locator("#code")
+    expect(code).to_be_focused()
+    expect(code).to_have_attribute("type","password")
+    tab.locator("#code-help > summary").tap()
+    expect(tab.locator("#pair-help")).to_be_visible()
+    expect(tab.locator("#legacy-help")).to_be_hidden()
+    assert tab.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    for bad in (b"", b"x"*64+b"\n", b"a"*66):
+        tab.locator("#pair-file").set_input_files({"name":"setup.txt","mimeType":"text/plain","buffer":bad})
+        expect(tab.locator("#auth-error")).to_contain_text("setup.txt")
+        assert not code.input_value() and not claims
+    for attempt in range(2):
+        with tab.expect_file_chooser() as picker:
+            tab.locator("#pair-choose").tap()
+        picker.value.set_files({"name":"setup.txt","mimeType":"text/plain","buffer":(key+"\n").encode()})
+        expect(tab.locator("#login [name=username]")).to_be_focused()
+        assert code.input_value() == key and not tab.locator("#pair-file").input_value()
+        expect(tab.locator("#pair-status")).to_contain_text("File loaded")
+        assert key not in tab.locator("#login").inner_text()
+        for field in ("username","password","repeat"):
+            tab.locator(f"#login [name={field}]").fill("owner" if field=="username" else "disposable website password")
+        tab.locator("#login [type=submit]").tap()
+        if attempt == 0:
+            expect(tab.locator("#pair-check")).to_be_focused()
+            assert not code.input_value()
+            tab.locator("#pair-check").tap()
+            expect(code).to_be_focused()
+            key = secrets.token_hex(32)
+    expect(tab.locator("#retry-dashboard")).to_be_focused()
+    tab.locator("#retry-dashboard").tap()
+    expect(tab.locator("#auth-title")).to_have_text("Welcome back")
+    assert not code.input_value() and not errors and claims == [True, True]
+    assert key not in tab.url and key not in tab.evaluate("JSON.stringify([localStorage,sessionStorage])")
+    tab.close()
+    print("U48 private setup file and renewal passed")
+
+
 def check_page(page, url, key, errors):
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.on("request", lambda r: errors.append(r.url) if not r.url.startswith(url+"/") else None)
@@ -803,11 +1346,11 @@ def check_page(page, url, key, errors):
     skip = page.get_by_role("link", name="Skip to content")
     expect(skip).to_have_count(0, timeout=1000)
     page.set_viewport_size({"width":320,"height":700})
-    page.locator("#code-help summary").click()
+    page.locator("#code-help > summary").click()
     expect(page.locator("#code-help code").first).to_have_text("/diskbeacon -data /data/state -setup-code")
     expect(page.locator("#code-help code").last).to_have_text("docker compose exec diskbeacon /diskbeacon -data /data/state -setup-code")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    page.locator("#code-help summary").click()
+    page.locator("#code-help > summary").click()
     page.set_viewport_size({"width":530,"height":840})
     if OUT:
         page.screenshot(path=str(Path(OUT)/"setup.png"))
@@ -940,10 +1483,19 @@ def check_page(page, url, key, errors):
     d["Volumes"][0]["Managed"]=True
     d["Management"]=dict(Revision="b"*64,Rows=[dict(ID="data",Mode="watch",CanInspect=True,Insights=False)])
     calls=[]
+    saved=[]
+    child="b"*64+"."+"e"*32
     def inspect_request(route):
         calls.append(route.request.post_data_json)
         if calls[-1]["Action"]=="folder-list":
-            return route.fulfill(json=dict(Options=[dict(ID=letter*64,Name=n) for letter,n in zip("abcd",["Backups","Downloads","Media","Projects"])]))
+            parent=calls[-1].get("Parent")
+            if parent==child:
+                return route.fulfill(status=409,json={"error":"stale"})
+            if parent:
+                assert parent=="b"*64
+                return route.fulfill(json=dict(Options=[dict(ID=child,Name="Shows"),
+                    dict(ID=parent+"."+"f"*32,Name="<img>"+"x"*200)]))
+            return route.fulfill(json=dict(Saved=saved,Options=[dict(ID=letter*64,Name=n) for letter,n in zip("abcd",["Backups","Downloads","Media","Projects"])]))
         route.fulfill(json=True)
     page.route("**/api/settings/drives",inspect_request)
     page.evaluate("refresh(true)")
@@ -988,6 +1540,68 @@ def check_page(page, url, key, errors):
     expect(page.locator("#folder-dialog")).to_be_hidden()
     expect(page.locator("#folder-list")).to_be_empty()
     assert len(calls)==4
+    # U52. Separate branches, stale child, no overlap, explicit saved vs wider scans.
+    page.locator("[data-action=pick-folders]").click()
+    page.get_by_label("Media",exact=True).check()
+    page.get_by_role("button", name="Open Downloads").click()
+    page.get_by_label("Shows",exact=True).check()
+    expect(page.get_by_role("button",name="Open Shows")).to_be_disabled()
+    expect(page.locator("#folder-list img")).to_have_count(0)
+    assert page.evaluate("document.querySelector('#folder-dialog').scrollWidth <= document.querySelector('#folder-dialog').clientWidth")
+    page.locator("#folder-up").click()
+    expect(page.locator("#folder-list input").nth(1)).to_be_disabled()
+    page.evaluate("refresh(true)")
+    expect(page.locator("#folder-start")).to_have_text("Scan selected (2)")
+    if OUT:
+        page.locator("#folder-dialog").screenshot(path=str(Path(OUT)/"nested-picker.png"))
+    page.locator("#folder-start").click()
+    page.wait_for_function("() => !busy")
+    saved.extend(["c"*64,child])
+    assert calls[-1]==dict(Action="inspect-picked",IDs=["data"],Revision="e"*64,Pick=saved)
+    d["Management"]["Rows"][0]["Selected"]=2
+    d["Scans"]["data"]["Files"][0]["Previous"]=65*10**9
+    page.evaluate("refresh(true)")
+    expect(page.locator("#largest-files li").first).to_contain_text("+2 GB")
+    if OUT:
+        # A normal five-second poll can redraw this card while Playwright
+        # scrolls to it. Reacquire only a detached card and recheck its data.
+        card=page.locator("section").filter(has=page.locator("#largest-files"))
+        try:
+            card.screenshot(path=str(Path(OUT)/"changes-phone.png"))
+        except BrowserError as exc:
+            if "Element is not attached" not in str(exc):
+                raise
+            expect(card.locator("#largest-files li").first).to_contain_text("+2 GB")
+            card.screenshot(path=str(Path(OUT)/"changes-phone.png"))
+    page.locator("[data-action=scan-saved]").click()
+    page.wait_for_function("() => !busy")
+    assert calls[-1]==dict(Action="inspect-saved",IDs=["data"],Revision="e"*64)
+    page.locator("[data-action=pick-folders]").click()
+    expect(page.get_by_label("Media",exact=True)).to_be_checked()
+    page.get_by_role("button", name="Open Downloads").click()
+    expect(page.get_by_label("Shows",exact=True)).to_be_checked()
+    page.locator("#folder-clear").click()
+    expect(page.locator("#folder-start")).to_be_disabled()
+    page.get_by_role("button",name="Open Shows").click()
+    expect(page.locator("#folder-retry")).to_be_visible()
+    page.locator("#folder-retry").click()
+    expect(page.locator("#folder-start")).to_be_disabled()
+    expect(page.locator("#folder-up")).to_be_enabled()
+    page.locator("#folder-back").click()
+    assert calls[-1]["Parent"]==child and calls[-1]["Action"]=="folder-list"
+    page.locator("#scan-everything summary").click()
+    page.locator("[data-action=scan-all]").click()
+    page.wait_for_function("() => !busy")
+    assert calls[-1]==dict(Action="inspect",IDs=["data"],Revision="e"*64)
+    d.update(Scanning="data",ScanEntries=768)
+    page.evaluate("refresh(true)")
+    expect(page.locator("#panel")).to_contain_text("768 entries checked")
+    expect(page.locator("[data-action=pick-folders]")).to_have_count(0)
+    page.locator("[data-action=cancel]").click()
+    page.wait_for_function("() => !busy")
+    assert calls[-1]["Action"]=="cancel"
+    d.update(Scanning="",ScanEntries=0)
+    print("U52 nested choices, saved scans and progress passed")
     page.unroute("**/api/settings/drives",inspect_request)
     d["Scans"]["data"].pop("Files")
     d["Management"]=original_menu
@@ -998,6 +1612,8 @@ def check_page(page, url, key, errors):
     check_drive_edges(page)
     check_ntfy_confirmation(page)
     check_web_connections(page,d)
+    check_client_edits(page,d)
+    check_topics(page,d)
     # Clear the saved-connection toast and confirm a clean session before screenshots.
     page.reload()
     expect(page.locator(".hero")).to_contain_text("Data NVMe")
@@ -1383,6 +1999,7 @@ def check_portainer(browser, exe, tmp):
         tab.get_by_label("Confirm password", exact=True).fill("disposable test phrase")
         tab.keyboard.press("Enter")
         expect(tab.locator("#welcome-discovery")).to_contain_text("Discovery unavailable")
+        expect(tab.locator("#welcome-discovery")).to_contain_text("Storage reader offline")
         tab.locator("#welcome-name").fill("Home server")
         # Browser presentation uses synthetic entries. H04 covers real mount evidence.
         preparing = [False]
@@ -1391,7 +2008,7 @@ def check_portainer(browser, exe, tmp):
             assert d["Discovery"]["Host"] and not d["Volumes"]
             items = [dict(Name="System drive",Filesystem="ext4"),dict(Name="mnt/Archive",Filesystem="xfs"),
                      dict(Name="media/Backup",Filesystem="exfat")]
-            d["Discovery"].update(Items=items,Checking=False,Unavailable=False,Insights=True,Refreshing=preparing[0])
+            d["Discovery"].update(Items=items,Checking=False,Unavailable=False,Offline=False,Insights=True,Refreshing=preparing[0])
             d["Management"]["Rows"] = [dict(ID=str(n+1)*64, Relative=x["Name"],
                 Mode="access" if n==2 else "available",Available=n!=2,CanInspect=n==1,**x) for n,x in enumerate(items)]
             route.fulfill(json=d)
@@ -1461,10 +2078,17 @@ def main():
                 result=subprocess.run([*show_code,*extra],capture_output=True,text=True,timeout=4)
                 if result.returncode==0 or result.stdout or key in result.stderr:
                     raise AssertionError("D16 ambiguous CLI exposed output or succeeded")
+            for args in (["-pair-code"], ["-pair-code", "-version"], ["-setup-volume", "/data/state"],
+                         ["-setup-volume", "/pairing/private", "-host-discovery", "-data", str(tmp/"state")],
+                         ["-setup-volume", "/pairing/private", "-host-discovery", "-data", "/data/state", "-setup-sha256", "a"*64]):
+                result = subprocess.run([exe,*args], capture_output=True, timeout=4)
+                assert result.returncode and not result.stdout
             with sync_playwright() as p:
                 browser=p.chromium.launch(executable_path=shutil.which("chromium") or shutil.which("google-chrome"))
                 check_portainer(browser,exe,tmp)
                 context=browser.new_context()
+                check_private_file(browser, url)
+                check_quick_start(browser, url)
                 check_page(context.new_page(),url,key,[])
                 context.close()
                 failed=subprocess.run(show_code,capture_output=True,text=True)
@@ -1532,6 +2156,16 @@ def main():
                 demo.get_by_role("button",name="Disable all",exact=True).click()
                 demo.get_by_role("button",name="Forget receipt",exact=True).click(timeout=3000)
                 expect(demo.locator(".guard-row")).to_have_count(0)
+                for kind in ("qb","sab"):
+                    if kind=="sab":
+                        for name in ("Add connection","SABnzbd","Test connection","Save connection"):
+                            demo.get_by_role("button",name=name,exact=True).tap(timeout=3000)
+                    demo.locator("[data-action=edit-"+kind+"]").tap()
+                    expect(demo.get_by_role("radio",name="Keep",exact=True)).to_be_checked()
+                    expect(demo.locator("[name=Secret]")).to_be_disabled()
+                    for name in ("Test connection","Save connection"):
+                        demo.get_by_role("button",name=name,exact=True).tap(timeout=3000)
+                    expect(demo.locator("[data-action=edit-"+kind+"]")).to_have_count(1)
                 assert not issues, issues
                 browser.close()
         finally:

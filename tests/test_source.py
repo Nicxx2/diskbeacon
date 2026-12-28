@@ -147,7 +147,8 @@ class SourceTests(unittest.TestCase):
                         "pip install playwright==", "scripts/check.py", "scripts/source.py",
                         "/bin/govulncheck", "go vet -tags=", "scripts/mounts.py",
                         "docker compose config -q", "compose.config.yaml config -q",
-                        "compose.hub.yaml config -q", "compose.portainer.yaml config -q", "Missing Hub version must fail"):
+                        "compose.hub.yaml config -q", "compose.portainer.yaml config -q",
+                        "compose.quickstart.yaml config -q", "Missing Hub version must fail"):
             guarded_by(command)
         for command in ("--with-deps chromium firefox webkit", "tests/accessibility.py --browser",
                         "for engine in chromium firefox webkit", "-fuzz FuzzBudget", "-fuzz FuzzDescriptors", "-fuzz FuzzDiscovery",
@@ -215,7 +216,16 @@ print(*[name for _, name in socket.if_nameindex()])
                    "U40 history range, cursor and isolation passed",
                    "U41 comparison anchors and extrema passed",
                    "U42 bounded snapshot explorer passed",
-                   "U43 persistent arrival and deferral passed"]
+                   "U43 persistent arrival and deferral passed",
+                   "U44 system share availability during recovery passed",
+                   "U45 saved topic edit and cancellation passed",
+                   "U48 private setup file and renewal passed",
+                   "U50 reader retry and focused drive review passed",
+                   "U51 explicit scan access and scope guidance passed",
+                   "U52 nested choices, saved scans and progress passed",
+                   "U53 private topic controls and drive routing passed",
+                   "U54 saved client credentials and identity changes passed",
+                   "U55 private setup and guided drive choices passed"]
         check.check_browser_results("\n".join(results))
         for line in results:
             missing = [other for other in results if other != line]
@@ -224,7 +234,24 @@ print(*[name for _, name in socket.if_nameindex()])
                     check.check_browser_results("\n".join(incomplete))
 
     def test_required_isolated_results(self):
-        case = "TestA34PrivateCycle/untracked"
+        for case in ("TestC11ClientEdit", "TestC12ClientIdentity", "TestC12ClientIdentity/qb", "TestC12ClientIdentity/sab",
+                     "TestC13ClientProtection", "TestC13ClientProtection/busy", "TestC13ClientProtection/mode", "TestC13ClientProtection/held",
+                     "TestC13ClientProtection/waiting", "TestC13ClientProtection/Pending", "TestC13ClientProtection/Uncertain",
+                     "TestC14ClientIsolation", "TestC15ClientReview", "TestC16ClientWatchRemoved",
+                     "TestS76PairDirectory", "TestS76PairDirectory/extra-first", "TestS76PairDirectory/extra-last",
+                     "TestS76PairDirectory/marker-data", "TestS76PairDirectory/marker-link",
+                     "TestS76PairDirectory/marker-dir", "TestS76PairDirectory/marker-hardlink",
+                     "TestS76PairDirectory/empty-marker", "TestS77OriginReview",
+                     "TestS70ReaderContinuity/generation", "TestS70ReaderContinuity/generation-paused",
+                     "TestS70ReaderContinuity/generation-save", "TestS70ReaderContinuity/counter-lost",
+                     "TestS70ReaderContinuity/unchanged",
+                     "TestA34PrivateCycle/untracked", "TestF24ScanChoiceWriteFailure/select",
+                     "TestF24ScanChoiceWriteFailure/clear", "TestF25ScanBaselineWriteFailure",
+                     "TestF26ScanStateDetachment/inspect", "TestF26ScanStateDetachment/folder-list"):
+            with self.subTest(case=case):
+                self.assert_required_result(case)
+
+    def assert_required_result(self, case):
         passed = json.dumps({"Action": "pass", "Test": case})
         skipped = json.dumps({"Action": "skip", "Test": case})
         with patch.object(check, "isolated") as runner, contextlib.redirect_stdout(io.StringIO()):

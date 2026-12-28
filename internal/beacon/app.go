@@ -27,6 +27,7 @@ type App struct {
 	guard         *controller
 	key           string
 	setupVerifier string
+	pair          *pairing
 	version       string
 	ctx           context.Context
 	stop          context.CancelFunc
@@ -38,6 +39,10 @@ type App struct {
 }
 
 func New(c Config, dir, keyPath, version string) (*App, error) {
+	return newApp(c, dir, keyPath, version, false)
+}
+
+func newApp(c Config, dir, keyPath, version string, paired bool) (*App, error) {
 	if e := c.Validate(); e != nil {
 		return nil, e
 	}
@@ -83,7 +88,7 @@ func New(c Config, dir, keyPath, version string) (*App, error) {
 			return nil, e
 		}
 		a.sessions.admin, e = a.state.readAdministrator()
-		if e == nil && a.sessions.admin == nil {
+		if e == nil && a.sessions.admin == nil && !paired {
 			a.key, e = adminKey(abs, keyPath)
 		}
 		if e != nil {
@@ -255,6 +260,11 @@ func (a *App) Start() {
 	}
 }
 func (a *App) Close() {
+	if a.pair != nil {
+		a.sessions.Lock()
+		a.retirePair()
+		a.sessions.Unlock()
+	}
 	if a.drives != nil {
 		a.drives.mu.Lock()
 		a.stop()
@@ -334,9 +344,13 @@ func (a *App) scan(t *target) error {
 	if elapsed := now.Sub(s.results[t.v.ID].At); elapsed >= 0 && elapsed < 5*time.Second {
 		return errors.New("Wait five seconds before scanning again.")
 	}
+	if !a.state.scanReady() {
+		return errors.New("Scanning is paused. Check local storage.")
+	}
 	ctx, cancel := context.WithTimeout(a.ctx, 10*time.Minute)
 	s.cancel = cancel
 	s.current = t.v.ID
+	ctx = s.track(ctx, t.v.ID)
 	// A kernel read on a disconnected mount can outlive cancellation. Hold the
 	// single scan slot until it returns, without blocking HTTP or shutdown.
 	go func() {
@@ -353,11 +367,15 @@ func (a *App) scan(t *target) error {
 		// result can replace the baseline used for the next comparison.
 		result.interrupted(ctx)
 		compareScan(&result, prev)
-		s.results[t.v.ID] = result
 		if !result.Partial {
-			s.complete[t.v.ID] = result
-			a.state.save("scan/"+t.v.ID, result.persistent())
+			if err := a.state.save("scan/"+t.v.ID, result.persistent()); err != nil {
+				result = Scan{ID: t.v.ID, Identity: id, At: time.Now().UTC(), Partial: true,
+					Message: "Couldn’t save the scan. Check local storage before trying again."}
+			} else {
+				s.complete[t.v.ID] = result
+			}
 		}
+		s.results[t.v.ID] = result
 	}()
 	return nil
 }
@@ -367,6 +385,7 @@ type dashboard struct {
 	Trend                       *trend            `json:",omitempty"`
 	WebLinks                    map[string]string `json:",omitempty"`
 	Server, Version, Scanning   string
+	ScanEntries                 int            `json:",omitempty"`
 	Management                  *driveMenu     `json:",omitempty"`
 	Discovery                   *discoveryView `json:",omitempty"`
 	Welcome                     string         `json:",omitempty"`
@@ -375,6 +394,7 @@ type dashboard struct {
 	Events                      []Event
 	History                     map[string][]Point
 	Scans                       map[string]Scan
+	Topics                      []topicInfo `json:",omitempty"`
 	Connections                 []LinkInfo
 	Projection                  *Plan
 	Protection                  *protectionInfo `json:",omitempty"`
@@ -396,12 +416,14 @@ func (a *App) dashboard() dashboard {
 		for id, points := range d.History {
 			d.History[id] = visiblePoints(points, now)
 		}
-		// Master disable must remain reachable while a regular poll owns a connection lock.
-		if p := a.guard.current.Load(); len(p.Modes) > 0 {
+		// Keep disable and command review reachable even when all clients
+		// are busy or a mapping needs to be verified after a restart.
+		if p := a.guard.current.Load(); len(p.Modes) > 0 || p.Locked {
 			d.Protection = p
 		}
 	}
 	d.Scanning, d.Scans = a.scans.snapshot()
+	d.ScanEntries = a.scans.progressFor(d.Scanning)
 	pools := map[string]PoolBudget{}
 	alias := map[string]string{}
 	for _, t := range a.targets {
@@ -452,7 +474,11 @@ func (a *App) dashboard() dashboard {
 	var jobs []Job
 	hasClient := false
 	web := a.web.current()
+	d.Topics = web.topics()
 	for k, c := range web {
+		if topicKey(k) && (len(d.Topics) != 1 || k != "ntfy" || c.spec.Disabled) {
+			continue
+		}
 		if d.WebLinks == nil {
 			d.WebLinks = map[string]string{}
 		}

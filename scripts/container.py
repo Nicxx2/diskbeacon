@@ -33,7 +33,8 @@ def docker(*args,check=True,stdin=None):
               f"type=bind,src={emulator.resolve(strict=True)},dst=/emulate,readonly",
               "--entrypoint","/emulate",image,entry,*(args[i+1:] or image_info["Config"]["Cmd"]))
     elif emulator and args[0]=="exec":
-        args=(*args[:2],"/emulate",*args[2:])
+        i = 3 if args[1] == "-t" else 2
+        args=(*args[:i],"/emulate",*args[i:])
     return subprocess.run(["docker",*args],input=stdin,capture_output=True,check=check,text=True,timeout=60)
 
 image_info=json.loads(docker("image","inspect",image).stdout)[0]
@@ -225,6 +226,47 @@ with tempfile.TemporaryDirectory() as root:
     finally:
         for service in (web,reader):
             docker("rm","-f",service,check=False)
+        for volume_name in created:
+            docker("volume","rm",volume_name)
+
+    # D42. Fresh isolated pairing even while the reader is offline.
+    setup = "db-setup-"+uuid.uuid4().hex
+    created = []
+    try:
+        for volume_name in (data, setup):
+            docker("volume","create",volume_name)
+            created.append(volume_name)
+        docker("run","-d","--name",web,*common,
+               "--mount",f"type=volume,src={data},dst=/data",
+               "--mount",f"type=volume,src={setup},dst=/pairing",
+               "--mount",f"type=bind,src={probe},dst=/probe,readonly",
+               image,"-host-discovery","-setup-volume","/pairing/private",
+               "-data","/data/state","-listen","0.0.0.0:8787")
+        for phase in ("pair","returning"):
+            for _ in range(60):
+                if not docker("exec",web,"/diskbeacon","-health",check=False).returncode:
+                    break
+                time.sleep(.25)
+            else:
+                raise RuntimeError("Private setup failed its health check")
+            pipe = docker("exec",web,"/diskbeacon","-pair-code",check=False)
+            assert pipe.returncode and not pipe.stdout
+            console = docker("exec","-t",web,"/diskbeacon","-pair-code",check=False)
+            if phase == "pair":
+                secret = console.stdout.strip()
+                assert not console.returncode and len(secret) == 64 and all(c in "0123456789abcdef" for c in secret)
+            else:
+                assert console.returncode and secret not in console.stdout
+            result = docker("exec",web,"/probe",phase,check=False)
+            if result.returncode:
+                raise RuntimeError(result.stderr)
+            log = docker("logs",web)
+            assert secret not in log.stdout+log.stderr+docker("inspect",web).stdout
+            if phase == "pair":
+                docker("restart",web)
+        print("D42 private volume, interactive console, claim and restart passed")
+    finally:
+        docker("rm","-f",web,check=False)
         for volume_name in created:
             docker("volume","rm",volume_name)
 

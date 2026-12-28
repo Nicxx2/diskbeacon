@@ -99,8 +99,13 @@ func (m *driveManager) observeLocations() {
 		return
 	}
 	m.book = next
-	c := m.app.web.current()["ntfy"]
-	if len(batch) > 0 && c != nil && c.ctx.Err() == nil && slices.Contains(c.spec.Fields.Events, newStorage) {
+	if len(batch) == 0 {
+		return
+	}
+	for _, c := range m.app.web.current() {
+		if c.spec.Kind != "ntfy" || c.ctx.Err() != nil || !slices.Contains(c.spec.Fields.Events, newStorage) {
+			continue
+		}
 		// At most one waiting summary. No replay to a future subscription.
 		select {
 		case <-c.discovered:
@@ -118,7 +123,7 @@ const newStorage = "NewStorage"
 func (a *App) sendDiscovery(c *webConnection, batch []location) {
 	c.link.deliverCurrent(c.ctx, a.serverName(), View{State: newStorage}, func() bool {
 		m := a.drives
-		if m == nil || a.web.current()["ntfy"] != c {
+		if m == nil || a.web.current()[c.key] != c {
 			return false
 		}
 		m.mu.Lock()

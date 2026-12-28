@@ -131,11 +131,90 @@ def release_page(body, version, repository):
     return re.sub(r"^> \*\*(?:Candidate source|Source) .*\n\n", "", body, flags=re.M)
 
 
-def render(destination, version, repository, root=ROOT):
-    """Produce release-specific copy from the reviewed templates. No remote writes."""
-    release.tag_version("v"+version)
+def check_repository(repository):
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9-]*/[a-zA-Z0-9_][a-zA-Z0-9_.-]*", repository):
         raise ValueError("Invalid source repository")
+
+
+def quickstart(root, version=None):
+    """Use one reviewed stack. Only release builds may replace the local pins."""
+    local = (root/"compose.quickstart.yaml").read_text()
+    page = (root/"docs/quickstart.md").read_text()
+    blocks = re.findall(r"^```yaml\n(.*?)^```$", page, re.M | re.S)
+    if blocks != [local] or local.count("    image: diskbeacon:local\n") != 2 or local.count("    pull_policy: never\n") != 2:
+        raise ValueError("Check the two-service quick start against the local stack")
+    intro = page.split("```yaml")[0]
+    for warning in ("Already installed?", "Trusted LAN only", "IPv6", "/mnt", "/media", "/srv", "18787", "administrators"):
+        if warning not in intro:
+            raise ValueError("Missing quick-start prerequisite")
+    for step in ("private/setup.txt", "Use file", "15 minutes", "65532:65532", "Monitor selected",
+                 "docker compose exec diskbeacon /diskbeacon -pair-code", "Connections"):
+        if step not in page:
+            raise ValueError("Missing quick-start step")
+    if "<details" in intro or page.count("> **Local preview**") != 1:
+        raise ValueError("Keep the stack visible and identify the local build")
+    shots = re.findall(r"!\[[^\]]+\]\(([^)]+)\)", page)
+    if shots != ["screenshots/"+name+".png" for name in ("overview", "choose-drives", "folders")]:
+        raise ValueError("Review the quick-start screenshots")
+    if page.count("<!-- pinned manual downloads -->") != 1:
+        raise ValueError("Keep manual downloads together")
+    for link in re.findall(r"\]\(([^)]+)\)", page):
+        if link == "http://127.0.0.1:18787":
+            continue
+        path, _, anchor = link.partition("#")
+        asset = (root/"docs"/path).resolve()
+        if not asset.is_relative_to(root.resolve()) or not asset.is_file():
+            raise ValueError("Missing quick-start link")
+        if path in shots and not asset.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
+            raise ValueError("Invalid quick-start screenshot")
+        if anchor and anchor not in {re.sub(r"[^a-z0-9 -]", "", h.lower()).replace(" ", "-")
+                                     for h in re.findall(r"^#+ (.+)$", asset.read_text(), re.M)}:
+            raise ValueError("Missing quick-start section")
+    if version is None:
+        return page, local
+    release.tag_version("v"+version)
+    if release.rank(version) <= release.rank("0.2.0"):
+        raise ValueError("The old image cannot use the new setup volume")
+    stack = local.removeprefix("# Local development only. Build diskbeacon:local on this endpoint first.\n")
+    stack = stack.replace("image: diskbeacon:local", "image: "+IMAGE+":"+version)
+    stack = stack.replace("pull_policy: never", "pull_policy: missing")
+    return page.replace(local, stack), stack
+
+
+def render(destination, version, repository, root=ROOT):
+    """Stage the matching installer offline. Published pages stay on the verified pin."""
+    # Keep the older installer and all of its checks for existing releases.
+    if release.rank(version) <= release.rank("0.2.0"):
+        return render_legacy(destination, version, repository, root)
+    check_repository(repository)
+    body, stack = quickstart(root, version)
+    ref = f"https://github.com/{repository}/blob/v{version}"
+    raw = f"https://raw.githubusercontent.com/{repository}/v{version}"
+    folder = f"https://github.com/{repository}/raw/v{version}/docs/releases/{version}"
+    files = install_files(root, version)
+    body = re.sub(r"^> \*\*Local preview\*\*.*$", banner(version)+" · Fresh installations only.", body, flags=re.M)
+    body = body.replace("](screenshots/", "]("+raw+"/docs/screenshots/")
+    body = body.replace("](../CHANGELOG.md)", "]("+ref+"/CHANGELOG.md)")
+    body = re.sub(r"\]\((GUIDE|PROTECTION)\.md", r"]("+ref+r"/docs/\1.md", body)
+    body = body.replace("](portainer.html)", "]("+folder+"/portainer.html)")
+    manual = ("[One drive]("+folder+"/compose.one-drive.yaml) · [Two drives]("+folder+"/compose.two-drives.yaml)"
+              "\n\nTo pull this exact image separately\n\n```sh\ndocker pull "+IMAGE+":"+version+"\n```")
+    body = body.replace("<!-- pinned manual downloads -->", manual)
+    if any(v in body for v in ("diskbeacon:local", "pull_policy: never", "BEACON_STORAGE", "Local preview")) or (
+            any(body.count(folder+"/"+name+")") != 1 for name in files) or
+            not all(link.startswith(("https://", "http://127.0.0.1:18787")) for link in re.findall(r"\]\(([^)]+)\)", body))):
+        raise ValueError("Review pinned installer links and image")
+    check_lengths({"DOCKERHUB.md":body.encode(), "dockerhub-short.txt":(root/"dockerhub-short.txt").read_bytes()})
+    files.update({"README.md":body, "DOCKERHUB.md":body, "compose.yaml":stack,
+                  "dockerhub-short.txt":(root/"dockerhub-short.txt").read_text()})
+    for name, text in files.items():
+        (destination/name).write_text(text)
+
+
+def render_legacy(destination, version, repository, root=ROOT):
+    """Produce release-specific copy from the reviewed templates. No remote writes."""
+    release.tag_version("v"+version)
+    check_repository(repository)
     current, _ = public_install(root)
     yaml = hub_template(root).replace(PIN, version)
     ref = f"https://github.com/{repository}/blob/v{version}"
@@ -190,6 +269,7 @@ def discovery_template(guide):
 
 def check(root=ROOT):
     candidate = release.check(root=root)
+    quickstart(root)
     if release.rank(candidate)[3] != 0 and release.rank(candidate) >= release.rank("0.2.0-rc.1"):
         for name, body in install_files(root, candidate).items():
             if (root/"docs/releases"/candidate/name).read_bytes() != body.encode():

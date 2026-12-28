@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -157,25 +158,37 @@ func TestS42HostReply(t *testing.T) {
 		}
 	}
 }
-func runFixtureReader(t *testing.T, r *hostReader) string {
+func fixtureSocket(t *testing.T) string {
 	t.Helper()
 	dir, err := os.MkdirTemp("", "socket.")
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(dir, "capacity.sock")
+	t.Cleanup(func() { os.Remove(dir) })
+	return filepath.Join(dir, "capacity.sock")
+}
+
+func runFixtureReader(t *testing.T, r *hostReader) string {
+	t.Helper()
+	path := fixtureSocket(t)
+	startFixtureReader(t, path, r)
+	return path
+}
+
+func startFixtureReader(t *testing.T, path string, r *hostReader) func() {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- serveReader(ctx, path, r) }()
-	t.Cleanup(func() {
+	stop := sync.OnceFunc(func() {
 		cancel()
 		if err := <-done; err != nil {
 			t.Error(err)
 		}
-		os.Remove(dir)
 	})
+	t.Cleanup(stop)
 	waitForDrive(t, func() bool { _, err := readerCall(path, "ping"); return err == nil })
-	return path
+	return stop
 }
 func TestS43HostSelection(t *testing.T) {
 	r := fixtureReader(t)

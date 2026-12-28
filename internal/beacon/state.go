@@ -146,6 +146,17 @@ func (s *State) Close() { s.db.Close(); s.lock.Close(); s.directory.Close() }
 // requires operator review even if the old paths later come back.
 func (s *State) attached() bool { return s.sameFiles(false) }
 
+// Check the private store on explicit scan requests, including requests from
+// stale tabs. A detached store stays degraded until the operator restores it.
+func (s *State) scanReady() bool {
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.attached()
+}
+
 func (s *State) sameFiles(creating bool) bool {
 	if s.degraded {
 		return false

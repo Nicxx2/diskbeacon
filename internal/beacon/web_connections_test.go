@@ -35,12 +35,17 @@ func webLab(t *testing.T) *connectionLab {
 	v := volume()
 	v.Marker = "test-marker"
 	v.RequireMount = true
-	lab := &connectionLab{dir: privateDir(t), credential: randomID(), messages: make(chan string, 16)}
-	a, e := New(Config{Server: "Workshop", Volumes: []Volume{v}}, lab.dir, "", "dev")
+	dir := privateDir(t)
+	a, e := New(Config{Server: "Workshop", Volumes: []Volume{v}}, dir, "", "dev")
 	if e != nil {
 		t.Fatal(e)
 	}
-	lab.app = a
+	return webLabFor(t, a, dir)
+}
+
+func webLabFor(t *testing.T, a *App, dir string) *connectionLab {
+	t.Helper()
+	lab := &connectionLab{app: a, dir: dir, credential: randomID(), messages: make(chan string, 16)}
 	a.sessions.tokens["test"] = time.Now().Add(time.Hour)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		lab.calls.Add(1)

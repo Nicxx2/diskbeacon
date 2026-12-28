@@ -621,6 +621,15 @@ func TestA44WebOffline(t *testing.T) {
 			t.Fatal(kind, "website check failed")
 		}
 		lab.call(t, connectionRequest{Kind: kind, Action: "save", Revision: rev, Ticket: trial.Ticket}, 200)
+		edit := lab.clientEdit(t, kind)
+		if edit.Fields.TempVolume != fields.TempVolume || edit.Fields.TempPrefix != fields.TempPrefix {
+			t.Fatal("missing staging settings")
+		}
+		edit.Fields.BufferGB = 2
+		lab.call(t, lab.checkedEdit(t, edit), 200)
+		if a.web.current()[kind].spec.Fields.BufferGB != 2 {
+			t.Fatal("buffer edit lost")
+		}
 		for _, link := range a.allLinks() {
 			link.refresh(context.Background())
 			if link.status != "Monitor only" {

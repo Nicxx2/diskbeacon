@@ -2,6 +2,31 @@
 
 ## [Unreleased]
 
+## [0.2.1-rc.1] - 2026-12-28
+
+This release candidate is for testing. Check [Docker Hub tags](https://hub.docker.com/r/nicxx2/diskbeacon/tags) before pulling it. The stable installation remains on 0.2.0.
+
+### Setup and drive monitoring
+
+- Start a fresh Linux installation with one Portainer stack. Claim the first account with a short-lived private setup file or console code. Choose a server name, drives and optional warnings on the website, or decide later. Existing installations keep their configuration and state.
+- See available drives first and get guidance when the reader is offline or a location needs access. Drive choices save independently of the server name.
+- Recheck selected drives when the reader returns. Eligible local ext4 and XFS mounts can recover automatically after a Docker bind changes. **Review drive** opens the affected monitor when identity needs confirmation.
+- Keep a replacement separate when its mount details match the original but its device generation changed. **Monitor as new** starts fresh. If the identity check alone becomes unavailable, retry without losing the saved settings.
+
+### Files and connections
+
+- Find **What’s using space?** on Overview. Allow scans of eligible drives or shared folders, open subfolders and save several choices. See progress during long scans and size changes for matching files in two complete reports.
+- Keep the last saved selection and comparison after a failed save. Show an incomplete report with its time and drive ID, and pause scans until the private store is available again.
+- Give ntfy destinations display names and choose drives and events for each. Test a saved topic, pause it or edit alert choices without retyping private details. Existing website alerts keep their settings.
+- Edit qBittorrent and SABnzbd connections with **Keep** or **Replace**, test and save. Changing the server or account requires fresh credentials. A slow test leaves other connections available.
+
+### Safety and upgrades
+
+- Verify each scan’s mount boundaries independently. Unrelated hidden locations no longer block a verified share. Conflicts stop scans. Reports expire when the mount becomes uncertain. A changed binding requires fresh scan consent. Turning scans off clears the saved selection and report.
+- Keep command review available after a restart or mapping change. Block client changes while a download decision or command is unresolved.
+- Preserve unexpected files in the private setup volume. Ignore late setup file reads after clearing a code. Reject a reused release output folder that still contains files.
+- **Upgrading from 0.2.0?** [Back up the stopped installation](docs/GUIDE.md#upgrading-an-earlier-install) including keys. Keep the existing stack, mounts and IDs. Update both image versions together if using the reader. SQLite stays at schema 2. Earlier builds may reject new settings. Restore the matching stopped backup, configuration and previous image together to roll back.
+
 ## [0.2.0] - 2026-12-26
 
 ### Set up storage from your browser
