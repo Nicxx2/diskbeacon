@@ -2,6 +2,10 @@
 
 ## Development status
 
+### 0.2.2 local review
+
+Keep the published installer on the verified 0.2.1 image. The [local guide](docs/GUIDE.md#local-usability-preview) and [checks](docs/TESTING.md#022-usability-checks) cover scan limits, report scope, extra shares, on-demand scanning, ntfy routing, history and settings. Use the [candidate instructions](docs/GUIDE.md#testing-022-rc1) to review 0.2.2-rc.1. Publication is a separate decision.
+
 ### 0.2.1 development plan
 
 [0.2.1 is published for Linux AMD64 and ARM64](docs/EVIDENCE.md#021-release). See [0.2.1 setup and upgrades](docs/GUIDE.md#diskbeacon-021) and the [release policy](docs/RELEASES.md). Each phase preserves the [full baseline](docs/BASELINE.md#run-at-each-phase-boundary) and adds permanent tests. Phase 8 reviews the local changes. Keep publication and any hardware or independent review decisions separate.

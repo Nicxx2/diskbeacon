@@ -90,6 +90,8 @@ Preserve [Phase 8](TESTING.md#phase-8-website-connections) in addition to the de
 
 ## Run at each phase boundary
 
+Preserve [U56–U61](TESTING.md#022-usability-checks) alongside earlier views. Include a large drive with a small shared tree, a disabled warning preference, a web-selected drive on a mixed alert route and a returning owner. Verify that displaying guidance never changes a grant, starts a scan, sends a test, contacts a client or writes a rule.
+
 1. Record the starting revision or source manifest, tool versions and baseline checker result. List affected rows above. Start each bug fix with a failing test. For source-only archives inside an unrelated Git worktree, use `GOFLAGS=-buildvcs=false` as in the container build. Never create a repository for the checks.
 2. Run `python3 -B scripts/check.py` again on the final source. Keep the race and coverage runs separate. Require the named scenarios, D28, privacy, version, documentation and real browser checks. Test the stable fixtures above and keep an independent backup for D11.
 3. Run the [workload and recovery labs](TESTING.md#phase-9-workloads-and-recovery) using disposable storage and the pinned clients. Include both transfer modes and both 900-second idle measurements (`scripts/soak.py --idle` and `scripts/idle.py 900`). Record peak memory, single-core CPU, filesystem writes, descriptors, scan latency and database size. Compare only like workloads.

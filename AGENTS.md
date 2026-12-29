@@ -19,6 +19,24 @@ Development happens in an isolated workspace with synthetic or temporary inputs.
 
 ## Phase gate
 
+- Keep the U58 and U60 combined cases. Only offer extra shares on a verified system drive or when sharing folders is the missing step. Clear the draft when the reader blocks scans. A stopped watch must not hide another drive’s muted warning link. Withhold Enable until all assigned IDs return or the owner edits the topic. A failed reading alone does not remove a drive ID.
+
+- Check validation with every closed dialog still in the DOM. Keep panel errors and dialog errors separate. Require the active form error to be visible and keyboard focused, and the inactive sharing dialog to remain empty.
+
+- For installation copy keep the standard two-service YAML synchronised. D43 must preserve the distinction between filesystem capacity and shared folders and explain that scan safeguards remain active. Keep unreleased controls out of the verified public installation steps.
+
+- Preserve U61, U56–U60 and all 84 previous accessibility views. Exercise the additional invalid and valid share drafts, returning owner and muted topic for a total of 88 views per theme, width and browser. Do not infer uninterrupted monitoring from a blank graph, or a full restore from a recognised account. Keep draft conversions display-only.
+
+- Preserve U60. Keep a test result distinct from effective ntfy routes. Check each topic against current drive IDs, selected events, warning preferences and disabled or review states. Do not mask outage or discovery events, reveal topics or trigger a send or settings change while displaying a status.
+
+- Preserve U59. Distinguish readiness from an active scan. Label saved selections, show the prior report time during a scan if available and keep cancellation accessible. Never start a scan on grant, page load, restart or dashboard refresh.
+
+- Preserve U58. The standard stack guide produces only extra read-only reader binds for explicit data directories. Reject unsafe paths, interpolation, excessive or overlapping entries and accidental truncation. Never read a saved stack, request unshared listings or transmit, retain, log or automatically copy paths. Clear drafts on close, identity change, lost access or logout. An existing grant cannot be enlarged through the website.
+
+- Preserve U57. Compare only the groups actually reported with a fresh drive reading. Label the scope, distinguish partial reports and never infer a percentage scanned or subtract estimates from current usage.
+
+- For 0.2.2 preserve U56. Explain the server's critical state with the actual available space, active limits and inode pressure where measured. Keep review separate from saving. A silent drive keeps its guards and a unit change must never happen implicitly. Test after critical, at the warning boundary, during recovery and with a saved report.
+
 - Preserve [0.2.1 phase 8](docs/TESTING.md#021-phase-8). Require S76 and its subcases under coverage and race and D44 in the offline publication tests. Check every entry in the private setup directory before rotating a proof. Never include a previous job’s files in an upload. Rehearse installation, upgrades, rollback and recovery with matching builds, compare the clean archive and disclose unresolved results. Local rehearsals grant no permission to publish. Review outstanding hardware, independent and signing checks for each release.
 
 - Preserve [0.2.1 phase 7](docs/TESTING.md#021-phase-7). Require U55 exactly once, negative checks for missing or duplicate results, D43 and the previous 80 views plus all four new views at each theme and width. Repeat the previous phase matrix including the private Portainer lab and populated upgrades.

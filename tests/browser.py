@@ -1028,6 +1028,11 @@ def check_system_scope(page, d):
         expect(card).to_contain_text(text)
         expect(card.locator("button[data-action=allow-scans]")).to_have_count(0)
         expect(page.locator("button[data-action=scan]")).to_have_count(0)
+        expect(card.locator("[data-action=more-shares]")).to_have_count(1 if block == "missing" else 0)
+        if block in ("off", "disabled"):
+            expect(card.locator("#scan-sharing summary")).to_be_visible()
+            expect(card.locator("#scan-sharing")).to_contain_text("-folder-insights")
+            expect(card.locator("#scan-sharing")).to_contain_text("-system-folders")
     expect(card).to_contain_text("Refresh storage")
     row.pop("ScanBlock")
     row.update(CanInspect=True, System=True)
@@ -2057,6 +2062,303 @@ def check_portainer(browser, exe, tmp):
     print("U37 NAS stack and scoped folder selection passed")
 
 
+def check_refinements(browser, offline):
+    """Run the actual UI against the deterministic offline adapter."""
+    page = browser.new_page(viewport={"width": 320, "height": 780}, has_touch=True, locale="en-US")
+    issues = []
+    page.on("pageerror", lambda e: issues.append(str(e)))
+    def offline_only(route):
+        if route.request.url == "http://localhost/" and route.request.is_navigation_request():
+            return route.fulfill(content_type="text/html", body=offline.read_text())
+        issues.append("Unexpected request")
+        route.abort()
+    page.route("**/*", offline_only)
+    page.add_init_script("window.setInterval = () => 1")
+    page.goto("http://localhost/")
+    page.set_default_timeout(2500)
+    expect(page.locator(".hero")).to_be_visible()
+    page.evaluate("""() => {
+        Object.assign(vol(), {WarningsOff:true, State:"Critical", Total:2e12, Available:46e9,
+            Used:1854e9, Reserved:100e9, Reason:"Critical space limit reached"});
+        render();
+    }""")
+    panel = page.locator("#panel")
+    expect(panel).to_contain_text("46 GB available")
+    expect(panel).to_contain_text("100 GB")
+    expect(panel).to_contain_text("above 200 GB")
+    expect(page.locator("[data-action=scan]")).to_have_count(0)
+    page.get_by_role("button", name="Review limits").tap()
+    expect(page.locator("#rule-fields")).to_be_visible()
+    expect(page.locator("#space-warnings")).not_to_be_checked()
+    expect(page.locator("[name=Unit]")).to_be_focused()
+    expect(panel).to_contain_text("Example")
+    page.get_by_role("button", name="Cancel", exact=True).tap()
+    assert page.evaluate("vol().WarningsOff && vol().Rules.Unit === '%'")
+    page.evaluate("""() => {
+        const v=vol();
+        Object.assign(v, {Available:200e9, Inodes:100, FreeInodes:2, Reason:"Very few free inodes"});
+        render();
+    }""")
+    expect(panel).to_contain_text("2 free inodes")
+    expect(panel).to_contain_text("above 5%")
+    page.evaluate("Object.assign(vol(), {Reason:'Below recovery limit', FreeInodes:5}); render()")
+    expect(panel).to_contain_text("warning limits")
+    page.evaluate("Object.assign(vol(), {State:'Recovering', FreeInodes:7, Available:250e9}); render()")
+    expect(page.locator("[data-action=scan]")).to_be_visible()
+    expect(panel).not_to_contain_text("Scanning is paused")
+    assert not issues, issues
+    print("U56 scan pressure, muted limits and recovery passed")
+
+    page.evaluate("""() => {
+        Object.assign(vol(), {Managed:true, State:"Normal", Reason:"", Used:1750e9});
+        data.Management = {Rows:[{ID:vol().ID, Name:"Storage", Mode:"monitor", CanInspect:true, Insights:true, System:true}]};
+        data.Scans.data={At:new Date(Date.parse(data.AsOf)-60000).toISOString(),
+            Scope:"All shared system folders", Entries:5, Skipped:0,
+            Folders:[{Name:"Archive/", Bytes:1350000}, {Name:"Empty/", Bytes:0}]};
+        render();
+    }""")
+    summary = page.locator("#scan-summary")
+    expect(summary).to_contain_text("1.35 MB")
+    expect(summary).to_contain_text("1.75 TB used")
+    expect(summary).to_contain_text("shared folders only")
+    expect(page.locator(".bands")).to_have_count(0)
+    page.evaluate("""Object.assign(data.Scans.data, {Scope:"Selected folders", Partial:true, Skipped:2});
+        data.Management.Rows[0].Selected=1; render()""")
+    expect(summary).not_to_contain_text("shared folders only")
+    expect(summary).to_contain_text("reported")
+    expect(panel).to_contain_text("2 skipped")
+    page.evaluate("""Object.assign(data.Scans.data, {Folders:Array.from({length:100},(_,i)=>({Name:'Item'+i,Bytes:2e10})),
+        Partial:false, Skipped:0}); render()""")
+    expect(summary).to_contain_text("100 groups")
+    expect(summary).not_to_contain_text("%")
+    expect(page.locator(".bands")).to_have_count(1)
+    page.evaluate("vol().State='Stale'; render()")
+    expect(summary).not_to_contain_text("used now")
+    page.evaluate("vol().State='Normal'; data.Scans.data.Folders=[]; render()")
+    expect(panel).to_contain_text("No allocated files found")
+    assert not issues, issues
+    print("U57 scoped allocation and incomplete reports passed")
+
+    page.evaluate("""() => {
+        data.Discovery={Host:true, Items:[], Checked:data.AsOf};
+        data.Management.Rows[0].Mode='watch';
+        data.Management.Rows[0].Selected=0;
+        delete data.Scans.data;
+        render();
+    }""")
+    open_share = page.get_by_role("button", name="Include more folders")
+    open_share.tap()
+    paths = page.locator("#share-paths")
+    snippet = page.locator("#share-yaml")
+    expect(paths).to_be_focused()
+    valid = "/Library One\n/Archive/Photos"
+    paths.fill(valid)
+    expect(snippet).to_have_value("\n".join(
+        f'      - type: bind\n        source: "{s}"\n        target: "/sources{s}"\n'
+        '        read_only: true\n        bind:\n          create_host_path: false' for s in valid.splitlines()))
+    page.evaluate("render()")
+    expect(paths).to_have_value(valid)
+    page.evaluate("Object.defineProperty(navigator, 'clipboard', {value:undefined})")
+    page.locator("#share-copy").tap()
+    expect(snippet).to_be_focused()
+    assert snippet.evaluate("e => e.selectionStart===0 && e.selectionEnd===e.value.length")
+    for bad in ("/", "/var/lib/docker", "/Library/.ssh", "/HOME", "/USR/bin", "/Library/../etc", "/Photos/\t",
+                "/media/files", "/mnt", "relative", "/Library\n/Library", "/Books\n/Books/Art",
+                "/Books/Art\n/Books", "/Library/credentials", "/Library/docker.sock", "/Books:rw",
+                "/Library/${DIR}", "/Configs", "/Library\n    privileged: true", "/"+("a"*180),
+                "/Archive" + "x"*1448 + "/private",
+                "\n".join("/Item"+str(i) for i in range(9))):
+        paths.fill(bad)
+        expect(snippet).to_have_value("")
+        expect(page.locator("#share-error")).not_to_be_empty()
+    paths.evaluate("""e => {
+        e.value = "/Public" + "\\n".repeat(1440) + "/private";
+        e.dispatchEvent(new Event("input"));
+    }""")
+    expect(page.locator("#share-error")).to_contain_text("180 characters")
+    expect(snippet).to_have_value("")
+    paths.fill(valid)
+    page.keyboard.press("Escape")
+    expect(paths).to_have_value("")
+    expect(snippet).to_have_value("")
+    expect(open_share).to_be_focused()
+    open_share.tap()
+    paths.fill(valid)
+    page.evaluate("data.Management.Revision='changed'; render()")
+    expect(page.locator("#share-dialog")).not_to_be_visible()
+    expect(paths).to_have_value("")
+    assert not page.evaluate("JSON.stringify(localStorage).includes('Library One')")
+    # A missing share is actionable. A disabled reader first needs its scan options.
+    for block in ("off", "disabled"):
+        page.evaluate("""() => {
+            Object.assign(data.Management.Rows[0], {Relative:"System drive", System:false,
+                CanInspect:false, Insights:false, ScanBlock:"missing"});
+            render();
+        }""")
+        open_share.press("Enter")
+        paths.fill(valid)
+        expect(snippet).not_to_have_value("")
+        page.evaluate("block => {data.Management.Rows[0].ScanBlock=block; render()}", block)
+        expect(page.locator("#share-dialog")).not_to_be_visible()
+        expect(paths).to_have_value("")
+        expect(snippet).to_have_value("")
+        expect(open_share).to_have_count(0)
+        page.locator("#scan-sharing summary").press("Enter")
+        expect(page.locator("#scan-sharing")).to_contain_text("-system-folders")
+    page.evaluate("""() => {
+        Object.assign(data.Management.Rows[0], {System:true, CanInspect:true, Insights:true, ScanBlock:""});
+        render();
+    }""")
+    expect(open_share).to_be_visible()
+    assert not issues, issues
+    print("U58 private read-only share instructions passed")
+
+    page.evaluate("render()")
+    expect(panel).to_contain_text("Ready to scan")
+    expect(panel).to_contain_text("shared folders on this drive")
+    expect(page.locator("[data-action=scan]")).to_be_visible()
+    page.evaluate("data.Management.Rows[0].Selected=2; render()")
+    expect(panel).to_contain_text("2 saved folders")
+    expect(page.locator("[data-action=scan-all]")).not_to_be_visible()
+    page.evaluate("""() => {
+        data.Scans.data={At:data.AsOf, Folders:[], Entries:0};
+        data.Scanning=vol().ID; data.ScanEntries=4321; render()
+    }""")
+    expect(panel).to_contain_text("4,321 entries checked")
+    expect(panel).to_contain_text("Last report")
+    expect(page.locator("[data-action=cancel]")).to_be_visible()
+    expect(open_share).to_have_count(0)
+    page.evaluate("data.Scanning=''; render()")
+    expect(panel).to_contain_text("Wait five seconds")
+    expect(page.locator("[data-action=scan-saved]")).to_have_count(0)
+    page.evaluate("delete data.Scans.data; data.Management.Rows[0].Insights=false; render()")
+    expect(page.locator("[data-action=allow-scans]")).to_be_visible()
+    expect(panel).not_to_contain_text("Ready to scan")
+    page.evaluate("data.Management.Rows[0].Mode='review'; render()")
+    expect(open_share).to_have_count(0)
+    expect(panel).to_contain_text("Review drive")
+    assert not issues, issues
+    print("U59 ready, running and stopped scans passed")
+
+    page.evaluate("""() => {
+        data.Management.Rows[0].Mode="watch";
+        data.Connections=[{Kind:"ntfy", Status:"Alerts enabled"}];
+        data.Topics=[{ID:"ntfy", Name:"House", Drives:["media","data"], Events:["Critical","Unavailable"],
+            Server:"example.test", Last:data.AsOf, Status:"Test accepted by server"}];
+        selected="media";
+        navigate("connections");
+    }""")
+    card = page.locator(".topic-card")
+    expect(card).to_contain_text("Some alerts off")
+    expect(card).to_contain_text("Test accepted by server")
+    expect(card).to_contain_text("Drive unavailable")
+    expect(card).to_contain_text("Media library")
+    page.get_by_role("button", name="Review rules for Data NVMe").tap()
+    expect(page.locator("#rules h2")).to_have_text("Data NVMe")
+    expect(page.locator("#space-warnings")).not_to_be_checked()
+    page.evaluate("data.Topics[0].Disabled=true; navigate('connections')")
+    expect(card).to_contain_text("Disabled")
+    expect(card).not_to_contain_text("Some alerts off")
+    expect(card.get_by_role("button", name="Send test")).to_be_visible()
+    page.evaluate("Object.assign(data.Topics[0],{Disabled:false, Events:['Critical'], Drives:['data']}); render()")
+    expect(card).to_contain_text("Low-space alerts off")
+    expect(card.locator(".badge")).not_to_have_text("Enabled")
+    page.evaluate("data.Topics[0].Events=['Unavailable']; render()")
+    expect(card.locator(".badge")).to_have_text("Enabled")
+    expect(card).not_to_contain_text("Low-space alerts off")
+    page.evaluate("data.Topics[0].Drives=['missing']; render()")
+    expect(card).to_contain_text("Review needed")
+    # A stopped watch can disappear without invalidating the other destinations.
+    page.evaluate("""() => {
+        Object.assign(data.Topics[0], {Drives:["web:"+"b".repeat(64),"data"],
+            Events:["Warning","Unavailable","NewStorage"]});
+        render();
+    }""")
+    muted = card.get_by_role("button", name="Review rules for Data NVMe")
+    enable = card.get_by_role("button", name="Enable", exact=True)
+    expect(card.locator(".badge")).to_have_text("Review needed")
+    expect(card).to_contain_text("New storage detected")
+    expect(card).to_contain_text("Missing drive")
+    expect(card).to_contain_text("Resume monitoring")
+    expect(card).to_contain_text("Low-space alerts are off")
+    expect(muted).to_be_visible()
+    expect(card.locator("[data-action^='alert-rules:']")).to_have_count(1)
+    expect(card.get_by_role("button", name="Send test")).to_be_visible()
+    muted.press("Enter")
+    expect(page.locator("#rules h2")).to_have_text("Data NVMe")
+    expect(page.locator("#space-warnings")).not_to_be_checked()
+    page.evaluate("data.Topics[0].Disabled=true; navigate('connections')")
+    expect(card.locator(".badge")).to_have_text("Disabled")
+    expect(enable).to_have_count(0)
+    expect(muted).to_have_count(0)
+    expect(card.get_by_role("button", name="Edit")).to_be_visible()
+    # A monitored drive with a failed reading still has a valid routing ID.
+    page.evaluate("""() => {
+        data.Volumes.push({...vol(), ID:data.Topics[0].Drives[0], Name:"Archive", State:"Unavailable"});
+        render();
+    }""")
+    expect(enable).to_be_visible()
+    expect(card).not_to_contain_text("Missing drive")
+    page.evaluate("data.Volumes.pop(); data.Topics[0].Drives=['data']; render()")
+    expect(enable).to_be_visible()
+    page.evaluate("data.Topics[0].Review=true; render()")
+    expect(enable).to_have_count(0)
+    page.evaluate("data.Topics[0].Disabled=false; render()")
+    expect(card.locator(".badge")).to_have_text("Review needed")
+    expect(muted).to_have_count(0)
+    expect(card.get_by_role("button", name="Send test")).to_have_count(0)
+    page.evaluate("data.Topics[0].Review=false")
+    page.evaluate("Object.assign(data.Topics[0],{Drives:[], Events:['NewStorage']}); render()")
+    expect(card).to_contain_text("New storage detected")
+    expect(card.locator(".badge")).to_have_text("Enabled")
+    page.evaluate("""() => {
+        const id="web:"+"a".repeat(64);
+        data.Volumes.push({...vol(), ID:id, Name:"Workshop", WarningsOff:true});
+        Object.assign(data.Topics[0],{Drives:["data",id], Events:["Warning"]});
+        render();
+    }""")
+    card.locator("summary").tap()
+    page.get_by_role("button", name="Review rules for Workshop").tap()
+    expect(page.locator("#rules h2")).to_have_text("Workshop")
+    page.evaluate("selected='data'; data.Volumes.pop(); navigate('overview')")
+    assert not issues, issues
+    print("U60 effective topic routes and rule links passed")
+
+    page.evaluate("""() => {
+        data.Discovery.Limited=true;
+        data.History.data=[];
+        render();
+    }""")
+    page.locator("#discovery-list summary").first.tap()
+    expect(panel).to_contain_text("check its mount and shared folders")
+    expect(panel).to_contain_text("Only changes are saved")
+    page.evaluate("data.History.data=[{Time:data.AsOf,Total:vol().Total,Available:vol().Available}]; render()")
+    expect(panel).to_contain_text("second saved reading")
+    expect(page.locator("#timeline")).to_have_count(0)
+    page.locator("[data-action=rules]").tap()
+    page.locator("#show-limits").tap()
+    preview = page.locator("#limit-preview")
+    expect(preview).to_contain_text("100 GB")
+    expect(preview).to_contain_text("200 GB")
+    page.locator("[name=Critical]").fill("3")
+    expect(preview).to_contain_text("60 GB")
+    page.locator("[name=Critical]").fill("0")
+    expect(preview).to_be_empty()
+    page.locator("[name=Critical]").fill("3")
+    page.locator("[name=Unit]").select_option("GB")
+    expect(preview).to_be_empty()
+    page.get_by_role("button", name="Cancel", exact=True).tap()
+    assert page.evaluate("vol().WarningsOff && vol().Rules.Critical===5")
+    page.locator("#host button").tap()
+    page.locator("#saved-data summary").tap()
+    expect(page.locator("#saved-data")).to_contain_text("state volume")
+    page.keyboard.press("Escape")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert not issues, issues
+    print("U61 rule preview, history and returning owners passed")
+    page.close()
+
+
 def main():
     # The discovery boundary deliberately rejects all of /dev, including
     # runners that use /dev/shm as their default temporary directory.
@@ -2097,6 +2399,7 @@ def main():
                 offline = tmp/"offline.html"
                 subprocess.run([sys.executable,"-B",ROOT/"scripts/offline.py",offline],check=True)
                 assert offline.read_bytes() == (ROOT/"docs/preview.html").read_bytes(), "Regenerate the offline preview"
+                check_refinements(browser, offline)
                 demo = browser.new_page(viewport={"width":390,"height":840},has_touch=True)
                 issues=[]
                 demo.on("pageerror", lambda e: issues.append(str(e)))

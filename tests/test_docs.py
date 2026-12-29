@@ -113,10 +113,23 @@ class DocumentationTests(unittest.TestCase):
         self.assertIn("```yaml\n"+stack+"```", local)
         guide = (docs.ROOT/"docs/GUIDE.md").read_text()
         first_run = guide.split("## First-run guide in 0.2\n", 1)[1].split("### Low-space warnings", 1)[0]
+        self.assertNotIn("and a startup drive", guide)
+        for phrase in ("Include more folders", "Review limits", "reader → volumes", "state volume"):
+            self.assertIn(phrase, guide)
+        for phrase in ("shared folders only", "Scan protection stays on", "existing stack", "ntfy"):
+            self.assertIn(phrase, local)
+        for page in ("README.md", "DOCKERHUB.md"):
+            text = (docs.ROOT/page).read_text()
+            self.assertIn("Scan protection stays on", text)
+            self.assertIn("shared folders only", text)
         for option in ("private/setup.txt", "Use file", "/diskbeacon -pair-code", "Copy setup code", "-setup-code"):
             self.assertIn(option, first_run)
         self.assertNotIn("a drive configured at startup", first_run)
-        for version in ("0.2.1-rc.1", "0.2.1", "1.2.3-rc.2", "1.2.3"):
+        current = docs.release.check()
+        versions = ("0.2.1-rc.1", "0.2.1", "0.2.2-rc.1", "1.2.3-rc.2", "1.2.3")
+        if "-rc." in current and current not in versions:
+            versions += (current,)
+        for version in versions:
             with self.subTest(version=version), tempfile.TemporaryDirectory() as work:
                 root = Path(work)
                 docs.render(root, version, "example/local")
@@ -127,10 +140,17 @@ class DocumentationTests(unittest.TestCase):
                 self.assertEqual(yaml.count("image: "+image+"\n"), 2)
                 self.assertNotRegex(yaml, r"\$|BEACON_|setup-sha256|privileged|docker\.sock|:latest")
                 self.assertIn("diskbeacon_state:/data", yaml)
-                if version == docs.release.check() and "-rc." not in version:
+                if version == current:
                     path = "releases/"+version+"/compose.yaml"
                     self.assertIn("]("+path+")", guide)
                     self.assertEqual((docs.ROOT/"docs"/path).read_bytes(), yaml.encode())
+                    if "-rc." in version:
+                        stable, _ = docs.public_install(docs.ROOT)
+                        self.assertLess(docs.release.rank(stable), docs.release.rank(version))
+                        for page in ("README.md", "DOCKERHUB.md"):
+                            public = (docs.ROOT/page).read_text()
+                            self.assertIn("**Candidate source "+version+"**", public)
+                            self.assertNotIn(image, public)
                 html = (root/"portainer.html").read_text()
                 self.assertIn("<small>"+version+"</small>", html)
                 self.assertEqual((root/"README.md").read_bytes(), (root/"DOCKERHUB.md").read_bytes())

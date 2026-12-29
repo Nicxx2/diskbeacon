@@ -1,5 +1,19 @@
 # Tests that grow with the product
 
+## 0.2.2 usability checks
+
+U61 covers the percentage preview, invalid input, cancelling edits, an empty range, a single reading, hidden locations and update guidance. Require U56 through U61 once each. Exercise 88 accessibility views for every width, theme and engine.
+
+U60 checks mixed ntfy routes, disabled and missing drives, muted pressure alerts, test acceptance, discovery and outage events. A rule shortcut opens the selected drive without saving or sending anything. Test a muted drive alongside a stopped watch. Preserve the shortcut on the active route and withhold Enable on a disabled one until the missing assignment returns or is removed. Distinguish an unavailable reading from a missing ID and a server-side review.
+
+U59 follows a shared drive from ready to selected, scanning, cooldown, revoked and identity review. An active scan has progress and cancellation, never a setup action. Keep the explicit grant and folder calls checked by U51 and U52.
+
+U58 compares the generated reader fragment byte for byte. Test invalid paths, a long paste, duplicates, overlaps in both directions, denied clipboard access and draft disposal on cancel and changed inventory. Reject unexpected requests and stored paths. Check the transition from no shares to each disabled reader option with a draft open. Clear both fields, hide the generator, retain setup guidance and check access again after recovery.
+
+U57 compares a small shared-folder result with a large drive, a partial selection, 100 groups, stale capacity and an empty report. Show a distribution only when at least two groups have allocated bytes.
+
+U56 opens a muted, critical drive, reviews limits and cancels without saving. Check free bytes, inode pressure, the latched warning boundary, recovery and the selected drive. Keep U18 and F06, F08 and F09 as independent regression tests for the underlying safeguards.
+
 The full verification workflow runs the fixed, discovery and shared-storage idle checks concurrently in separate temporary directories. Wait for all three and fail the run if any one fails. Include the discovery fuzz target and validate the local Portainer stack alongside the ordinary Compose files.
 
 ## D41 · Release installation profiles
@@ -35,7 +49,7 @@ Require `TestS76PairDirectory` and all seven subcases under coverage and race an
 | ID | Required result |
 | --- | --- |
 | U55 | At 320 pixels with touch and reduced motion, delay a setup file read. Enter a manual code, clear it and finish the read. The field stays empty. Expand the console instructions without sending data. Verify a single primary action, access-only and offline guidance, keyboard selection, long names, a fourth eligible drive, paused and ignored entries, focus across polls, reconnect, removal and session expiry. Lose the reply to **Decide later** and require exactly one server save with no automatic retry. No unexpected requests or automatic choices. |
-| D43 | Compare the local quick start and the generated README, Hub page and stack for sample candidate and stable versions. Require one visible complete stack, two identical pins, exact commands, read-only grants, setup file and console fallback, port and prerequisites. Verify versioned images, links, upgrade path, manual downloads and collapsed alternatives. Reject missing assets, stale links, extra blocks, changed ports, weak permissions or missing ownership steps. Keep D05, D41 and D42. |
+| D43 | Compare the local quick start and the generated README, Hub page and stack for sample candidate and stable versions. Require one visible complete stack, two identical pins, exact commands, read-only grants, setup file and console fallback, port and prerequisites. Verify versioned images, links, upgrade path, manual downloads and collapsed alternatives. Reject missing assets, stale links, extra blocks, changed ports, weak permissions or missing ownership steps. Compare the current candidate stack with its guide link and check that public installation pages retain the earlier stable image. Keep D05, D41 and D42. |
 
 Require U55 once, `test_one_paste` and `test_quickstart_drift`. After publication check `test_public_quick_start` against the pinned two-service stack and `test_legacy_quick_start` against the frozen manual installer. The repository’s root `compose.yaml` retains the fixed-path profile for existing projects. Verify its image tag matches both services in the public stack. Retain all previous cases. At both widths in each theme check the additional console, unavailable reader, permission-only and empty discovery views for 84 per combination. Run all three engines with axe. Check keyboard, touch, zoom, stale saves and session changes. Record manual screen-reader and device checks separately. Repeat with a new mount while the site is closed, then a populated upgrade in a separate stack.
 

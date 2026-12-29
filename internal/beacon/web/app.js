@@ -120,6 +120,7 @@ function notice(msg) {
 const pendingKey = "beacon.signoutPending";
 const superseded = new Error("Request superseded");
 function signedOut(setup = false, locked = false, pairing = "") {
+  closeSharing(false);
   // Retire outstanding dashboard reads before clearing private DOM and state.
   sequence++;
   closeFolderPicker(false);
@@ -290,6 +291,7 @@ async function refresh(force = false) {
     if (seq !== sequence) return;
     if (data) {
       pendingFile = null;
+      closeSharing(false);
       closeFolderPicker(false);
       updateDriveDialog(true);
       if (welcomeDraft) return welcomeControls(true);
@@ -314,6 +316,8 @@ function announce(selector, message) {
   if (region.textContent !== message) region.textContent = message;
 }
 function render(keepEditor = false) {
+  if (shareDraft && (selected !== shareDraft.id || data.Management?.Revision !== shareDraft.revision ||
+      !canGuideSharing(vol()))) closeSharing(false);
   const focus = document.activeElement;
   const focusKey = ["action", "id", "page"].find((key) => focus.dataset[key]);
   const disclosure = focus.matches("summary") && focus.parentElement.id;
@@ -433,7 +437,7 @@ function discoveryPanel() {
     ${d.Unavailable && d.Host ? '<p class="note">Check that the storage reader is running in Portainer. DiskBeacon will retry automatically.</p>' : ""}
     ${d.Unavailable ? `<p class="note">${previous ? "Showing the last successful check. These locations may have changed." : "Couldn’t read the list of mounts. Try refreshing in a moment."}</p>` : ""}
     ${rows.length ? `<ul aria-label="Unmonitored storage">${rows.join("")}</ul>` : ""}
-    ${d.Limited ? '<p class="note">Some locations are hidden. The list shows up to 64 unambiguous names.</p>' : ""}
+    ${d.Limited ? '<p class="note">Some locations are hidden. Only 64 unambiguous names can be listed. If a drive is missing, check its mount and shared folders, then refresh.</p>' : ""}
     <div class="spread"><small>${previous ? "Checked " + stamp(d.Checked) : "No confirmed reading"}</small>
     <button class="secondary" data-action="discover" aria-disabled="${d.Checking}">${icon("refresh")}Refresh</button></div>
     <details id="discovery-help"><summary>Which drives appear here?</summary>
@@ -602,7 +606,9 @@ function chart(v) {
     const empty = days > 7 && data.Trend?.ID !== v.ID
       ? (historyView.loading ? "Loading history…" : "Longer history unavailable.")
       : "No saved readings in this range.";
-    body = `<p class="meta">${first ? readingText(first) : empty}</p>`;
+    const hint = first ? "The graph starts with a second saved reading." :
+      days <= 7 && !data.Degraded ? "Only changes are saved. Try a longer range." : "";
+    body = `<p class="meta">${first ? readingText(first) : empty}</p>${hint ? `<p>${hint}</p>` : ""}`;
   } else {
     const lo = Math.min(...points.map(p => p.free)), hi = Math.max(...points.map(p => p.free));
     const span = last.time - first.time;
@@ -725,9 +731,27 @@ function explorer(v, s) {
   };
   return f => draw(f, "");
 }
+// The server decides whether the drive is safe. Rounded values are for display only.
+function freeLimit(v, name) {
+  const n = v.Rules[name];
+  return v.Rules.Unit === "%" && v.Total ? `${size(v.Total * n / 100)} (${n}%)` : limit(v, n);
+}
+function pressureMessage(v) {
+  const inode = v.Inodes > 0 && v.FreeInodes * 100 <= v.Inodes * 5;
+  const cause = v.Reason === "Very few free inodes"
+    ? "Free inodes reached the 2% critical limit."
+    : v.Reason === "Below recovery limit" ? "The drive is still below its safety margin."
+    : `The critical limit is ${freeLimit(v, "Critical")}.`;
+  const remaining = inode ? ` · ${v.FreeInodes.toLocaleString()} free inodes` : "";
+  const needed = inode ? " and free inodes above 5%" : "";
+  return `Scanning is paused. ${size(v.Available)} available${remaining}. ${cause} To scan again, clear the warning limits with free space above ${freeLimit(v, "Warning")}${needed}.`;
+}
+function reviewLimits(v) {
+  return v.State === "Critical" && !data.Degraded && !data.Readonly
+    ? `<div class="actions">${btn("review-limits", "Review limits")}</div>` : "";
+}
 function scanPause(v) {
-  if (v.State === "Critical")
-    return "Scanning is paused to protect this drive. Wait for free space and available inodes to rise above their warning limits.";
+  if (v.State === "Critical") return pressureMessage(v);
   if (unavailable(v)) return "Wait for a current drive reading before scanning.";
   if (data.Degraded) return "Scanning is paused until DiskBeacon can save settings again.";
   if (data.Scanning && data.Scanning !== v.ID) return "Wait for the other scan to finish.";
@@ -751,6 +775,82 @@ function scanReason(row) {
   }
 }
 
+// An add-only snippet for the standard Portainer stack. Never submit host
+// paths, request them from the reader or infer grants from browser input.
+const shareDialog = $("#share-dialog");
+let shareDraft = null;
+function canGuideSharing(v) {
+  const row = v && data.Management?.Rows?.find(r => r.ID === v.ID);
+  // Only a missing share can be fixed by adding a bind. Other blocks need
+  // attention first, even if a previous reading allowed inspection.
+  return page === "overview" && v?.Managed && !data.Scanning && data.Discovery?.Host && !data.Discovery.Offline &&
+    !data.Discovery.Unavailable && !data.Readonly && !data.Degraded && !unavailable(v) &&
+    row?.Mode === "watch" && (row.System || row.Relative === "System drive") &&
+    (row.ScanBlock ? row.ScanBlock === "missing" : row.CanInspect);
+}
+function sharingAction(v) {
+  return canGuideSharing(v) ? btn("more-shares", "Include more folders", "", "link") : "";
+}
+function readerEntries(text) {
+  // Reject the whole paste. Truncating it could expose a parent directory.
+  if (text.length > 1448) throw Error("Use at most eight paths of up to 180 characters.");
+  const added = text.split("\n").filter(p => p.trim());
+  if (added.length > 8) throw Error("Use up to eight extra locations.");
+  const roots = ["/mnt", "/media", "/srv"];
+  const system = /^(bin|boot|dev|etc|home|lib|lib32|lib64|libx32|opt|proc|root|run|sbin|sys|system|tmp|usr|var|snap|reader|inventory|sources)$/i;
+  const sensitive = /^(docker\.sock|docker|containerd|portainer|diskbeacon_state|reader_link|secrets?|credentials?|private|appdata|state|homes?|configs?|(docker-)?compose\.ya?ml)$/i;
+  for (const p of added) {
+    const parts = p.slice(1).split("/");
+    if (!p.startsWith("/") || p.length > 180 || system.test(parts[0]) ||
+        parts.some(s => !/^[a-zA-Z0-9_][a-zA-Z0-9 _.-]*$/.test(s) || s.trim() !== s || sensitive.test(s)))
+      throw Error("Use a full data path such as /Library. Avoid system or private folders, special characters and trailing slashes.");
+    if (roots.some(root => p === root || p.startsWith(root + "/") || root.startsWith(p + "/")))
+      throw Error("These folders overlap each other or a standard share. Use Choose folders for an existing share.");
+    roots.push(p);
+  }
+  return added.map(p => `      - type: bind
+        source: "${p}"
+        target: "/sources${p}"
+        read_only: true
+        bind:
+          create_host_path: false`).join("\n");
+}
+function closeSharing(focus = true) {
+  if (!shareDraft) return;
+  shareDraft = null;
+  shareDialog.close();
+  $("#share-paths").value = "";
+  $("#share-paths").removeAttribute("aria-invalid");
+  $("#share-yaml").value = "";
+  $("#share-result").hidden = true;
+  $("#share-error").textContent = $("#share-status").textContent = "";
+  if (focus) $('[data-action="more-shares"]')?.focus();
+}
+shareDialog.oncancel = e => { e.preventDefault(); closeSharing(); };
+$("#share-done").onclick = () => closeSharing();
+$("#share-paths").oninput = e => {
+  let yaml = "", error = "";
+  try { yaml = readerEntries(e.target.value); } catch (err) { error = err.message; }
+  e.target.setAttribute("aria-invalid", String(!!error));
+  $("#share-error").textContent = error;
+  $("#share-status").textContent = "";
+  $("#share-yaml").value = yaml;
+  $("#share-result").hidden = !yaml;
+};
+$("#share-copy").onclick = async () => {
+  const draft = shareDraft, output = $("#share-yaml"), value = output.value;
+  if (!draft || !value) return;
+  try {
+    await navigator.clipboard.writeText(value);
+    if (shareDraft === draft && value === output.value) announce("#share-status", "Copied.");
+  } catch {
+    if (shareDraft !== draft || value !== output.value) return;
+    output.focus();
+    output.select();
+    announce("#share-status", "Use Copy on the selected text.");
+  }
+};
+
 function scanAccess(v, row) {
   let message, control = "";
   if (data.Readonly) message = "Scanning is unavailable in read-only mode.";
@@ -765,14 +865,32 @@ function scanAccess(v, row) {
       control = `<details id="scan-sharing"><summary>Show sharing instructions</summary>
         <p>Use the standard stack with its read-only reader. It shares /mnt, /media and /srv where accessible. Keep private folders outside these shares.</p>
         <p>In Portainer, check that the reader has <code>-folder-insights</code> and, for the system drive, <code>-system-folders</code>. Give the reader read access only to the folders you intend to share. Adding a different host location requires a stack update. Never share the host root.</p></details>`;
-  } else if (scanPause(v)) message = scanPause(v);
+  } else if (scanPause(v)) {
+    message = scanPause(v);
+    control = reviewLimits(v);
+  }
   else {
     message = row.System
       ? "See large files and folders in shared locations on this drive. Other system files stay private."
       : "Find large files across this drive or choose folders. Only file metadata is read.";
-    control = `<small>Scans run only when you ask.</small><div class="actions">${btn("allow-scans", "Allow scans", "folder", "primary")}</div>`;
+    control = `<small>Allow access first, then choose what to scan.</small><div class="actions">${btn("allow-scans", "Allow scans", "folder", "primary")}</div>`;
   }
-  return `<section class="card stack"><h2>What’s using space?</h2><p>${esc(message)}</p>${control}</section>`;
+  return `<section class="card stack"><h2>What’s using space?</h2><p>${esc(message)}</p>${control}${sharingAction(v)}</section>`;
+}
+
+function scanSummary(v, s, rows) {
+  // Only top-level groups are disjoint. A report can be partial, capped,
+  // older than the capacity reading or contain shared extents.
+  const bytes = rows.reduce((total, f) => total + f.Bytes, 0);
+  const drive = unavailable(v) ? "" : ` · ${size(v.Used)} used now on drive`;
+  const scope = s.Scope === "All shared system folders" ? " · shared folders only" : "";
+  const label = rows.length === 100 ? " in 100 groups" : " in listed groups";
+  const total = rows.length ? `${size(bytes)} reported${label}` : "No groups reported";
+  const parts = rows.filter(f => f.Bytes > 0);
+  const bar = parts.length > 1
+    ? `<div aria-hidden="true" class="bands">${parts.map(f => `<span style="flex:${f.Bytes};background:${f.color}"></span>`).join("")}</div>`
+    : "";
+  return `<div id="scan-summary"><p>${total}${scope}${drive}</p>${bar}</div>`;
 }
 
 function folders(v, action = "") {
@@ -784,14 +902,21 @@ function folders(v, action = "") {
     btn("pick-folders", "Choose folders") : "";
   const all = pick && rowInfo.Selected ? `<details id="scan-everything"><summary>${system ? "All shared folders" : "Whole drive"}</summary>
     <p>This scan replaces your saved selection.</p>${btn("scan-all", system ? "Scan all shared" : "Scan whole drive", "scan")}</details>` : "";
-  const controls = action || pick ? `<div class="actions scan-actions">${action}${pick}</div>${all}` : "";
+  const controls = action || pick ? `<div class="actions scan-actions">${action}${pick}</div>${all}` : reviewLimits(v);
   const coverage = v.Managed
-    ? `<details id="scan-coverage"><summary>What’s included?</summary><p>${system ? "Only folders shared with the reader on the system drive are included. Other system files stay private." : "Scan the shared drive or choose folders within it."} Capacity includes the entire filesystem and reserved space. Scans estimate space allocated to files, skip links to other locations, other mounts and private or unreadable entries, and count hard links once. Totals can differ.</p></details>`
+    ? `${sharingAction(v)}<details id="scan-coverage"><summary>What’s included?</summary><p>${system ? "Only folders shared with the reader on the system drive are included. Other system files stay private. Use Choose folders to see eligible shares." : "Scan the shared drive or choose folders within it."} Capacity includes the entire filesystem and reserved space. Scans estimate space allocated to files, skip links to other locations, other mounts and private or unreadable entries, and count hard links once. Totals can differ.</p></details>`
     : "";
-  const help = system ? "Check all shared system folders or choose a few. Only file metadata is read." :
-    "Scan on demand to find the largest folders. Only file metadata is read.";
-  if (!s || data.Scanning === v.ID)
-    return `<section class="card stack"><h2>What’s using space?</h2><p role="status">${data.Scanning === v.ID ? `Scanning folders… ${data.ScanEntries ? data.ScanEntries.toLocaleString() + " entries checked. " : ""}Capacity checks continue during the scan.` : paused || help}</p>${controls}${coverage}</section>`;
+  if (!s || data.Scanning === v.ID) {
+    const saved = rowInfo?.Selected;
+    const scope = saved ? `${saved} saved ${saved === 1 ? "folder" : "folders"}`
+      : system ? "shared folders on this drive" : "the monitored location";
+    const progress = data.ScanEntries ? data.ScanEntries.toLocaleString() + " entries checked. " : "";
+    const message = data.Scanning === v.ID
+      ? `Scanning folders… ${progress}Capacity checks continue during the scan.`
+      : paused || `Ready to scan ${scope}. Scans run only when you ask and read file metadata only.`;
+    const previous = s ? `<small>Last report · ${stamp(s.At)}${s.Partial ? " · Incomplete" : ""}</small>` : "";
+    return `<section class="card stack"><h2>What’s using space?</h2><p role="status">${esc(message)}</p>${previous}${controls}${coverage}</section>`;
+  }
   const colors = ["#4a85df", "#9576da", "#0bb89d", "#eeae4d", "#d17485", "#798ea2"];
   const rows = (s.Folders || []).filter((f) => !s.Partial || f.Bytes > 0).map((f, i) => ({ ...f, index: i, color: colors[i % colors.length] }));
   if (sortGrowth)
@@ -805,10 +930,10 @@ function folders(v, action = "") {
  ${paused ? `<p class="note">${paused}</p>` : ""}
  ${s.Scope ? `<small>${esc(s.Scope)} · Metadata only</small>` : ""}
  ${s.Partial ? `<p class="note">Scan incomplete · ${s.Skipped} skipped. ${esc(s.Message || "Some items may be private, unreadable or on another mount.")}</p>` : ""}
+ ${scanSummary(v, s, rows)}
  ${
    rows.length
-     ? `<div class="bands">${rows.map((f) => `<span style="flex:${f.Bytes};background:${f.color}"></span>`).join("")}</div>
- <div><div class="folder muted"><span>Folder</span>${btn("size", "Size" + (!sortGrowth ? " ↓" : ""), "", "link", !sortGrowth)}${btn("growth", "Change" + (sortGrowth ? " ↓" : ""), "", "link", sortGrowth)}</div>
+     ? `<div><div class="folder muted"><span>Folder</span>${btn("size", "Size" + (!sortGrowth ? " ↓" : ""), "", "link", !sortGrowth)}${btn("growth", "Change" + (sortGrowth ? " ↓" : ""), "", "link", sortGrowth)}</div>
  ${rows.slice(0, 6).map(row).join("")}${rows.length > 6 ? `<details id="more"><summary>Show ${rows.length - 6} more</summary>${rows.slice(6).map(row).join("")}</details>` : ""}</div>`
      : s.Partial
        ? "<p>Some locations could not be checked. The last complete scan is kept for comparison.</p>"
@@ -841,21 +966,34 @@ function rules(v) {
  <h2><bdi>${esc(v.Name)}</bdi></h2>
  ${warningSwitch(v)}
  <div id="quiet-info" ${v.WarningsOff ? "" : "hidden"}>
- <p>Keep tracking space and history without low-space or inode alerts. Drive outages stay visible.${v.Managed ? "" : " Saved limits still protect scans and downloads."}</p>
+ <p>Keep tracking space and history without low-space or inode alerts. Drive outages stay visible. Saved limits still protect scans${v.Managed ? "" : " and downloads"}.</p>
  <button type="button" class="link" id="show-limits" aria-controls="rule-fields">Edit limits and timing</button></div>
  <fieldset id="rule-fields" class="stack" aria-label="Warning limits" ${v.WarningsOff ? "disabled hidden" : ""}>
  <label>Unit<select name="Unit"><option ${r.Unit === "%" ? "selected" : ""}>%</option><option ${r.Unit === "GB" ? "selected" : ""}>GB</option></select></label>
  <div class="fields">${field("Critical", "Critical", 1, Number.MAX_SAFE_INTEGER)}${field("Warning", "Warning", 1, Number.MAX_SAFE_INTEGER)}${field("Recovery", "Recovery", 1, Number.MAX_SAFE_INTEGER)}</div>
+ <small id="limit-preview" aria-live="polite"></small>
  <div class="fields two">${field("Interval", "Check every (seconds)", 5)}${field("Dwell", "Recovery wait (seconds)")}</div>
  <details id="limits-guide"><summary>How do limits work?</summary>
+ ${v.Total >= 1e12 && !unavailable(v) ? '<p>Example for a large drive in GB · 10 critical, 15 warning, 20 recovery. Allow enough room for your workload.</p>' : ""}
  <p>Warnings start at or below your limits. Recovery needs continuous readings at or above the recovery limit. Low inode counts can also trigger a warning.</p>
- <p>Changing units keeps the numbers you entered.${v.Managed ? "" : " Saved limits also apply to scans and download protection."}</p></details>
+ <p>Changing units keeps the numbers you entered. Saved limits apply to scans${v.Managed ? "" : " and download protection"}. Scans stop at critical, including 2% free inodes. After that, available space must exceed the warning limit and free inodes must exceed 5% when measured.</p></details>
  </fieldset>
  <p class="error" role="alert"></p>
  <div id="rules-conflict" hidden><p>Rules changed elsewhere. Reload to review the saved settings and discard this draft.</p>${btn("rules", "Reload rules")}</div>
  <div class="actions"><button class="primary">Save rules</button>${btn("overview", "Cancel")}</div></form>`;
 }
 
+function previewLimits(form, v) {
+  const keys = ["Critical", "Warning", "Recovery"];
+  const values = keys.map(k => form.elements[k].valueAsNumber);
+  const valid = form.elements.Unit.value === "%" && v.Total && !unavailable(v) && rulesCurrent(form, v) &&
+    values.every((n, i) => Number.isInteger(n) && n > (values[i-1] || 0) && n <= 100);
+  const approx = values.map((n, i) => {
+    const gb = v.Total * n / 1e11;
+    return keys[i] + " " + (gb < 0.01 ? "<0.01" : gb.toLocaleString(undefined, {maximumFractionDigits:2})) + " GB";
+  });
+  announce("#limit-preview", valid ? "Approx. " + approx.join(" · ") : "");
+}
 function rulesCurrent(form, v) {
   return form.dataset.drive === v.ID && form.dataset.revision === (v.RulesRevision || "");
 }
@@ -863,6 +1001,7 @@ function checkDraft(v) {
   const form = $("#rules");
   if (!form) return;
   const stale = !rulesCurrent(form, v);
+  previewLimits(form, v);
   $("#rules-conflict").hidden = !stale;
   form.querySelector(".primary").disabled = stale || data.Degraded;
 }
@@ -1120,19 +1259,32 @@ function nextTopicName() {
 }
 
 function topicCard(t) {
-  const drives = (t.Drives || []).map(id => data.Volumes.find(v => v.ID === id)?.Name || "Drive unavailable");
+  const targets = (t.Drives || []).map(id => data.Volumes.find(v => v.ID === id));
+  const drives = targets.map(v => v?.Name || "Missing drive");
   const events = t.Events.map(key => key === "NewStorage" ? "New storage detected" : eventNames[key]);
-  const status = t.Disabled ? "Disabled" : t.Review ? "Review needed" : "Enabled";
+  const pressure = key => key === "Warning" || key === "Critical";
+  // A stopped watch blocks re-enabling the topic, but the other drives
+  // on an active route still follow their own warning preferences.
+  const missing = targets.some(v => !v);
+  const review = t.Review || missing;
+  const muted = !t.Disabled && !t.Review && t.Events.some(pressure) ? targets.filter(v => v?.WarningsOff) : [];
+  const allMuted = muted.length && muted.length === targets.length && t.Events.every(pressure);
+  const status = t.Disabled ? "Disabled" : review ? "Review needed" :
+    allMuted ? "Low-space alerts off" : muted.length ? "Some alerts off" : "Enabled";
+  const links = muted.map(v => btn("alert-rules:" + t.ID + ":" + v.ID, "Review rules for " + v.Name, "", "link")).join("");
   const recent = t.Status ? `<small>${esc(t.Status)} · ${esc(stamp(t.Last))}</small>` : "";
   return `<section class="card stack topic-card" role="group" aria-labelledby="name-${esc(t.ID)}">
     <div class="spread"><h2 id="name-${esc(t.ID)}">${esc(t.Name)}</h2>${pill(status)}</div>
     <small>ntfy · ${esc(t.Server)} · Topic saved</small>
     <div><b>${esc(drives.join(", ") || "Storage discovery")}</b>
       <p>${esc(events.join(" · "))}</p></div>
+    ${missing ? "<small>Resume monitoring missing drives or edit this topic to remove them.</small>" : ""}
+    ${links ? `<div class="note">${allMuted ? "Tests can still be sent." : "Low-space alerts are off for the drives below."}
+      ${muted.length > 1 ? `<details id="muted-${esc(t.ID)}"><summary>Review ${muted.length} drives</summary>${links}</details>` : links}</div>` : ""}
     ${recent}
     <div class="actions">${btn("topic:edit:"+t.ID,"Edit")}
       ${!t.Review ? btn("topic:probe:"+t.ID,"Send test") : ""}
-      ${!t.Disabled ? btn("topic:disable:"+t.ID,"Disable") : !t.Review ? btn("topic:enable:"+t.ID,"Enable") : ""}</div>
+      ${!t.Disabled ? btn("topic:disable:"+t.ID,"Disable") : !review ? btn("topic:enable:"+t.ID,"Enable") : ""}</div>
   </section>`;
 }
 
@@ -1159,7 +1311,7 @@ async function topicAction(k) {
   await request(connectionPath,post);
   if (action === "disconnect") { editor = choice = null; options = []; }
   await refresh(true);
-  notice(({probe:"Test accepted by the server. Check your device.",disable:"Alerts disabled",enable:"Alerts enabled",disconnect:"Topic removed"})[action]);
+  notice(({probe:"Test accepted by the server. Check your device.",disable:"Alerts disabled",enable:"Topic enabled. Drive rules still apply.",disconnect:"Topic removed"})[action]);
 }
 
 function connectionEditor() {
@@ -2115,7 +2267,7 @@ async function run(fn) {
     await fn();
   } catch (err) {
     if (err === superseded || !$("#signout").hidden) return;
-    const el = $("#entry").hidden ? $(".error") : $("#auth-error");
+    const el = $("#entry").hidden ? $("#panel .error") : $("#auth-error");
     if (el) {
       el.textContent = err.message;
       if (el.classList.contains("error")) {
@@ -2199,6 +2351,9 @@ $("#session").addEventListener("change", (e) => {
     render();
   }
 });
+$("#panel").addEventListener("input", e => {
+  if (e.target.closest("#rule-fields")) previewLimits($("#rules"), vol());
+});
 $("#panel").addEventListener("submit", (e) => {
   e.preventDefault();
   if (e.target.id === "service" && !editor?.Ticket) return run(() => editService("test"));
@@ -2209,8 +2364,15 @@ $("#session").addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b || busy) return;
   const { page: p, id, action: k } = b.dataset;
-  if (b.id === "show-limits") {
-    b.hidden = true;
+  if (k === "more-shares" && canGuideSharing(vol())) {
+    shareDraft = { id: selected, revision: data.Management.Revision };
+    shareDialog.showModal();
+    $("#share-paths").focus();
+    return;
+  }
+  if (b.id === "show-limits" || k === "review-limits") {
+    if (k === "review-limits") navigate("rules");
+    $("#show-limits").hidden = true;
     $("#rule-fields").hidden = $("#rule-fields").disabled = false;
     $("#rules").elements.Unit.focus();
     return;
@@ -2245,6 +2407,18 @@ $("#session").addEventListener("click", (e) => {
     return render();
   }
   if (k === "manage") return openDrives();
+  if (k?.startsWith("alert-rules:")) {
+    // Discovered drives have a web: prefix. Keep the entire opaque ID.
+    const [, topic, ...parts] = k.split(":");
+    const drive = parts.join(":");
+    if (page !== "connections" || data.Readonly || !data.Topics?.some(t => t.ID === topic && t.Drives?.includes(drive)) ||
+        !data.Volumes.some(v => v.ID === drive)) return;
+    selected = drive;
+    sortGrowth = false;
+    navigate("rules");
+    $("#space-warnings").focus();
+    return;
+  }
   if (k === "review-drive") return openDrives(vol()?.ID);
   if (k === "server-settings") return run(openServerSettings);
   if (p) return navigate(p);

@@ -90,6 +90,7 @@ button:hover:not(:disabled) {
   background: var(--hover);
 }
 button:focus-visible,
+textarea:focus-visible,
 summary:focus-visible,
 input:focus-visible,
 select:focus-visible,
@@ -195,6 +196,7 @@ nav button[aria-current]:after {
   width: 16px;
   height: 16px;
 }
+#share-dialog,
 #folder-dialog,
 #drive-dialog {
   width: min(460px, calc(100% - 24px));
@@ -222,6 +224,7 @@ nav button[aria-current]:after {
     scroll-padding-block: 8px;
   }
 }
+#share-dialog::backdrop,
 #folder-dialog::backdrop,
 #drive-dialog::backdrop {
   background: #041527a8;
@@ -845,6 +848,7 @@ a,
   border-radius: 3px;
 }
 .bands {
+  margin-top: 8px;
   height: 14px;
   display: flex;
   gap: 2px;
@@ -950,6 +954,7 @@ label {
   font-weight: 600;
   color: var(--muted);
 }
+textarea,
 input,
 select {
   width: 100%;
@@ -961,12 +966,20 @@ select {
   color: var(--ink);
   min-height: 44px;
 }
+#share-dialog textarea {
+  display: block;
+  margin-top: 6px;
+  font-family: monospace;
+  resize: vertical;
+}
+#share-dialog :is(#share-error, #share-status):empty { display: none; }
 #rule-fields {
   min-width: 0;
   padding: 0;
   margin: 0;
   border: 0;
 }
+#limit-preview:empty { display: none; }
 #rule-fields .fields:not(.two) {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
@@ -1043,6 +1056,7 @@ select {
   grid-template-columns: 1fr 1fr;
 }
 .error,
+#share-error,
 #auth-error {
   color: var(--red);
   font-weight: 600;

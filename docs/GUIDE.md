@@ -12,6 +12,35 @@ For other layouts, choose the [custom Portainer builder](releases/0.2.1/portaine
 
 **Already installed?** [Upgrade the existing stack](#upgrading-an-earlier-install) to preserve settings and history. Keep your original setup method and volumes.
 
+## Testing 0.2.2-rc.1
+
+For a fresh test on a separate Linux host, [build the local image](#build-a-local-docker-image) and use the [local quick start](quickstart.md) with disposable storage. The public quick start still installs 0.2.1.
+
+Use these downloads only after verifying that `nicxx2/diskbeacon:0.2.2-rc.1` is available for your platform on [Docker Hub](https://hub.docker.com/r/nicxx2/diskbeacon/tags). Choose the [Portainer stack](releases/0.2.2-rc.1/compose.yaml) for a fresh installation. The [custom builder](releases/0.2.2-rc.1/portainer.html), [one-drive example](releases/0.2.2-rc.1/compose.one-drive.yaml) and [two-drive example](releases/0.2.2-rc.1/compose.two-drives.yaml) are alternatives.
+
+**Testing an upgrade from 0.2.1?** Follow the [upgrade guide](#upgrading-an-earlier-install). Disable download protection, stop the stack and back up the state volume, keys and configuration. Keep the existing project, volumes, drive IDs, mounts and setup method. Change both image pins together if using the reader. Verify settings, drive identity, history, scan access and alert routes before re-enabling protection. SQLite stays at schema 2. To roll back, stop the candidate and restore the matching backup, configuration and previous image together.
+
+## Local usability preview
+
+These changes are available in the candidate.
+
+**Why is my scan paused?** Open **What’s using space? → Review limits**. The drive can be monitored silently while its safety limits remain active. For example, 5% of a 2 TB drive is 100 GB. With 46 GB available, the default critical limit has been reached. After a critical reading, available space must rise above the warning limit and free inodes must exceed 5% where measured. A safe drive can scan during the recovery wait. Adjust limits only after checking how much room your work and any protected downloads need. Turning on warnings is optional.
+
+**Why is the scan much smaller than the drive usage?** The bar compares listed groups within a report. A selection, a partial scan or the top 100 groups can cover only part of the drive. The live gauge also reflects other files, filesystem overhead and changes since the report. Reserved space is separate. Sparse files, hard links and shared blocks can make folder estimates differ from other tools.
+
+**Include more folders** helps with the standard two-service Linux stack. If the reader has scans or system folder sharing turned off, open **What’s using space? → Show sharing instructions** first. The standard stack already includes both reader options. After allowing scans, use **Choose folders** to see eligible shares. For a different existing local data folder on the system drive, follow these steps.
+
+1. Make a stopped backup of the existing state and stack configuration. Check the real folder and its parents on the Docker host. Exclude secrets, links, nested mounts, and private or application data. A read-only bind can still expose file contents to the reader.
+2. Select **Include more folders** and enter only the extra host paths. Do not paste credentials or a stack. The guide runs locally in the browser. It checks spelling and common unsafe locations but cannot verify the host or see your complete stack.
+3. Use **Copy entries**. On a browser without clipboard access, copy the selected text manually. In Portainer, edit your existing stack. Append the entries under **reader → volumes**, alongside the read-only storage binds. Check the indentation, existing shares and the limit of eight extras. Keep the original setup, ports and volumes.
+4. Update the stack and review **Manage drives**. Confirm an original drive only with independent evidence. Review scan permission and choose the folders again if needed. Granting access does not start a scan. To undo the change, remove only the added entries and update the same stack.
+
+**What survived an update?** Sign in and open the server name for state volume guidance. Check the actual server name, monitored drives, rules, history and connections. A recognised account alone cannot establish that every setting was restored.
+
+**Will I receive an alert?** Connections identifies muted low-space routes and links to the affected drive. Separate outage and discovery choices still apply. A test is a single explicit message, even on a disabled topic.
+
+**Missing drive on an ntfy topic?** Other monitored drives keep their own alert settings. To re-enable a disabled topic, resume monitoring the missing drive or use **Edit** to remove its assignment and save.
+
 ## Testing 0.2.1-rc.1
 
 For the earlier test build, see the [candidate installer and notes](https://github.com/Nicxx2/diskbeacon/blob/v0.2.1-rc.1/docs/GUIDE.md#testing-021-rc1) and [verification results](EVIDENCE.md#021-release-candidate).
@@ -190,7 +219,7 @@ An interrupted guide resumes after sign-in. Draft names only last while the page
 In **Rules**, choose a drive and set **Low-space warnings**. Choose **Save rules** to apply your changes. Repeat for any other drive. For example, to warn at **15 GB** free, select **GB** and enter **5** for Critical, **15** for Warning and **20** for Recovery. With the default timing, readings are taken every 30 seconds. Recovery requires at least 20 GB free and enough free inodes for five continuous minutes.
 
 - **Off** keeps capacity, the chart and past activity. No new low-space or inode warnings or matching recovery notices are generated. Missing, stale or changed storage still needs attention. A message already in flight can arrive. After you turn warnings back on, the next reading can open one current incident.
-- **Edit limits and timing** is available even with warnings off. A switch alone preserves saved thresholds, scan safeguards, download reserves and recovery waits. Changing actual limits can affect protection. Review edited values before saving. Existing phone notifications require an approved connection and a startup drive.
+- **Edit limits and timing** is available even with warnings off. A switch alone preserves saved thresholds, scan safeguards, download reserves and recovery waits. Changing actual limits can affect protection. Review edited values before saving. For low-space notifications, enable warnings on the drive and select that drive and the relevant events in a saved, enabled ntfy topic. This also works for drives added on the website. A successful test means the server accepted the message. Check your phone separately.
 - **Upgrades** retain configured drives, their warning behaviour and any previously saved limits. A newly selected or replacement drive added on the website starts with warnings off. A stopped drive keeps its choice on resume. Startup drives default to warnings on. No database migration or Compose changes are needed for this preference. Before upgrading, back up stopped state and configuration together. Restore that matching backup for rollback. Older builds do not honour this preference.
 - **Trouble saving?** If another tab changed a rule, choose **Reload rules** to review the saved version. After a lost reply check the current settings before retrying. Wait for a current reading after an outage. If a smaller drive invalidates GB limits, enter lower limits or choose percent after verifying the original storage.
 

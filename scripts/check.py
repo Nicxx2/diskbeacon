@@ -336,7 +336,13 @@ def check_browser_results(browser):
                    "U52 nested choices, saved scans and progress passed",
                    "U53 private topic controls and drive routing passed",
                    "U54 saved client credentials and identity changes passed",
-                   "U55 private setup and guided drive choices passed"):
+                   "U55 private setup and guided drive choices passed",
+                   "U56 scan pressure, muted limits and recovery passed",
+                   "U57 scoped allocation and incomplete reports passed",
+                   "U58 private read-only share instructions passed",
+                   "U59 ready, running and stopped scans passed",
+                   "U60 effective topic routes and rule links passed",
+                   "U61 rule preview, history and returning owners passed"):
         if browser.splitlines().count(result) != 1:
             raise ValueError(f"Missing browser regression evidence for {result}")
 
@@ -358,7 +364,7 @@ def main():
     print(audit, end="")
     for theme in ("light", "dark"):
         for width in (320, 1280):
-            if audit.count(f"{theme} {width} 84 views ") != 1:
+            if audit.count(f"{theme} {width} 88 views ") != 1:
                 raise ValueError(f"Missing accessibility run for {theme} at {width}px")
     if "Accessibility and session checks passed" not in audit:
         raise ValueError("Missing accessibility result")

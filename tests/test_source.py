@@ -225,7 +225,13 @@ print(*[name for _, name in socket.if_nameindex()])
                    "U52 nested choices, saved scans and progress passed",
                    "U53 private topic controls and drive routing passed",
                    "U54 saved client credentials and identity changes passed",
-                   "U55 private setup and guided drive choices passed"]
+                   "U55 private setup and guided drive choices passed",
+                   "U56 scan pressure, muted limits and recovery passed",
+                   "U57 scoped allocation and incomplete reports passed",
+                   "U58 private read-only share instructions passed",
+                   "U59 ready, running and stopped scans passed",
+                   "U60 effective topic routes and rule links passed",
+                   "U61 rule preview, history and returning owners passed"]
         check.check_browser_results("\n".join(results))
         for line in results:
             missing = [other for other in results if other != line]

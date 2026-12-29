@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.2.2-rc.1] - 2026-12-29
+
+- Show the storage amounts that percentage limits represent while editing drive rules.
+- Explain paused scans and let the owner review limits without turning on alerts.
+- Separate reported folder sizes from overall drive usage. Show when scans are ready and help Portainer users add read-only shares to their existing standard stack.
+- Show how to enable reader scans before offering extra folder shares.
+- Keep muted warning links visible when another drive goes missing from an ntfy topic. Offer Enable once all assigned drives are monitored again.
+- Check your settings after an update, even if your account still works. [Testing and upgrade notes](docs/GUIDE.md#testing-022-rc1) cover stopped backups and rollback. SQLite stays at schema 2.
+
 ## [0.2.1] - 2026-12-28
 
 - For a fresh installation, paste the [Portainer stack](docs/releases/0.2.1/compose.yaml) once. Claim the first account with a private file or interactive console code. Choose drives and optional warnings in the browser. Review the shared folders and use a trusted network.

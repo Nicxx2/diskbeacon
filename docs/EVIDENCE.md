@@ -2,6 +2,14 @@
 
 The original checkpoints used Linux AMD64 with Go 1.26.12, Python 3.12 and Chromium through Playwright 1.62.0. Client tests used isolated simulations or disposable real clients with synthetic data. Application details in [README](../README.md) and test IDs in [TESTING](TESTING.md).
 
+## 0.2.2 local usability review
+
+The unchanged 0.2.1 baseline passed the local checker. The [U56–U61 browser cases](TESTING.md#022-usability-checks) passed against synthetic drive readings, scoped reports, private folder drafts and simulated notification routes. A separate form check found a hidden dialog receiving a rules error. Panel errors now target the active form and the regression test checks visibility and focus.
+
+The website can prepare extra reader entries, but only an operator updating the stack can share additional host folders. No scan permission, server threshold, database format or image pin changed. These local checks do not qualify a release.
+
+Follow-up browser checks reproduced two gaps. The folder guide remained available with reader scans disabled and a missing drive hid another drive’s muted warning link. The corrected U58 and U60 cases passed with synthetic data, including clearing open drafts, restoring access and withholding Enable on incomplete routes.
+
 ## 0.2.1 release
 
 [Release verification](https://github.com/Nicxx2/diskbeacon/actions/runs/52302413806) passed for [v0.2.1](https://github.com/Nicxx2/diskbeacon/tree/v0.2.1) at `e7f4f4c2a5c794d7d215e9959e5a3300f0cdbcd7`. The two independent public pulls passed before promotion. On 2026-12-28 both `0.2.1` and `latest` matched the verified index and the two platform manifests. The `0.2.0` tag retained its [earlier digest](#020-release).

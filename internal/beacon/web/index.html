@@ -9,6 +9,29 @@
     <script src="/app.js" defer></script>
   </head>
   <body>
+    <dialog class="card" id="share-dialog" aria-labelledby="share-title">
+      <div class="stack">
+        <div class="spread">
+          <h2 id="share-title">Include more folders</h2>
+          <button type="button" class="link" id="share-done">Done</button>
+        </div>
+        <p>Use Choose folders for existing shares. The standard reader already has /mnt, /media and /srv.</p>
+        <label>Extra host folders, one per line
+          <textarea id="share-paths" rows="3" placeholder="/Library" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="share-help share-error"></textarea>
+        </label>
+        <small id="share-help">Use existing data folders only. Check for links, private files and other shares first. Read-only access can expose file contents. Paths stay in this browser.</small>
+        <p role="alert" id="share-error"></p>
+        <div id="share-result" class="stack" hidden>
+          <p>In Portainer, edit your current stack. Add these entries under <b>reader → volumes</b>. Keep the indentation, existing mounts and state volumes.</p>
+          <label>Reader YAML
+            <textarea id="share-yaml" rows="6" wrap="off" readonly spellcheck="false" autocomplete="off"></textarea>
+          </label>
+          <button type="button" class="secondary" id="share-copy">Copy entries</button>
+          <small role="status" id="share-status"></small>
+          <p>Check for overlapping paths and keep at most eight extras in total. Update the stack, then review drive access and allow scans again if asked.</p>
+        </div>
+      </div>
+    </dialog>
     <dialog class="card" id="folder-dialog" aria-labelledby="folder-title" aria-describedby="folder-context">
       <h2 tabindex="-1" id="folder-title">Choose folders</h2>
       <p id="folder-context"></p>
@@ -67,6 +90,11 @@
               dir="auto" aria-describedby="server-hint" autofocus />
           </label>
           <p id="server-hint">Choose a name you’ll recognise on the dashboard and in notifications. Avoid private details.</p>
+          <details id="saved-data">
+            <summary>What survives an update?</summary>
+            <p>Your account, settings and history live in the state directory. In Portainer, keep the same stack and state volume. Recreating a stack can reconnect to that volume.</p>
+            <p>After an update, check your server name, drives, limits and connections. If setup appears unexpectedly, check the volume before creating an account.</p>
+          </details>
           <div id="server-default" hidden>
             <p>Configured name · <bdi></bdi></p>
             <button type="button" id="server-reset">Use configured name</button>

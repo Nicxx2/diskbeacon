@@ -1,6 +1,7 @@
 """U07–U14 and U16. Embedded files and deterministic synthetic API responses."""
 import argparse
 import hashlib
+import re
 from pathlib import Path
 import shutil
 from urllib.parse import urlsplit
@@ -159,13 +160,34 @@ def exercise(browser, theme, width, axe):
           const range = document.createRange();
           range.selectNodeContents(e);
           const lines = Array.from(range.getClientRects()).filter(r=>r.width && r.height);
-          return lines.length>0 && lines.every(r=>[.05,.5,.95].every(x=>
-            document.elementFromPoint(r.x+r.width*x, r.y+r.height/2)===e));
+          const bold = e.matches('#share-result > p:first-child') && e.querySelector('b');
+          return lines.length>0 && lines.every(r=>[.05,.5,.95].every(x=>{
+            const hit = document.elementFromPoint(r.x+r.width*x, r.y+r.height/2);
+            return hit===e || (bold && hit===bold);
+          }));
         }"""), selector+" obscured or unknown surface")
         surface = "#" + field.evaluate("e => e.closest('dialog[open]').id")
-        verify(surface in ("#drive-dialog", "#server-dialog", "#folder-dialog"), "unknown dialog")
+        verify(surface in ("#drive-dialog", "#server-dialog", "#folder-dialog", "#share-dialog"), "unknown dialog")
         ratio = contrast(rgb(selector, "color"), rgb(surface, "backgroundColor"))
         verify(ratio >= 4.5, selector+" text contrast "+str(ratio))
+
+    def check_share_field(selector):
+        # Textareas render their value outside the document text nodes.
+        # Measure their own opaque surface, including the read-only output.
+        field = page.locator(selector)
+        verify(field.evaluate("""e => {
+          e.scrollIntoView({block:'center',behavior:'instant'});
+          if (!e.closest('#share-dialog:modal') || !e.value) return false;
+          const style = getComputedStyle(e), r = e.getBoundingClientRect();
+          for (let p=e; p; p=p.parentElement) {
+            const s=getComputedStyle(p);
+            if (s.opacity!=='1' || s.filter!=='none' || s.backgroundImage!=='none') return false;
+          }
+          return style.color.startsWith('rgb(') && style.backgroundColor.startsWith('rgb(')
+            && r.width>0 && r.height>0 && [.1,.5,.9].every(y=>[.1,.5,.9].every(x=>
+              document.elementFromPoint(r.x+r.width*x,r.y+r.height*y)===e));
+        }"""), selector+" obscured or unknown surface")
+        verify(contrast(rgb(selector, "color"), rgb(selector, "backgroundColor")) >= 4.5, selector+" text contrast")
 
     def check_scrolled_contrast(selector):
         # A long picker scrolls below its fixed header. A clipped line
@@ -209,8 +231,22 @@ def exercise(browser, theme, width, axe):
             measured.append("#folder-context")
         if view == "focused original drive":
             measured.extend(("#drive-hint", ".drive-edit > p"))
+        fields = []
+        if view == "returning owner":
+            measured.extend(("#server-hint", "#saved-data > p:nth-child(2)", "#saved-data > p:nth-child(3)"))
+        if view in ("unsafe extra share", "read-only entries"):
+            fields.append("#share-paths")
+            measured.extend(("#share-dialog > .stack > p:nth-child(2)", "#share-help"))
+            if view == "unsafe extra share":
+                measured.append("#share-error")
+            else:
+                fields.append("#share-yaml")
+                measured.extend(("#share-result > p:nth-child(1)", "#share-result > p:nth-child(1) > b",
+                                 "#share-result > p:nth-child(5)"))
+        for selector in fields:
+            check_share_field(selector)
         for selector in measured:
-            if view in ("host access", "explicit folder access"):
+            if fields or view in ("host access", "explicit folder access", "returning owner"):
                 page.locator(selector).evaluate("e => e.scrollIntoView({block:'center',behavior:'instant'})")
             check_dialog_text(selector)
         if not axe:
@@ -232,6 +268,13 @@ def exercise(browser, theme, width, axe):
             # overlapping. Only that specific incomplete result has a separate
             # measurement. All violations and other unknowns still fail.
             if rule == "color-contrast" and len(targets) == 1 and targets[0] in measured and reasons == ["elmPartiallyObscuring"]:
+                continue
+            if rule == "color-contrast" and len(targets) == 1 and reasons == ["elmPartiallyObscuring"] and fields:
+                # The engine may shorten an unambiguous selector for the bold label.
+                if page.locator(targets[0]).count() == 1 and page.locator(targets[0]).evaluate(
+                        "e => e.matches('#share-result > p:first-child > b')") and view == "read-only entries":
+                    continue
+            if rule == "color-contrast" and len(targets) == 1 and targets[0] in fields and reasons == ["elmPartiallyObscured"]:
                 continue
             if (rule == "color-contrast" and len(targets) == 1 and reasons == ["elmPartiallyObscured"]
                     and check_scrolled_contrast(targets[0])):
@@ -511,6 +554,24 @@ def exercise(browser, theme, width, axe):
     d["Management"]=dict(Revision="f"*64,Rows=[dict(ID=d["Volumes"][0]["ID"],System=True,CanInspect=True,Insights=True,Mode="watch")])
     poll()
     check("shared system folders")
+    d["Discovery"] = dict(Items=[], Host=True, Offline=False, Unavailable=False, Checking=False, Checked=locations["Checked"])
+    poll()
+    click("Include more folders")
+    paths = page.locator("#share-paths")
+    expect(paths).to_be_focused()
+    paths.fill("/var")
+    expect(page.locator("#share-error")).not_to_be_empty()
+    check("unsafe extra share")
+    paths.fill("/Library One")
+    poll()
+    expect(page.locator("#share-yaml")).to_have_value(re.compile("read_only: true"))
+    verify(page.locator("#share-dialog").evaluate("e => e.scrollWidth <= e.clientWidth"), "share dialog overflow")
+    check("read-only entries")
+    page.keyboard.press("Escape")
+    expect(paths).to_have_value("")
+    expect(page.locator("[data-action=more-shares]")).to_be_focused()
+    d.pop("Discovery")
+    poll()
     current = d["Management"]["Rows"][0]
     v = d["Volumes"][0]
     state = v["State"]
@@ -584,6 +645,10 @@ def exercise(browser, theme, width, axe):
     expect(field).to_be_focused()
     expect(field).to_have_value("An unsaved draft")
     check("server settings")
+    page.locator("#saved-data summary").press("Enter")
+    check("returning owner")
+    page.locator("#saved-data summary").press("Enter")
+    field.focus()
     auth = "unavailable"
     poll()
     expect(page.locator("#server-save")).to_be_disabled()
@@ -691,6 +756,7 @@ def exercise(browser, theme, width, axe):
     expect(critical).to_have_value("7")
     click("Save rules")
     expect(page.locator(".error")).to_contain_text("ascending")
+    expect(page.locator("#share-error")).to_be_empty()
     verify(page.locator(".error").evaluate("e => document.activeElement===e"), "rules error not focused")
     check("rules error")
     d["Volumes"].pop(0)
@@ -736,6 +802,12 @@ def exercise(browser, theme, width, axe):
     poll()
     expect(page.locator(".topic-card")).to_have_count(2)
     check("topic cards")
+    d["Volumes"][0]["WarningsOff"]=True
+    poll()
+    expect(page.locator(".topic-card").first).to_contain_text("Low-space alerts off")
+    check("muted topic")
+    d["Volumes"][0].pop("WarningsOff")
+    poll()
     page.locator(".topic-card").first.get_by_role("button",name="Edit",exact=True).focus()
     page.keyboard.press("Enter")
     expect(page.locator("#service [name=Name]")).to_be_focused()
@@ -933,7 +1005,7 @@ def exercise(browser, theme, width, axe):
     expect(page.locator("#session")).to_be_hidden()
     verify(page.title()=="DiskBeacon", "late poll restored a private title")
     page.close()
-    verify(len(set(states)) == 84 and len(states) == 84, "missing or repeated browser state")
+    verify(len(set(states)) == 88 and len(states) == 88, "missing or repeated browser state")
     verify(not manual.difference({"color-contrast"}), "new rule needs manual assessment")
     print(theme, width, len(states), "views", "manual review", sorted(manual), "issues", issues, flush=True)
     return issues

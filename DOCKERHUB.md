@@ -14,6 +14,8 @@
 
 ## Portainer
 
+> **Candidate source 0.2.2-rc.1** · The stack below installs the verified stable release.
+
 > **Release 0.2.1** · Fresh installations only.
 
 **Already installed?** [Upgrade your existing stack](https://github.com/Nicxx2/diskbeacon/blob/v0.2.1/docs/GUIDE.md#upgrading-an-earlier-install). Stop it and back up the state volume and keys first. Keep the same project, state volume, mounts and drive IDs. Update both image versions together if you use the reader.
@@ -117,8 +119,16 @@ volumes:
 ## On the website
 
 - **Overview** shows space and history. Newly mounted drives under shared folders are checked about every 10 minutes. Use **Refresh** to check sooner.
-- **What’s using space?** lets you allow scans, then scan all eligible folders or choose a few. The system drive covers shared folders only. Network storage supports capacity checks.
-- **Rules** controls low-space warnings per drive. **Connections** is optional. Add ntfy, qBittorrent or SABnzbd when you need them. New clients start in monitor-only mode.
+- **What’s using space?** Choose **Allow scans**, then start a scan or choose folders. The gauge measures the entire drive. System scans cover shared folders only. Network storage supports capacity checks.
+- **Rules** controls warnings for each drive. Scan protection stays on even with warnings off. Review the limits if a scan pauses.
+- **Connections** is optional. For phone alerts, enable warnings and select the drive and events in ntfy. qBittorrent and SABnzbd start in monitor-only mode.
+
+<details>
+<summary>Missing a folder or updating an existing stack?</summary>
+
+The standard reader sees eligible folders under `/mnt`, `/media` and `/srv`. Other locations need an explicit read-only share on the reader. Keep the existing stack and state volume. Never share the host root. If you see the setup page after an update, check the volume before making another account.
+
+</details>
 
 <details>
 <summary>See setup and folder results</summary>
