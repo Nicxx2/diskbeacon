@@ -4,25 +4,25 @@
 
 A local Linux storage dashboard with optional alerts, download estimates and opt-in protection. [Pull the published Docker image](#using-a-published-docker-image) or run a local build.
 
-## DiskBeacon 0.2.1
+## DiskBeacon 0.2.2
 
-**New installation?** Check [Docker Hub tags](https://hub.docker.com/r/nicxx2/diskbeacon/tags) for `0.2.1` on your platform. On a trusted Linux LAN, open the [0.2.1 Portainer YAML](releases/0.2.1/compose.yaml), copy its full contents and follow [the setup steps](#one-paste-setup). This example opens port 18787 and shares `/mnt`, `/media` and `/srv` read-only with the isolated reader. The website can use only the locations Docker shares.
+**New installation?** Check [Docker Hub tags](https://hub.docker.com/r/nicxx2/diskbeacon/tags) for `0.2.2` on your platform. On a trusted Linux LAN, open the [0.2.2 Portainer YAML](releases/0.2.2/compose.yaml), copy its full contents and follow [the setup steps](#one-paste-setup). This example opens port 18787 and shares `/mnt`, `/media` and `/srv` read-only with the isolated reader. The website can use only the locations Docker shares.
 
-For other layouts, choose the [custom Portainer builder](releases/0.2.1/portainer.html), [one-drive example](releases/0.2.1/compose.one-drive.yaml) or [two-drive example](releases/0.2.1/compose.two-drives.yaml). The custom builder generates its own setup code. Keep that tab open. The manual examples require existing storage paths.
+For other layouts, choose the [custom Portainer builder](releases/0.2.2/portainer.html), [one-drive example](releases/0.2.2/compose.one-drive.yaml) or [two-drive example](releases/0.2.2/compose.two-drives.yaml). The custom builder generates its own setup code. Keep that tab open. The manual examples require existing storage paths.
 
 **Already installed?** [Upgrade the existing stack](#upgrading-an-earlier-install) to preserve settings and history. Keep your original setup method and volumes.
 
+## DiskBeacon 0.2.1
+
+For the previous version, see the [0.2.1 guide](https://github.com/Nicxx2/diskbeacon/blob/v0.2.1/docs/GUIDE.md#diskbeacon-021) and [verified images](EVIDENCE.md#021-release).
+
 ## Testing 0.2.2-rc.1
 
-For a fresh test on a separate Linux host, [build the local image](#build-a-local-docker-image) and use the [local quick start](quickstart.md) with disposable storage. The public quick start still installs 0.2.1.
+See the [candidate installer and upgrade notes](https://github.com/Nicxx2/diskbeacon/blob/v0.2.2-rc.1/docs/GUIDE.md#testing-022-rc1) and [verification results](EVIDENCE.md#022-release-candidate).
 
-Use these downloads only after verifying that `nicxx2/diskbeacon:0.2.2-rc.1` is available for your platform on [Docker Hub](https://hub.docker.com/r/nicxx2/diskbeacon/tags). Choose the [Portainer stack](releases/0.2.2-rc.1/compose.yaml) for a fresh installation. The [custom builder](releases/0.2.2-rc.1/portainer.html), [one-drive example](releases/0.2.2-rc.1/compose.one-drive.yaml) and [two-drive example](releases/0.2.2-rc.1/compose.two-drives.yaml) are alternatives.
+## Scans and alerts in 0.2.2
 
-**Testing an upgrade from 0.2.1?** Follow the [upgrade guide](#upgrading-an-earlier-install). Disable download protection, stop the stack and back up the state volume, keys and configuration. Keep the existing project, volumes, drive IDs, mounts and setup method. Change both image pins together if using the reader. Verify settings, drive identity, history, scan access and alert routes before re-enabling protection. SQLite stays at schema 2. To roll back, stop the candidate and restore the matching backup, configuration and previous image together.
-
-## Local usability preview
-
-These changes are available in the candidate.
+**What do my percentages mean?** In **Drive rules**, enter the critical, warning and recovery percentages. With a current capacity reading, the preview shows each limit in GB. You can cancel without changing the saved rules.
 
 **Why is my scan paused?** Open **What’s using space? → Review limits**. The drive can be monitored silently while its safety limits remain active. For example, 5% of a 2 TB drive is 100 GB. With 46 GB available, the default critical limit has been reached. After a critical reading, available space must rise above the warning limit and free inodes must exceed 5% where measured. A safe drive can scan during the recovery wait. Adjust limits only after checking how much room your work and any protected downloads need. Turning on warnings is optional.
 
@@ -98,12 +98,12 @@ The password check and setup share a limit of eight failed attempts per minute. 
 
 ### One-paste setup
 
-For a fresh standalone Linux Docker stack use the [0.2.1 YAML](releases/0.2.1/compose.yaml) after confirming image availability. For a local source build use the [development quick start](quickstart.md). The 0.2.0 image cannot use the private setup volume.
+For a fresh standalone Linux Docker stack use the [0.2.2 YAML](releases/0.2.2/compose.yaml) after confirming image availability. For a local source build use the [development quick start](quickstart.md). The 0.2.0 image cannot use the private setup volume.
 
 **Trusted LAN only.** Port 18787 publishes plain HTTP on all available interfaces, including IPv6 where enabled. Keep the host off public networks. For a remote machine use `127.0.0.1:18787:8787` with the SSH tunnel below. A proxy changing the scheme or Host can break sign-in. Never disable origin checks.
 
 1. Check that the chosen image is available, port 18787 is free, and `/proc/1/mountinfo`, `/etc/os-release`, `/mnt`, `/media` and `/srv` exist. Empty directories are fine. Only share those trees if the isolated reader may read them. For other layouts use the [custom setup](#nas-and-custom-locations). Missing sources stop deployment before the website opens.
-2. In Portainer choose **Stacks → Add stack → Web editor**. Use a fresh stack name. Paste the complete [0.2.1 stack](releases/0.2.1/compose.yaml) once. Use [compose.quickstart.yaml](../compose.quickstart.yaml) only for a local build. Leave access set to **Administrators** and deploy. Open `http://your-server:18787` on your trusted network.
+2. In Portainer choose **Stacks → Add stack → Web editor**. Use a fresh stack name. Paste the complete [0.2.2 stack](releases/0.2.2/compose.yaml) once. Use [compose.quickstart.yaml](../compose.quickstart.yaml) only for a local build. Leave access set to **Administrators** and deploy. Open `http://your-server:18787` on your trusted network.
 3. In Portainer choose **Volumes → Browse** on the volume ending in `_setup`. Open **private** and download **setup.txt**. In DiskBeacon tap **Use file**, select it, then create the administrator. Delete the download. Keep Portainer, the file and any clipboard copies private. No code appears in the logs.
 4. Name your server. Tap **Choose drives**, select the drives to watch, then tap **Monitor selected**. Review **Low-space warnings** if you want them and select **Open dashboard**. Folder scans need separate permission and an explicit scan.
 
@@ -117,7 +117,7 @@ The file expires 15 minutes after web startup. If it expires or the download is 
 
 #### Scan from Overview
 
-In 0.2.1, the quick-start stack already includes the reader options. Choose a drive and scroll to **What’s using space?**.
+In 0.2.2, the quick-start stack already includes the reader options. Choose a drive and scroll to **What’s using space?**.
 
 1. Choose **Allow scans**. This only saves permission. You can leave a drive on capacity monitoring alone.
 2. Choose **Scan all shared** on the system drive or **Scan whole drive** on a verified local data drive. For a smaller scan, choose **Choose folders**.
@@ -128,7 +128,7 @@ In 0.2.1, the quick-start stack already includes the reader options. Choose a dr
 
 **Next time**, use **Scan selected** to repeat the verified selection, even after restarting the app. **Choose folders** lets you change it. **Clear selection** clears the draft. Scan a new selection to save it, or expand **All shared folders** or **Whole drive** for a broader scan. To remove access, clear the selection and discard results, use **Manage drives → your drive → Turn off scans**. Capacity monitoring continues.
 
-**Missing folder?** Open each level separately. The picker goes five levels deep and lists up to 128 eligible folders per level. You can choose up to 32 folders, fewer for deep selections. If a folder moves, access changes or a filesystem cannot reliably identify it after an edit, check the original storage and choose the folders again. A failed selection never switches to a broader scan.
+**Missing folder?** For folders outside the standard shares, see [Include more folders](#scans-and-alerts-in-022). Inside the picker, open each level separately. The picker goes five levels deep and lists up to 128 eligible folders per level. You can choose up to 32 folders, fewer for deep selections. If a folder moves, access changes or a filesystem cannot reliably identify it after an edit, check the original storage and choose the folders again. A failed selection never switches to a broader scan.
 
 **What’s included?** The capacity gauge measures the filesystem. The reader can inspect metadata only inside its read-only shares. On the system drive the standard stack can cover eligible folders under `/mnt`, `/media` and `/srv`. Files elsewhere on the host stay outside the report. Nested mounts are separate. A third-party download client is unnecessary.
 
@@ -136,7 +136,7 @@ In 0.2.1, the quick-start stack already includes the reader options. Choose a dr
 
 #### After a reader restart
 
-In 0.2.1, leave your stack and state volume in place. The website checks for the reader in the background. Allow a few seconds for the storage list to refresh. **Retry reader** requests a new check if the reader is offline. **Refresh storage** checks for a missing mount or a change in read-only access. Repeated taps share a 15-second cooldown.
+In 0.2.2, leave your stack and state volume in place. The website checks for the reader in the background. Allow a few seconds for the storage list to refresh. **Retry reader** requests a new check if the reader is offline. **Refresh storage** checks for a missing mount or a change in read-only access. Repeated taps share a 15-second cooldown.
 
 An eligible local ext4 or XFS drive can reconnect automatically when only Docker’s bind changes. This requires previously saved evidence and the same host boot, mount, disk generation and filesystem evidence. Older monitors, other filesystems, a host reboot or an unavailable kernel counter may require confirmation. Do not add privileges to get that counter.
 
@@ -155,9 +155,9 @@ For rollback, restore a stopped, matching backup of state and configuration made
 
 **Fresh Linux stack only.** Use standalone Docker, a recent Linux kernel (5.12 or later), recursive read-only binds, openat2 and statx. Avoid Swarm and Docker Desktop. For an existing installation, [back up and upgrade in place](#upgrading-an-earlier-install) first. Do not replace a configured stack with a fresh project.
 
-**For the standard 0.2.1 stack**, follow [one-paste setup](#one-paste-setup). The instructions below are for the optional offline builder.
+**For the standard 0.2.2 stack**, follow [one-paste setup](#one-paste-setup). The instructions below are for the optional offline builder.
 
-- **Docker Hub** · For **0.2.1**, [download the custom setup page](releases/0.2.1/portainer.html) after verifying image availability. For **0.2.0**, [download the setup page](https://github.com/Nicxx2/diskbeacon/raw/v0.2.0/docs/releases/0.2.0/portainer.html) and allow image pulls. Both services use the same version. The 0.1.0 image cannot run this profile.
+- **Docker Hub** · For **0.2.2**, [download the custom setup page](releases/0.2.2/portainer.html) after verifying image availability. For **0.2.0**, [download the setup page](https://github.com/Nicxx2/diskbeacon/raw/v0.2.0/docs/releases/0.2.0/portainer.html) and allow image pulls. Both services use the same version. The 0.1.0 image cannot run this profile.
 - **Offline review** · Import just the matching local image archive for your CPU, or [build the local image](#development) on the endpoint. Use the [local setup page](portainer.html) with `diskbeacon:local` and leave image pulls disabled. Importing another archive with the same name can replace that local tag.
 
 1. Save the matching setup page and open it locally in a modern browser. Keep that tab open. It works offline. If you use a phone on your own secure LAN, choose **On my trusted home network**. This publishes HTTP on all interfaces. Keep it behind a firewall. On a shared network keep the default **On this server or via SSH**. From your computer, use `ssh -N -L 18787:127.0.0.1:18787 user@your-nas` with your own SSH login, then open [the local dashboard](http://127.0.0.1:18787). A proxy that passes HTTPS browser requests to the built-in HTTP listener can cause sign-in to fail. Keep the origin check enabled.
@@ -204,11 +204,11 @@ The reader checks metadata within the selected filesystem, skips symbolic links,
 
 **1. Create your admin account.** Choose the setup method for your stack.
 
-- **0.2.1 quick start** · In Portainer, browse the volume ending in `_setup`. Download `private/setup.txt`, choose **Use file** in DiskBeacon and delete the download after setup. If Browse is unavailable, run `/diskbeacon -pair-code` as `65532:65532` in the web container’s interactive console. This code expires 15 minutes after startup. Restart just the unclaimed web container to get a new code.
+- **0.2.2 quick start** · In Portainer, browse the volume ending in `_setup`. Download `private/setup.txt`, choose **Use file** in DiskBeacon and delete the download after setup. If Browse is unavailable, run `/diskbeacon -pair-code` as `65532:65532` in the web container’s interactive console. This code expires 15 minutes after startup. Restart just the unclaimed web container to get a new code.
 - **Offline builder** · Select **Copy setup code** in the tab where you generated the stack.
 - **Manual setup** · Expand **Where do I find my code?** With the default state directory, run `/diskbeacon -data /data/state -setup-code` in the web container. Use the custom command option because the image has no shell.
 
-**2. Choose a server name and drives.** In 0.2.1, tap **Choose drives**, select the drives to show and tap **Monitor selected**. You can also choose **Decide later** or **Open dashboard**. Drive selections save independently of the name. **Discard name change** keeps the previous name. In 0.2.0 this button says **Skip for now**.
+**2. Choose a server name and drives.** In 0.2.2, tap **Choose drives**, select the drives to show and tap **Monitor selected**. You can also choose **Decide later** or **Open dashboard**. Drive selections save independently of the name. **Discard name change** keeps the previous name. In 0.2.0 this button says **Skip for now**.
 
 **3. Set optional warnings.** Expand **Low-space warnings** to choose individual drives. Each switch saves immediately. You can return to [Rules](#low-space-warnings) or **Overview → Manage drives** later. Phone alerts need [an ntfy connection](#multiple-ntfy-topics). A drive selected on the website can receive alerts.
 
@@ -411,7 +411,7 @@ Use a recent Docker Compose v2 with support for `--wait`, `pull_policy` and `cre
 
 ### One file for one or more drives
 
-For 0.2.1, choose the [one-drive](releases/0.2.1/compose.one-drive.yaml) or [two-drive](releases/0.2.1/compose.two-drives.yaml) example. To use the older image, pick the [one-drive](https://github.com/Nicxx2/diskbeacon/raw/v0.2.0/docs/releases/0.2.0/compose.one-drive.yaml) or [two-drive](https://github.com/Nicxx2/diskbeacon/raw/v0.2.0/docs/releases/0.2.0/compose.two-drives.yaml) example for 0.2.0. Save it as `compose.yaml`. Edit the quoted paths at the top and check that the correct filesystems are mounted. Run `docker compose config -q` and `docker compose up -d --wait`. Get the code with `docker compose exec diskbeacon /diskbeacon -data /data/state -setup-code`. Open `http://127.0.0.1:8787` on the host. Neither download needs a separate settings file. The two-drive file creates settings in a private volume using a network-disabled BusyBox helper. The helper exits after writing the settings. Keep credentials out of the YAML.
+For 0.2.2, choose the [one-drive](releases/0.2.2/compose.one-drive.yaml) or [two-drive](releases/0.2.2/compose.two-drives.yaml) example. To use the older image, pick the [one-drive](https://github.com/Nicxx2/diskbeacon/raw/v0.2.0/docs/releases/0.2.0/compose.one-drive.yaml) or [two-drive](https://github.com/Nicxx2/diskbeacon/raw/v0.2.0/docs/releases/0.2.0/compose.two-drives.yaml) example for 0.2.0. Save it as `compose.yaml`. Edit the quoted paths at the top and check that the correct filesystems are mounted. Run `docker compose config -q` and `docker compose up -d --wait`. Get the code with `docker compose exec diskbeacon /diskbeacon -data /data/state -setup-code`. Open `http://127.0.0.1:8787` on the host. Neither download needs a separate settings file. The two-drive file creates settings in a private volume using a network-disabled BusyBox helper. The helper exits after writing the settings. Keep credentials out of the YAML.
 
 For an existing one-drive quick start, stop and [back up](#backup-and-recovery) the original project before switching files. Retain the same project, named volume, first drive ID `data` and path. Copy any custom display names. For a third drive, duplicate the second path definition, its read-only bind and its inline volume entry. For example, change `x-backup` to `x-media` in the copy and use `&media`, `*media`, `/storage/media` and ID `media` consistently. Use a distinct host path. Separate the inline entries with commas. Keep all existing IDs intact.
 
@@ -457,7 +457,7 @@ With rootless Docker, account for the daemon’s UID mapping when provisioning `
 
 ## Upgrading an earlier install
 
-**Upgrading to 0.2.1 from 0.2.0 or 0.2.1-rc.1?** Disable download protection and wait for pending commands to finish. Stop both services if you use the reader. [Back up the entire stopped state](#backup-and-recovery), including keys and the matching stack configuration. After verifying image availability, change only the image version on each existing DiskBeacon service to `nicxx2/diskbeacon:0.2.1`. If setup appears instead of sign-in, stop and check the original volume before continuing. Keep your project, state volume, IDs and mount paths. Check the original drives, history, alerts and scan access before re-enabling protection. SQLite stays at schema 2, but older versions may reject new settings. To roll back, stop DiskBeacon and restore the old image, configuration and matching stopped backup together.
+**Upgrading to 0.2.2 from 0.2.0, 0.2.1 or 0.2.2-rc.1?** Disable download protection and wait for pending commands to finish. Stop both services if you use the reader. [Back up the entire stopped state](#backup-and-recovery), including keys and the matching stack configuration. After verifying image availability, change only the image version on each existing DiskBeacon service to `nicxx2/diskbeacon:0.2.2`. If setup appears instead of sign-in, stop and check the original volume before continuing. Keep your project, state volume, IDs and mount paths. Check the original drives, history, alerts and scan access before re-enabling protection. SQLite stays at schema 2, but older versions may reject new settings. To roll back, stop DiskBeacon and restore the old image, configuration and matching stopped backup together.
 
 **Already using 0.1.0?** Keep the same stack, volume, drive IDs, paths and startup options. After the backup, change only the image version. Your account and monitored drives stay in place. The new two-service Portainer setup is a separate installation profile. It does not import your existing drive configuration. Do not mix `-host-discovery` with `-single-volume` or `-config`. If you want to discover mounted drives inside a directory already shared with your existing configuration, see the `-discover-root` example above.
 
@@ -507,7 +507,7 @@ Use the original `admin.key` or configured `-key-file` once to create the accoun
 
 ### Multiple ntfy topics
 
-Version 0.2.1 uses your existing stack. Existing website alerts appear as **Alerts**. You can rename this first topic without retyping the saved credentials. A connection supplied by the administrator in the deployment configuration still uses that configuration.
+Version 0.2.2 uses your existing stack. Existing website alerts appear as **Alerts**. You can rename this first topic without retyping the saved credentials. A connection supplied by the administrator in the deployment configuration still uses that configuration.
 
 1. Open **Connections**. Choose **Add connection → ntfy** for the first topic, then **Add topic** for another. Use a short display name such as **System alerts**. Keep private details out of the name.
 2. Enter the private topic and subscribe to it in ntfy. Use a protected or unpredictable topic. For another service or a token, expand **Server and access token**.
@@ -542,7 +542,7 @@ Only new incidents are eligible. The first complete drive inventory stays quiet.
 **If something goes wrong**
 
 - Use loopback or an SSH tunnel for browser access. Choose HTTPS for service addresses where possible. The address must be reachable **from DiskBeacon**. A Docker service name works on a shared network. Plain HTTP is restricted to private addresses and remains pinned to the tested address. If that address changes, edit and retest. Loopback, link-local addresses, redirects, URL credentials, queries and fragments are rejected. Use a trusted certificate or the existing server-managed configuration for dedicated loopback clients.
-- In 0.2.1, choose **Connections → Edit** beside qBittorrent or SABnzbd. Leave **Keep** selected to change a drive, folder or buffer. Choose **Replace** to enter a new password or API key. Changing the server or username clears the field. Verify the destination before entering anything. If a private HTTP address changes or the original mapping is lost, check the server and drive before replacing the credential.
+- In 0.2.2, choose **Connections → Edit** beside qBittorrent or SABnzbd. Leave **Keep** selected to change a drive, folder or buffer. Choose **Replace** to enter a new password or API key. Changing the server or username clears the field. Verify the destination before entering anything. If a private HTTP address changes or the original mapping is lost, check the server and drive before replacing the credential.
 - Choose **Test connection**, then **Save connection** within five minutes. **Change** lets you adjust and retest. **Back** leaves the old connection active. Saving starts in monitor-only mode. If an earlier command needs review, check the actual queue before acknowledging it in Connections.
 - In 0.2.0, **Edit** requires entering credentials again. A new test replaces the previous test for that service. A failed edit leaves the current saved service in place. If a tab is stale, reopen the editor. Review pending work and disable protection before changing download clients. **Disconnect** removes the saved entry. Revoke the original credential at the service if necessary.
 - **Review drive mapping** means the configured drive route changed or disappeared. Check the intended drive before editing and retesting. No previous permission follows the new route. For a service you want to move into startup JSON, disconnect the website entry before adding the deployment entry.

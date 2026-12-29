@@ -2,9 +2,9 @@
 
 ## Development status
 
-### 0.2.2 local review
+### 0.2.2 release review
 
-Keep the published installer on the verified 0.2.1 image. The [local guide](docs/GUIDE.md#local-usability-preview) and [checks](docs/TESTING.md#022-usability-checks) cover scan limits, report scope, extra shares, on-demand scanning, ntfy routing, history and settings. Use the [candidate instructions](docs/GUIDE.md#testing-022-rc1) to review 0.2.2-rc.1. Publication is a separate decision.
+The [candidate verification](docs/EVIDENCE.md#022-release-candidate) covers the [scan and alert improvements](docs/GUIDE.md#scans-and-alerts-in-022). Follow the [release checks](docs/RELEASES.md#022-release-review) and [usability tests](docs/TESTING.md#022-usability-checks). Keep the public installer on the verified stable image until both platform pulls pass.
 
 ### 0.2.1 development plan
 

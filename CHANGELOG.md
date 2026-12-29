@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-29
+
+- Preview percentage limits in GB. Review why a scan paused even when low-space alerts are off.
+- See which folders a report covers and when you can scan again. The website can prepare read-only entries for extra data folders. Adding them still requires a stack update.
+- See which drives can send ntfy alerts when another drive on the same topic is missing. Check saved settings and history after an update.
+- For a fresh install, check image availability and use the [Portainer stack](docs/releases/0.2.2/compose.yaml). To [upgrade](docs/GUIDE.md#upgrading-an-earlier-install), back up the stopped stack and keys, keep the same volumes and update both images together if using the reader. SQLite stays at schema 2.
+
 ## [0.2.2-rc.1] - 2026-12-29
 
 - Show the storage amounts that percentage limits represent while editing drive rules.

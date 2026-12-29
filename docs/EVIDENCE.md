@@ -2,6 +2,18 @@
 
 The original checkpoints used Linux AMD64 with Go 1.26.12, Python 3.12 and Chromium through Playwright 1.62.0. Client tests used isolated simulations or disposable real clients with synthetic data. Application details in [README](../README.md) and test IDs in [TESTING](TESTING.md).
 
+## 0.2.2 release candidate
+
+[Tag v0.2.2-rc.1](https://github.com/Nicxx2/diskbeacon/tree/v0.2.2-rc.1) points to `4a40a4dfafb547d0f13466f5929eae9b9a9a1a8e`. The [release workflow](https://github.com/Nicxx2/diskbeacon/actions/runs/52493899280) verified the build and published the candidate. Both public pulls passed. The index and both platform manifests matched the release bundle. At review, `0.2.1` and `latest` still matched the [previous stable index](#021-release).
+
+| Image | SHA-256 |
+| --- | --- |
+| Candidate index | `d6f08cb8033dca2d6030abaf2dfa626e9399449995258a4d29270872b7f2e4dc` |
+| Linux AMD64 | `d6d8215f10d5947a37640678e41355c1ad6896b337e7d7436436a7ffa4052089` |
+| Linux ARM64 | `f8acf60c05b9aa7f9a1480481d17b917cd49bd15aec7becd33d7bd3e68f88a0d` |
+
+The published executables passed upgrade from 0.2.1, restart, backup rollback and SQLite integrity checks with synthetic data on Linux AMD64 and emulated ARM64. A disposable AMD64 Compose test preserved sign-in after recreating both containers with the same volumes. See the [qualification scope](QUALIFICATION.md).
+
 ## 0.2.2 local usability review
 
 The unchanged 0.2.1 baseline passed the local checker. The [U56–U61 browser cases](TESTING.md#022-usability-checks) passed against synthetic drive readings, scoped reports, private folder drafts and simulated notification routes. A separate form check found a hidden dialog receiving a rules error. Panel errors now target the active form and the regression test checks visibility and focus.

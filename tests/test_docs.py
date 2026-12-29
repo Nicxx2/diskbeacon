@@ -126,8 +126,8 @@ class DocumentationTests(unittest.TestCase):
             self.assertIn(option, first_run)
         self.assertNotIn("a drive configured at startup", first_run)
         current = docs.release.check()
-        versions = ("0.2.1-rc.1", "0.2.1", "0.2.2-rc.1", "1.2.3-rc.2", "1.2.3")
-        if "-rc." in current and current not in versions:
+        versions = ("0.2.1-rc.1", "0.2.1", "0.2.2-rc.1", "0.2.2", "1.2.3-rc.2", "1.2.3")
+        if current not in versions and not current.endswith("-dev"):
             versions += (current,)
         for version in versions:
             with self.subTest(version=version), tempfile.TemporaryDirectory() as work:
@@ -144,12 +144,16 @@ class DocumentationTests(unittest.TestCase):
                     path = "releases/"+version+"/compose.yaml"
                     self.assertIn("]("+path+")", guide)
                     self.assertEqual((docs.ROOT/"docs"/path).read_bytes(), yaml.encode())
-                    if "-rc." in version:
-                        stable, _ = docs.public_install(docs.ROOT)
+                    stable, public_yaml = docs.public_install(docs.ROOT)
+                    if stable == version:
+                        self.assertNotIn("-rc.", version)
+                        self.assertEqual(public_yaml, yaml)
+                    else:
                         self.assertLess(docs.release.rank(stable), docs.release.rank(version))
+                        label = "Candidate source" if "-rc." in version else "Source"
                         for page in ("README.md", "DOCKERHUB.md"):
                             public = (docs.ROOT/page).read_text()
-                            self.assertIn("**Candidate source "+version+"**", public)
+                            self.assertIn("**"+label+" "+version+"**", public)
                             self.assertNotIn(image, public)
                 html = (root/"portainer.html").read_text()
                 self.assertIn("<small>"+version+"</small>", html)

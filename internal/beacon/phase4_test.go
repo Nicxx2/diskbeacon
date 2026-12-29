@@ -221,7 +221,12 @@ func TestS75ScanPreferences(t *testing.T) {
 	a.Close()
 	a = nil
 	a = startScanFixture(t, socket, dir)
-	waitForDrive(t, func() bool { return a.dashboard().Management.Rows[0].Selected == 1 })
+	// Saved choices can appear before the first capacity check releases the drive.
+	// Wait for that reading before changing the scope and requesting access again.
+	waitForDrive(t, func() bool {
+		d := a.dashboard()
+		return d.Management.Rows[0].Selected == 1 && len(d.Volumes) == 1 && d.Volumes[0].ID == row.ID && d.Volumes[0].Total != 0
+	})
 	d := a.dashboard()
 	wire, _ := json.Marshal(d)
 	if bytes.Contains(wire, []byte(picked)) || len(d.Scans) != 0 || d.Scanning != "" {
