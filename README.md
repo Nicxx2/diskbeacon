@@ -2,7 +2,7 @@
 
 **Running low on space?** DiskBeacon shows how much space is left on your Linux server, which folders grew and when to act.
 
-![Storage dashboard with 84 GB free on Data NVMe and a graph of available space](https://raw.githubusercontent.com/Nicxx2/diskbeacon/v0.2.1/docs/screenshots/overview.png)
+![Storage dashboard with 84 GB free on Data NVMe and a graph of available space](https://raw.githubusercontent.com/Nicxx2/diskbeacon/v0.2.2/docs/screenshots/overview.png)
 
 *Example dashboard with sample data.*
 
@@ -14,11 +14,9 @@
 
 ## Portainer
 
-> **Source 0.2.2** · The stack below installs the verified stable release.
+> **Release 0.2.2** · Fresh installations only.
 
-> **Release 0.2.1** · Fresh installations only.
-
-**Already installed?** [Upgrade your existing stack](https://github.com/Nicxx2/diskbeacon/blob/v0.2.1/docs/GUIDE.md#upgrading-an-earlier-install). Stop it and back up the state volume and keys first. Keep the same project, state volume, mounts and drive IDs. Update both image versions together if you use the reader.
+**Already installed?** [Upgrade your existing stack](https://github.com/Nicxx2/diskbeacon/blob/v0.2.2/docs/GUIDE.md#upgrading-an-earlier-install). Stop it and back up the state volume and keys first. Keep the same project, state volume, mounts and drive IDs. Update both image versions together if you use the reader.
 
 **Trusted LAN only.** Use standalone Docker on Linux AMD64 or ARM64 with port `18787` free. This opens unencrypted HTTP on all interfaces, including IPv6 where enabled. Keep it off the public internet.
 
@@ -31,7 +29,7 @@ The isolated reader gets read-only access to `/mnt`, `/media` and `/srv`. Check 
 # Only the isolated reader sees /mnt, /media and /srv. Review their contents before sharing.
 services:
   reader:
-    image: nicxx2/diskbeacon:0.2.1
+    image: nicxx2/diskbeacon:0.2.2
     pull_policy: missing
     command: ["-host-reader", "-refresh-mounts", "-folder-insights", "-system-folders"]
     user: "65532:65532"
@@ -78,7 +76,7 @@ services:
         bind:
           create_host_path: false
   diskbeacon:
-    image: nicxx2/diskbeacon:0.2.1
+    image: nicxx2/diskbeacon:0.2.2
     pull_policy: missing
     depends_on: [reader]
     command: ["-host-discovery", "-setup-volume", "/pairing/private", "-data", "/data/state", "-listen", "0.0.0.0:8787"]
@@ -133,16 +131,16 @@ The standard reader sees eligible folders under `/mnt`, `/media` and `/srv`. Oth
 <details>
 <summary>See setup and folder results</summary>
 
-![Choose which detected drives to monitor on a phone](https://raw.githubusercontent.com/Nicxx2/diskbeacon/v0.2.1/docs/screenshots/choose-drives.png)
+![Choose which detected drives to monitor on a phone](https://raw.githubusercontent.com/Nicxx2/diskbeacon/v0.2.2/docs/screenshots/choose-drives.png)
 
-![Folders sorted by change between two comparable scans](https://raw.githubusercontent.com/Nicxx2/diskbeacon/v0.2.1/docs/screenshots/folders.png)
+![Folders sorted by change between two comparable scans](https://raw.githubusercontent.com/Nicxx2/diskbeacon/v0.2.2/docs/screenshots/folders.png)
 
 </details>
 
 <details>
 <summary>Custom storage, NAS and private access</summary>
 
-[Download the offline setup page](https://github.com/Nicxx2/diskbeacon/raw/v0.2.1/docs/releases/0.2.1/portainer.html) for local-only access or specific shared paths. Keep the page open. Use **Copy stack YAML**, then **Copy setup code** from the same tab. This separate setup uses the builder’s code. A web setting cannot grant access beyond Docker’s read-only shares. See [custom storage](https://github.com/Nicxx2/diskbeacon/blob/v0.2.1/docs/GUIDE.md#nas-and-custom-locations).
+[Download the offline setup page](https://github.com/Nicxx2/diskbeacon/raw/v0.2.2/docs/releases/0.2.2/portainer.html) for local-only access or specific shared paths. Keep the page open. Use **Copy stack YAML**, then **Copy setup code** from the same tab. This separate setup uses the builder’s code. A web setting cannot grant access beyond Docker’s read-only shares. See [custom storage](https://github.com/Nicxx2/diskbeacon/blob/v0.2.2/docs/GUIDE.md#nas-and-custom-locations).
 
 </details>
 
@@ -159,16 +157,16 @@ docker compose up -d --wait
 docker compose exec diskbeacon /diskbeacon -pair-code
 ```
 
-Open [DiskBeacon on the server](http://127.0.0.1:18787) and paste the one-time code. See the [installation guide](https://github.com/Nicxx2/diskbeacon/blob/v0.2.1/docs/GUIDE.md) for SSH, persistent state, manual mappings and native Linux.
+Open [DiskBeacon on the server](http://127.0.0.1:18787) and paste the one-time code. See the [installation guide](https://github.com/Nicxx2/diskbeacon/blob/v0.2.2/docs/GUIDE.md) for SSH, persistent state, manual mappings and native Linux.
 
-[One drive](https://github.com/Nicxx2/diskbeacon/raw/v0.2.1/docs/releases/0.2.1/compose.one-drive.yaml) · [Two drives](https://github.com/Nicxx2/diskbeacon/raw/v0.2.1/docs/releases/0.2.1/compose.two-drives.yaml)
+[One drive](https://github.com/Nicxx2/diskbeacon/raw/v0.2.2/docs/releases/0.2.2/compose.one-drive.yaml) · [Two drives](https://github.com/Nicxx2/diskbeacon/raw/v0.2.2/docs/releases/0.2.2/compose.two-drives.yaml)
 
 To pull this exact image separately
 
 ```sh
-docker pull nicxx2/diskbeacon:0.2.1
+docker pull nicxx2/diskbeacon:0.2.2
 ```
 
 </details>
 
-[Setup and troubleshooting](https://github.com/Nicxx2/diskbeacon/blob/v0.2.1/docs/GUIDE.md) · [Download protection](https://github.com/Nicxx2/diskbeacon/blob/v0.2.1/docs/PROTECTION.md) · [Changelog](https://github.com/Nicxx2/diskbeacon/blob/v0.2.1/CHANGELOG.md)
+[Setup and troubleshooting](https://github.com/Nicxx2/diskbeacon/blob/v0.2.2/docs/GUIDE.md) · [Download protection](https://github.com/Nicxx2/diskbeacon/blob/v0.2.2/docs/PROTECTION.md) · [Changelog](https://github.com/Nicxx2/diskbeacon/blob/v0.2.2/CHANGELOG.md)

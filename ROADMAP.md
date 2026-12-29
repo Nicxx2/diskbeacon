@@ -2,9 +2,9 @@
 
 ## Development status
 
-### 0.2.2 release review
+### 0.2.2 release
 
-The [candidate verification](docs/EVIDENCE.md#022-release-candidate) covers the [scan and alert improvements](docs/GUIDE.md#scans-and-alerts-in-022). Follow the [release checks](docs/RELEASES.md#022-release-review) and [usability tests](docs/TESTING.md#022-usability-checks). Keep the public installer on the verified stable image until both platform pulls pass.
+[0.2.2 is published for Linux AMD64 and ARM64](docs/EVIDENCE.md#022-release). See the [setup and upgrade guide](docs/GUIDE.md#diskbeacon-022), [scan and alert improvements](docs/GUIDE.md#scans-and-alerts-in-022) and [usability tests](docs/TESTING.md#022-usability-checks).
 
 ### 0.2.1 development plan
 

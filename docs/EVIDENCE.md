@@ -2,6 +2,18 @@
 
 The original checkpoints used Linux AMD64 with Go 1.26.12, Python 3.12 and Chromium through Playwright 1.62.0. Client tests used isolated simulations or disposable real clients with synthetic data. Application details in [README](../README.md) and test IDs in [TESTING](TESTING.md).
 
+## 0.2.2 release
+
+The [release workflow](https://github.com/Nicxx2/diskbeacon/actions/runs/52514670227) passed for [v0.2.2](https://github.com/Nicxx2/diskbeacon/tree/v0.2.2) at `5840c03cc60be8b5c006084f0f07b06b64e91433`. The [Linux AMD64](https://github.com/Nicxx2/diskbeacon/actions/runs/52514670227/job/162495972255) and [Linux ARM64](https://github.com/Nicxx2/diskbeacon/actions/runs/52514670227/job/162495972247) public pulls passed before promotion. On 2026-12-29, Docker Hub served the same verified index and platform manifests for `0.2.2` and `latest`. The [0.2.1](#021-release) and [0.2.2-rc.1](#022-release-candidate) digests were unchanged.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Index | `efa2d5582dfb4ebc11449f0453269c2b49d9a1c799bc17bed39b909e9e2c4487` |
+| Linux AMD64 | `94e7c84245744ae3565c03c7d30dd1e98cd87f1613b442fe1c25fada28a8bc2a` |
+| Linux ARM64 | `c041fc4fcb28984bbb2248d88fcfa9e09c7123ff000b3c0e17061f7b470a5c6f` |
+
+All 21 checksums in the downloaded bundle passed. The seven installation files matched the release render. Both executable hashes matched independent builds and the [CycloneDX inventory](releases/0.2.2/sbom.cdx.json). See the [Portainer stack](releases/0.2.2/compose.yaml) and [qualification scope](QUALIFICATION.md).
+
 ## 0.2.2 release candidate
 
 [Tag v0.2.2-rc.1](https://github.com/Nicxx2/diskbeacon/tree/v0.2.2-rc.1) points to `4a40a4dfafb547d0f13466f5929eae9b9a9a1a8e`. The [release workflow](https://github.com/Nicxx2/diskbeacon/actions/runs/52493899280) verified the build and published the candidate. Both public pulls passed. The index and both platform manifests matched the release bundle. At review, `0.2.1` and `latest` still matched the [previous stable index](#021-release).
