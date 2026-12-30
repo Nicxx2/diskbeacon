@@ -51,6 +51,9 @@ func NewPairedHost(dir, version, share string) (*App, error) {
 		a.Close()
 		return nil, err
 	}
+	// This describes the setup method even after the one-time pairing ends.
+	// Docker's published port, volume names and overrides still need confirmation.
+	a.quickSetup = dir == "/data/state" && share == PortainerSetupDir && os.Getenv("DISKBEACON_CONTAINER") == "1"
 	return a, nil
 }
 

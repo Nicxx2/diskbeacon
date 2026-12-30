@@ -18,6 +18,7 @@ type Folder struct {
 }
 type Scan struct {
 	boundary         string
+	review           *shareReview   // one private list response, never a scan result
 	Branches         []Folder       `json:",omitempty"`
 	Clipped          bool           `json:",omitempty"`
 	Saved            []string       `json:",omitempty"`

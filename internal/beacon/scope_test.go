@@ -174,6 +174,100 @@ func TestF11FolderChoice(t *testing.T) {
 	}
 }
 
+func TestS79ShareBoundaries(t *testing.T) {
+	r := systemReader(t, 11, true, "")
+	r.refresh = &mountRefresh{}
+	host, own, _ := r.tables()
+	add := func(n, p string) {
+		own["/sources"+p] = mountRow{n, "1", "8:1", p, "/sources" + p, "ext4"}
+	}
+	add("14", "/media")
+	add("15", "/mnt")
+	_, key, _ := sharedAreas(host, own)
+	q := folderRequest{System: key, Boundary: randomID(), Review: true, List: true,
+		Token: randomID(), Instance: randomID(), Proof: randomID(), Rules: *testDrive().Rules}
+	check := func(want string) {
+		t.Helper()
+		_, out := r.reviewRoots(q)
+		if out == nil || !out.Standard || strings.Join(out.Paths, ";") != want {
+			t.Fatal("expected authorised mirrored roots")
+		}
+	}
+	reject := func() {
+		t.Helper()
+		if _, out := r.reviewRoots(q); out != nil {
+			t.Fatal("incomplete or stale mapping was offered")
+		}
+	}
+	check("")
+	add("16", "/Archive/Photos")
+	reject()
+	_, q.System, _ = sharedAreas(host, own)
+	check("/Archive/Photos")
+	r.refresh = nil
+	if _, out := r.reviewRoots(q); out == nil || out.Standard {
+		t.Fatal("custom reader treated as standard")
+	}
+	r.refresh = &mountRefresh{}
+	own["/sources/Other"] = mountRow{"17", "1", "8:9", "/", "/sources/Other", "xfs"}
+	reject()
+	own["/sources/Other"] = mountRow{}
+	reject()
+	delete(own, "/sources/Other")
+	add("18", "/private")
+	reject()
+	delete(own, "/sources/private")
+	add("16", "/Archive/Photos")
+	host["/Archive/Photos/Hidden"] = mountRow{}
+	reject()
+	delete(host, "/Archive/Photos/Hidden")
+	delete(own, "/sources/Archive/Photos")
+	reject()
+	q.System = key
+	check("")
+	for _, mutate := range []func(*folderRequest){
+		func(x *folderRequest) { x.List = false }, func(x *folderRequest) { x.Parent = randomID() },
+		func(x *folderRequest) { x.System = "" }, func(x *folderRequest) { x.Boundary = "" },
+		func(x *folderRequest) { x.Pick = []string{randomID()} },
+	} {
+		bad := q
+		mutate(&bad)
+		raw, _ := json.Marshal(bad)
+		if parseFolderRequest(raw, &folderRequest{}) {
+			t.Fatal("invalid review request")
+		}
+	}
+	raw, _ := json.Marshal(q)
+	if !parseFolderRequest(raw, &folderRequest{}) {
+		t.Fatal("valid review")
+	}
+	for _, paths := range [][]string{nil, {"/"}, {"/var"}, {"/Configs"}, {"/Books/credential"}, {"/mnt/Inside"},
+		{"/x", "/x"}, {"/child", "/child/next"}, {"/other", "/first"}, {"/dev-disk-by-id-123"},
+		{"/$x"}, {"/dir/../etc"}, {"/dir\n"}, {"/a", "/b", "/c", "/d", "/e", "/f", "/g", "/h", "/i"}} {
+		b, _ := json.Marshal(shareReview{Paths: paths})
+		if _, ok := validShareReview(b); ok {
+			t.Fatal("untrusted share reply")
+		}
+	}
+	for _, invalid := range []string{`{"Paths":[]}`, `{"Paths":[],"Standard":false,"Standard":true}`, `{"Paths":[],"Standard":true,"Extra":0}`} {
+		if _, ok := validShareReview([]byte(invalid)); ok {
+			t.Fatal("ambiguous response")
+		}
+	}
+	valid := []byte(`{"Paths":["/Archive/Photos"],"Standard":true}`)
+	s, ok := validShareReview(valid)
+	public, _ := json.Marshal(s)
+	if !ok || strings.Contains(string(public), "Archive") {
+		t.Fatal("review leaked into ordinary report")
+	}
+	if _, ok := validOptions(valid); ok {
+		t.Fatal("review accepted as picker response")
+	}
+	if _, ok := validFolderReply(valid); ok {
+		t.Fatal("review accepted as scan")
+	}
+}
+
 func TestF12FolderScope(t *testing.T) {
 	path := privateDir(t)
 	for _, n := range []string{"A", "Bee", "Excluded", ".ssh", "@internal"} {

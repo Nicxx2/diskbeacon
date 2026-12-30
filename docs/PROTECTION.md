@@ -12,6 +12,12 @@ A confirmed move in **Manage drives** restores storage monitoring only. The read
 
 The dashboard marks uncertain estimates for review across all pools linked by active writers. A writer with no known destination makes every pool uncertain. An unknown waiting job cannot spend space. These estimates never authorise a client command.
 
+## 0.3 · Reading queue decisions
+
+In **Connections**, expand a client’s current mode to review its options. When protection is active, the stop and any uncertain command appear above the saved connections. The job list shows up to 100 decisions per page. Automatic holds come first so their **Keep paused** control is easy to find. **Other downloads** groups routine decisions. Presentation order has no effect on scheduling or shared capacity.
+
+If connection checks are incomplete, new submissions and manual restarts wait. Check the client directly after a lost reply. DiskBeacon refreshes the dashboard without repeating the command. An uncertain command requires review of the specific journal entry. **Disable all** remains available while editing a connection. It cannot recall a request that already reached a client.
+
 ## Boundaries
 
 1. **One controller per pool.** Explicitly verify the final root and any separate temporary root on marked mounts. Clients may see different absolute paths. Only same-device aliases can be merged automatically. A hidden pool spanning devices, unbounded outside writers or non-equivalent quotas requires monitor mode. Use client-native limits too.

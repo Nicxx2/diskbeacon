@@ -4,6 +4,16 @@
 
 A local Linux storage dashboard with optional alerts, download estimates and opt-in protection. [Pull the published Docker image](#using-a-published-docker-image) or run a local build.
 
+**Testing 0.3.0-rc.1?** Use the [candidate instructions](#testing-030-rc1). The public quick start installs 0.2.2.
+
+## Testing 0.3.0-rc.1
+
+**For a local test**, [build the image](#build-a-local-docker-image) on a separate Linux Docker endpoint. Follow the [local quick start](quickstart.md) with fresh volumes and test folders. Try [setup and recovery](#03--setup-and-recovery), [shared folders](#manage-shared-folders) and [alert settings](#03--connections-and-ntfy). The [offline dashboard](preview.html) uses sample data.
+
+**For a fresh Portainer test**, first check that `nicxx2/diskbeacon:0.3.0-rc.1` is available for your platform on [Docker Hub](https://hub.docker.com/r/nicxx2/diskbeacon/tags). Use the [candidate stack](releases/0.3.0-rc.1/compose.yaml) on a trusted LAN. Port 18787 opens on all interfaces. Check the contents of `/mnt`, `/media` and `/srv` before sharing them read-only. Follow the [private setup file or console steps](#one-paste-setup). The [custom builder](releases/0.3.0-rc.1/portainer.html) generates its own setup code. Manual alternatives support [one drive](releases/0.3.0-rc.1/compose.one-drive.yaml) or [two drives](releases/0.3.0-rc.1/compose.two-drives.yaml).
+
+**Testing an upgrade from 0.2.2?** Disable download protection and wait for pending commands to finish. Stop the services and [back up the complete state volume, keys and configuration](#backup-and-recovery). Use an isolated copy. Keep the existing setup method, mounts, volume names and drive IDs. Change both image pins together if using the reader. Check account access, drive identity, history, rules, scan permissions and alert routes before enabling any protection. SQLite stays at schema 2. To roll back, stop the candidate and restore the matching backup, original configuration and previous images together.
+
 ## DiskBeacon 0.2.2
 
 **New installation?** Check [Docker Hub tags](https://hub.docker.com/r/nicxx2/diskbeacon/tags) for `0.2.2` on your platform. On a trusted Linux LAN, open the [0.2.2 Portainer YAML](releases/0.2.2/compose.yaml), copy its full contents and follow [the setup steps](#one-paste-setup). This example opens port 18787 and shares `/mnt`, `/media` and `/srv` read-only with the isolated reader. The website can use only the locations Docker shares.
@@ -40,6 +50,75 @@ See the [candidate installer and upgrade notes](https://github.com/Nicxx2/diskbe
 **Will I receive an alert?** Connections identifies muted low-space routes and links to the affected drive. Separate outage and discovery choices still apply. A test is a single explicit message, even on a disabled topic.
 
 **Missing drive on an ntfy topic?** Other monitored drives keep their own alert settings. To re-enable a disabled topic, resume monitoring the missing drive or use **Edit** to remove its assignment and save.
+
+## 0.3 · Setup and recovery
+
+1. **Create admin account**. Use the private setup file or code for your installation. In Portainer, open **Where do I find my code?** for the volume and console instructions. If the code expires, restart just the **diskbeacon** container, choose **Check again** and get the new file. Keep the original stack and volumes.
+2. **Your server**. Keep the suggested name or type a new one. **Choose drives** opens the full list. Only **Monitor selected** starts monitoring those drives. **Decide later** opens the dashboard with monitoring off. You can return through **Manage drives**. A drive marked **Needs access** still needs a read-only share or permission.
+
+Open **Low-space warnings** for switches that save immediately. **Review drive rules** finishes setup and opens Rules. Folder scans remain a separate choice.
+
+**Connection interrupted?** Use **Retry dashboard** to check your session. This sends no password or setup code. If another tab changed setup, copy any name you want to keep before choosing **Use current name**. Reopen the drive list and select again.
+
+**Welcome back** means an account already exists. Open **Can’t sign in?** for help or follow [Password recovery](#password-recovery). Check your drives, rules, connections and history after a reinstall. If you expected your account and see registration instead, verify the original state volume before proceeding.
+
+## 0.3 · Download protection
+
+Open **Connections**. If your client supports protection, expand its current mode and start with **Dry run**. Opening the menu leaves the mode unchanged. The [protection guide](PROTECTION.md) explains the requirements for each mode.
+
+Active protection appears above saved connections. Look for an uncertain command first, then held downloads. **Keep paused** prevents an eligible hold from restarting. **Resume now** requires a separate confirmation and fresh checks on every affected drive. **Other downloads** expands routine decisions. The order on screen never changes which file can start.
+
+**Disable all** stops future commands and leaves existing pauses in place. It keeps only receipts for pending files, so retain the originals. If an action is unconfirmed, check the client directly before doing anything else. An acknowledgement leaves automation off.
+
+## 0.3 · Connections and ntfy
+
+Open **Connections** and choose **Add connection** → **ntfy**. Name the topic so you can recognise it later. If you use your own server, set its URL first. Enter your private topic and any access token. Changing the server clears both entries.
+
+Open **Drives and alerts** to choose what goes where. Use **Add topic** for a different destination, up to eight in total. **New storage detected** applies to the whole server and works without selecting a drive.
+
+**Test connection** checks the server. **Send test notification** sends one message. Check your device, then choose **Save connection**. **Change** lets you revise and retest. If a reply is lost, check your device or the saved connection before trying again.
+
+On a saved topic, **Send test** asks before sending and leaves automatic alerts unchanged. **Disabled** turns off automatic delivery for the whole topic. **Some alerts off** means drive rules mute low-space alerts for one or more drives. Follow the link to review those rules. For a missing drive, resume monitoring or explicitly remove its assignment in **Edit**.
+
+**Edit** keeps the saved private destination unless you choose **Replace topic, server or token** or the app asks you to verify it again. If the connection or its assigned drives change during an edit, go back and reopen it. Saving a download client starts in monitor-only mode.
+
+## 0.3 · Rules and safeguards
+
+Open **Drive rules**. Set **Critical**, **Warning** and **Recovery** in increasing order. Percentages show an estimate in GB under each field while a current reading is available. Switching units keeps the numbers, so check all three before saving.
+
+**Timing** shows the check interval and recovery wait. Expand it to edit seconds. The default checks free space every 30 seconds and waits for five continuous minutes at or above the recovery limit. Folder scans run on demand.
+
+**Low-space warnings** can stay off. Choose **Edit limits and timing** to review the safeguards. For example, with 5% critical and 10% warning, scans pause at 5% free or less. You can scan again above 10% if enough inodes are free. **How do limits work?** explains the inode thresholds. Changing the limits can also affect download protection on configured drives.
+
+**Save rules** takes you to the first invalid entry. If the reply is lost, check the saved settings before trying again. **Reload rules** discards your draft and shows the latest settings. **Cancel** leaves without sending changes.
+
+## 0.3 · Manage drives
+
+In setup or **Overview → Manage drives**, tick the drives you want. **Select all** skips unavailable drives. The number on **Monitor selected** tells you how many you’ll add. **Close** or Escape discards your selection. To allow manual folder scans, tick **Allow folder scans** after choosing eligible drives. Changing the selection clears this permission request.
+
+Expand a monitored drive to **Save name**. To stop checks, open **Stop monitoring** and choose **Confirm stop**. Your files stay in place. DiskBeacon keeps the rules and history under normal retention and clears scan permission, the folder selection and the report.
+
+If the reader goes offline, check the reader container and choose **Retry reader**. When the list changes, choose **Review current list** and check the drive again. If a save is unconfirmed, check the current list before retrying. [Confirm the original, reconnect a moved drive or start fresh for a replacement](#reconnecting-a-drive) only after verifying which drive you have.
+
+
+## Manage shared folders
+
+**Available in 0.3.0-rc.1.** The 0.2.2 image offers [extra reader entries](#scans-and-alerts-in-022). The folder editor and full YAML option below require the newer build.
+
+**Already shared?** Use **Choose folders** to scan inside a shared location. No stack change is needed. The gauge measures the filesystem. Scans cover only folders available to the isolated reader.
+
+**Need a folder outside those shares?** For an existing local data folder on the system drive, follow these steps.
+
+1. On a healthy drive with scans allowed, open **What’s using space? → Include more folders → Manage shared folders**. DiskBeacon asks the reader which extra locations it can verify. The standard folders `/mnt`, `/media` and `/srv` stay in place.
+2. Edit a path, choose **Add folder**, or select **Remove**. Use **Undo** to restore an original row. Check the real folder, its parents and its contents on the host. Exclude private data, links and nested mounts. Read-only access can still expose file contents. Keep at most eight extra folders. DiskBeacon cannot check a proposed path before you share it.
+3. Choose **Review changes**. An edit removes one mapping and adds another. Check each removal. Removing a mapping leaves the files in place. Edits stay in the open dialog. Copying changes nothing on your server.
+4. For a standard stack on a trusted LAN, compare the installed stack with the standard template. Only if the extra folders differ, confirm **Use full YAML** and select **Copy full YAML**. Check both image tags, the port, setup method and volumes. The standard stack exposes port 18787 on all interfaces.
+5. For a custom stack, keep your YAML. Remove only the marked reader binds, then append any copied entries under **reader → volumes**. If the editor cannot verify every share, the [extra entries guide](#scans-and-alerts-in-022) still helps with additions. Check for overlaps yourself. If copying is blocked, copy the selected text manually.
+6. Back up your stack and stopped state volume before applying changes. Update the **same stack** in Portainer. Check **Manage drives** and allow scans again if asked. Reopen the editor to see what the reader verified after the update or a restart. If the update failed, check the deployed stack. Restore the previous YAML in that stack to undo the change.
+
+DiskBeacon cannot read your Portainer configuration or change Docker access. Full YAML requires the standard pairing setup, the default reader shares on the system drive, automatic refresh, a recognised version and direct HTTP access on port 18787. When in doubt, keep your current stack and use only reader entries. Keep copied paths and backups private.
+
+**Built from source?** Keep both `diskbeacon:local` images and `pull_policy: never`. The full template uses numbered registry images. A local build can show a published version number while containing newer features. Use reader entries only in this case.
 
 ## Testing 0.2.1-rc.1
 
@@ -352,6 +431,10 @@ For the older bind-mounted setup, use `docker compose -f compose.config.yaml` an
 
 ## Reading the dashboard
 
+In the [local preview](preview.html), **Recent activity** shows the last event and its local time for the selected drive. Expand it for the five latest events. **Earlier activity** appears when there are more. Check the gauge for the drive's current status. Open **How this drive is measured** for details about saved readings and gaps in the chart.
+
+Tap anywhere on a row with a chevron to expand it. With a keyboard, press **Tab** to focus the row, then **Enter** or **Space**. Opening a row shows existing information. It never starts a scan. Switching drives or receiving a new report closes the previous file list.
+
 - After a backwards clock correction, a folder scan dated in the future is hidden. You can scan again once the drive has a current reading. The next complete scan establishes a new baseline. A second complete scan at a later time can show changes again.
 - **Offline** means the browser lost contact with DiskBeacon. It checks again automatically. The last readings stay visible, but navigation and controls are unavailable until a fresh response arrives. You can still sign out. An open rules form keeps its draft for the selected drive. Removing that drive closes the form.
 - Available space is the filesystem's reported unprivileged capacity. Used and reserved blocks are shown separately. Other applications can have different quotas, privileges and write permissions. An observed reading does not certify mount identity, disk health or writer access.
@@ -361,6 +444,10 @@ For the older bind-mounted setup, use `docker compose -f compose.config.yaml` an
 - `/healthz` reports process liveness only. Check the dashboard for storage state. If local state fails, resolve the issue and restart. A corrupt or newer database fails startup. Read-only mode remains available for diagnosis.
 
 ### Explore the latest scan in 0.2
+
+In the [local preview](preview.html), the scan controls sit above the results. Check the next scan’s scope before starting. During a scan you can cancel or keep reading **Last report**. Its time and scope describe the previous scan. Removing access hides that report.
+
+**Not listed individually** accounts for space included in a folder total beyond the direct rows shown. For example, a 200 GB folder with a 3 GB subfolder and a 1 GB file has 196 GB unlisted. Opening the 3 GB subfolder shows what it contains without counting those bytes again. A detail limit affects the saved list. **Scan incomplete** means some items could not be checked. Incomplete reports omit this calculation and changes. An empty result only applies to the scanned locations.
 
 Under **What’s using space?**, expand a folder with an arrow. Each row shows allocated space. Changes need two comparable complete scans. A nested row can show its change when both reports are still in memory. Open **Largest files** for up to ten file paths. Opening a row uses saved results without scanning again.
 
@@ -456,6 +543,12 @@ docker compose -f compose.config.yaml exec diskbeacon /diskbeacon -data /data -s
 With rootless Docker, account for the daemon’s UID mapping when provisioning `/data`. A default rootless bind may not be writable by the remapped user. Never fix this by opening the directory to all users. Use the same Compose file and project name for subsequent commands.
 
 ## Upgrading an earlier install
+
+**Trying a development build?** Use a separate test stack, a different port, fresh named volumes and sample folders. Leave your original stack and its state intact. The fresh-install YAML creates a new setup on an empty state volume.
+
+**Keeping a working installation?** Save the stack definition. Disable protection and let pending commands finish. Stop the services and [back up the entire state volume and keys](#backup-and-recovery). Once the intended release is available for your platform, change only the image versions in the same project. Keep the existing setup method, volume names, drive IDs, ports and paths. Update the reader and web image together.
+
+Sign in and check the server name, drive identities, rules, history and alert assignments before re-enabling protection. If asked to create a new account unexpectedly, stop and check the state volume. To roll back, stop the services and use the previous stack definition with a separate restored copy of the pre-upgrade state. Keep the newer state until the restore has been verified.
 
 **Upgrading to 0.2.2 from 0.2.0, 0.2.1 or 0.2.2-rc.1?** Disable download protection and wait for pending commands to finish. Stop both services if you use the reader. [Back up the entire stopped state](#backup-and-recovery), including keys and the matching stack configuration. After verifying image availability, change only the image version on each existing DiskBeacon service to `nicxx2/diskbeacon:0.2.2`. If setup appears instead of sign-in, stop and check the original volume before continuing. Keep your project, state volume, IDs and mount paths. Check the original drives, history, alerts and scan access before re-enabling protection. SQLite stays at schema 2, but older versions may reject new settings. To roll back, stop DiskBeacon and restore the old image, configuration and matching stopped backup together.
 

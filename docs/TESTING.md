@@ -1,8 +1,80 @@
 # Tests that grow with the product
 
+The 0.2.3 sections record the development phases for [0.3.0-rc.1](GUIDE.md#testing-030-rc1). For D43, run `test_candidate_installation_drift` while the public quick start uses an earlier stable image. Change a single candidate pin, public port or read-only flag. Also remove the source label, put the wrong version on both pages or change both pages together. Each edit must fail validation.
+
+## 0.2.3 setup and recovery
+
+Require U77 and U78 once each. Keep U11, U24–U27, U48, U55 and U61 and all prior dashboard, storage, connection and protection checks. Keep the 114 previous views and add six for a total of 120 per theme and width.
+
+- U77 simulates an account save returning a server error with a JSON body. Check that the proof, username and both passwords clear. Retry must read the session without another claim. Open sign-in help without a request. Reject a login and check that the username remains and the password clears.
+- U78 changes the server revision while a selected drive is waiting for confirmation. Close the outdated dialog and preserve the name draft until the user chooses the current name. Check eligible drives first, the three-row preview, remembered drives and no carried selection. Expire the session during completion and check for a clean sign-in screen without a repeated write.
+- Test short passwords, interrupted claims, returning account help, stopped and ignored drives, stale names and expired sessions with keyboard navigation, both themes and all three browser engines. Verify that Enter from the name field chooses drives or opens the dashboard. Review rules only on explicit request.
+
+## 0.2.3 download protection
+
+Require U75 and U76 once each in the browser gate. Preserve U13–U17, A33–A37 and the disposable client, mount and transfer profiles. Keep the 108 earlier accessibility views. Add six for a total of 114 in each theme and width.
+
+- U75 shows an automatic hold before a manual hold, a review and a waiting submission. Verify the source order is intact and that the browser never derives permission from display order. Test many holds, mode disclosure, focus after reordering, cancelled restarts, an exact veto token, missing budgets, incomplete checks, degraded state and the exclusion limit.
+- U76 checks an incomplete lock record, the client, action and reason on a valid lock, cancelled review, a changed journal ID, a dropped response and refresh without replay. Disable protection during a connection edit. Keep the draft and clear the stop after disarming. Revoke editing and check that private controls disappear.
+
+## 0.2.3 connections and ntfy
+
+Require U73 and U74 exactly once alongside U19, U38, U45, U53, U54 and U60. Retain the 103 earlier accessibility views and check five more for a total of 108. Use synthetic destinations and intercept every connection request.
+
+- U73 exercises a typed server change and silent autofill, cancellation, disabled and muted routes, rule changes during editing, a discovery-only subscription without assigned drives, required replacement and the eight-topic limit. Opening or inspecting a topic must never deliver a message.
+- U74 checks explicit removal of missing assignments, validation in closed options, a test with an unknown outcome, changing a tested draft, stale revisions and a lost save reply. Return a missing drive during an edit, lose a saved test reply, disconnect a client in another session and revoke editing. Count requests and inspect their fields to exclude retries, secret echoes and approval reuse.
+
+## 0.2.3 rules and safeguards
+
+Require U71 and U72 exactly once alongside U12, U30, U56, U61 and the earlier warning and protection cases. Keep all 99 earlier accessibility views. Add open Timing, an invalid interval, an invalid threshold and GB mode for 103 views per theme, width and browser.
+
+- U71 rejects missing, fractional, negative, out-of-order and over-capacity entries before sending anything. Collapse Timing over an invalid field, save and verify that it opens with the field focused. Check the timing bounds, unit changes, warning switch, exact combined payload and an unconfirmed reply. Retain the draft without retrying.
+- U72 checks scan guidance with warnings off. Refresh capacity, lose a reading, degrade storage and change the revision during editing. Hide stale estimates and prevent an outdated save. Reload explicitly. Block a changed mount and allow correction of oversized GB limits on a verified reading. Check 100% recovery, one second of recovery wait, the longest check interval and read-only access.
+
+## 0.2.3 drive management and recovery
+
+Require U69 and U70 exactly once alongside U29 and the existing discovery, move and identity cases. Preserve the 95 earlier accessibility views. Add long drive selection, stop confirmation, offline reader dialog and changed drive list for 99 views per theme, width and browser.
+
+- U69 uses a long list with a disabled first row. Check Select all, the exact count, reachable controls, scan consent reset and focus after Close. Preserve consent on an unchanged poll. Invalidate the choice on an inventory change even if the old revision returns. Submit only the explicit selection with the current revision. Never repeat an unconfirmed save.
+- U70 keeps a name draft through polling. Opening stop or replacement sends no request. Verify the effects of stopping and independent confirmation of the original. Lose reader access during a decision without changing the revision. Check the retry cooldown, a pending check and a fresh review. Focus the matching drive. Simulate a lost reply after selecting a replacement. Verify only one explicit write and clear the dialog on access loss.
+
+
+## 0.2.3 shared folders
+
+Require U67 and U68 exactly once. Preserve these 95 accessibility views at both widths in each theme and engine. Test the narrowest screen with touch, keyboard, long entries and a denied clipboard. Keep U58 and the earlier scan picker.
+
+- U67 opens the editor on request, preserves a draft across polling and checks edit, add, remove, undo, invalid pasted lines, unsafe paths and overlaps. Check focus after Escape, stale output and the exact request bodies.
+- U68 compares the full result with the release template at the running and candidate versions, including zero and eight extras, spaces and the length limit. Verify separate confirmation, custom fallback, removal only, old reader, missing and malformed replies, changed inventory, rollback and late responses. No draft may enter storage or a request.
+- S78 and S79 check the authenticated drive handler and simulated mount tables. Require both and F26/share-list under coverage and race detection. Verify revocation, stale revisions, restart, strict reply decoding, read-only state, unsupported binds, hidden mounts and changed source paths.
+- Run `python3 -B scripts/mounts.py` for S80 in an isolated Linux mount namespace. Check the real read-only descriptor, writable source, symlink, duplicate bind with a new mount ID and a mixed set. Require this result exactly once.
+
+Render the generated stacks with Docker Compose using synthetic paths. Compare each parsed document with the pinned standard stack after removing only the expected extra reader binds. Verify that every extra is read-only, mirrors the source under `/sources` and disables host path creation. Reopen after a failed update and after reverting the YAML. Confirm that only applied shares reappear.
+
+## 0.2.3 folder reports and scanning
+
+Require U65 and U66 exactly once each alongside the previous results. Keep the 93 earlier accessibility views per width, theme and engine, including a folder with limited detail and a partial report with known sizes.
+
+U65 checks scope and action order, 200 GB in a parent with 4 GB of direct children, deeper descendants, an inconsistent child sum, unsafe integer sizes and changing drive use. Only the complete, consistent example can show 196 GB unlisted. Test skipped entries, text resembling markup, a time limit without skipped entries and a complete zero-byte folder. Partial reports must never show stale changes, an empty result or an unverified zero.
+
+U66 exercises progress before and after the first count, the prior report, changing scope, a second busy drive, cooldown at five seconds, revoked access, read-only mode and cancellation. An explicit cancellation must target only the running drive and use the current revision. Inspecting results and refreshing must never issue a command.
+
+## 0.2.3 overview and activity
+
+Require U63 and U64 exactly once each alongside the previous results. Retain all 91 phase 2 accessibility views, including the expanded activity list and its earlier events.
+
+U63 checks a gap and a rolling range that briefly contains one saved reading. Focus should return to the active range when the chart disappears. Keep the selected reading and comparison only while their timestamp, available bytes and capacity still match. Check that empty or corrected history cannot resurrect a selection.
+
+U64 checks the latest recorded status and time with activity collapsed, including a recovery after a clock correction. Exercise zero, one, five and six events, long text, keyboard and touch, polling, switching drives and read-only access. Keep the current problem visible. Preserve focus when the earlier list disappears. Opening a list must never write or send a request.
+
+## 0.2.3 menus and controls
+
+U62 exercises touch, Enter, Space, polling, nested folders, long names, reduced motion and forced colours. Try both themes at 320, 390, 510, 511, 768, 1280 and 1440 px. The picker and desktop drive list must close the prior drive's details, even for reports with matching timestamps. A new report must close file names without closing unrelated measurement help. Server-wide discovery stays open across drive changes. Opening a section must never cause a write or an external request.
+
+Require U62 exactly once alongside all previous results. Preserve the 89 phase 1 views, including a focused file list open alongside measurement details after a poll. Check each visible menu target, header button and link button at 44 px or larger.
+
 ## 0.2.2 usability checks
 
-U61 covers the percentage preview, invalid input, cancelling edits, an empty range, a single reading, hidden locations and update guidance. Require U56 through U61 once each. Exercise 88 accessibility views for every width, theme and engine.
+U61 covers the percentage preview, invalid input, cancelling edits, an empty range, a single reading, hidden locations and update guidance. Require U56 through U61 once each. Retain the 88 original accessibility views for every width, theme and engine.
 
 U60 checks mixed ntfy routes, disabled and missing drives, muted pressure alerts, test acceptance, discovery and outage events. A rule shortcut opens the selected drive without saving or sending anything. Test a muted drive alongside a stopped watch. Preserve the shortcut on the active route and withhold Enable on a disabled one until the missing assignment returns or is removed. Distinguish an unavailable reading from a missing ID and a server-side review.
 
@@ -17,6 +89,10 @@ U56 opens a muted, critical drive, reviews limits and cancels without saving. Ch
 The full verification workflow runs the fixed, discovery and shared-storage idle checks concurrently in separate temporary directories. Wait for all three and fail the run if any one fails. Include the discovery fuzz target and validate the local Portainer stack alongside the ordinary Compose files.
 
 ## D41 · Release installation profiles
+
+For the next installer, run `python3 -B -m unittest discover -s tests -p test_docs.py`. The release-copy test renders candidate and stable pages on both sides of 0.2.2. Only newer pages may offer the shared-folder editor. Check that the generated guide links open the right sections, the two image pins match and the private setup route is visible. Reject instructions that lose the same-stack warning, target the web service for reader binds or swap a gallery image.
+
+Capture the embedded application with `BEACON_SCREENSHOTS` set to a new private directory outside the checkout. For U40, keep refresh enabled. The phone chart must retain its selected value and focus through capture. The chart test simulates replacement during scrolling, rejects a second failure and propagates an unrelated timeout. Review every proposed image for private data and stale controls before copying it into the gallery.
 
 Require `test_release_discovery`, `test_stable_discovery_copy` and the existing public quick-start tests. Render a second time from the pinned pages. Check for duplicate instructions, preview labels and stale installation links. Run `scripts/docs.py` against the proposed release. Compare both services, their read-only mounts and the two manual drive examples with the source templates. Verify the setup page rejects a stale or unsafe image reference and renders the right reference for a new stack. Keep the random setup secret off the network and outside the YAML. Compare the candidate files with the actual staged bundle. Use standalone Docker Compose in an isolated Linux guest. Verify registration, new storage with the browser closed, manual selection and loss of a monitored mount. Real Portainer testing remains a separate check.
 

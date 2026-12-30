@@ -492,6 +492,32 @@ func testNestedRoots(t *testing.T) {
 	table, err := readTable("/proc/self/mountinfo")
 	check(err)
 	e := hostEntry{mount: table[view].id, device: table[view].device}
+	t.Run("S80ShareBinds", func(t *testing.T) {
+		req := folderRequest{System: randomID(), List: true, Review: true}
+		verify := func(areas ...systemArea) bool {
+			return verifiedShareBinds(areas, req, fd, e, fs)
+		}
+		good := systemArea{Path: view, Mount: e.mount}
+		link := t.TempDir() + "/link"
+		if err := os.Symlink(view, link); err != nil {
+			t.Fatal(err)
+		}
+		if !verify(good) || verify() || verify(good, systemArea{Path: src, Mount: table[src].id}) ||
+			verify(systemArea{Path: link, Mount: e.mount}) {
+			t.Fatal("require a nonempty set of read-only binds without links")
+		}
+		// Even a read-only alias of the same directory has a different mount ID.
+		alias := t.TempDir()
+		if err := unix.Mount(view, alias, "", unix.MS_BIND, ""); err != nil {
+			t.Fatal(err)
+		}
+		defer unix.Unmount(alias, unix.MNT_DETACH)
+		fresh, err := readTable("/proc/self/mountinfo")
+		if err != nil || verify(systemArea{Path: alias, Mount: e.mount}) ||
+			!verify(good, systemArea{Path: alias, Mount: fresh[alias].id}) {
+			t.Fatal("verify every current mount ID", err)
+		}
+	})
 	r := &hostReader{}
 	q := folderRequest{Token: randomID(), Instance: randomID(), Boundary: randomID()}
 	current := func() bool { return true }

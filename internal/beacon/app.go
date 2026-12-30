@@ -28,6 +28,7 @@ type App struct {
 	key           string
 	setupVerifier string
 	pair          *pairing
+	quickSetup    bool
 	version       string
 	ctx           context.Context
 	stop          context.CancelFunc

@@ -61,7 +61,7 @@ async function request(path,b){
    if (b.Kind === "ntfy") {
      const list=sample.Topics ||= [];
      const row=list.find(x=>x.ID===b.ID);
-     if (b.Action==="open") return {ID:b.ID,Revision:"sample",Name:row?.Name,
+     if (b.Action==="open") return {ID:b.ID,Revision:"sample",Name:row?.Name,Disabled:row?.Disabled,
        Fields:row ? {URL:"https://service.example",Drives:row.Drives,Events:row.Events} : undefined};
      if (b.Action==="test") {
        exampleRoute={Name:b.Name,Drives:b.Fields.Drives,Events:b.Fields.Events};

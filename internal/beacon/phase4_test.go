@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"slices"
 	"strings"
@@ -300,6 +301,10 @@ func scanFixtureSocket(t *testing.T, beforeReply func()) string {
 		if beforeReply != nil {
 			beforeReply()
 		}
+		if q.Review {
+			c.Write([]byte(`{"Paths":["/Archive/Photos"],"Standard":true}`))
+			return
+		}
 		result := Scan{Entries: 1, Folders: []Folder{{Name: "Sample/", Bytes: 4096}}}
 		if q.List {
 			result = Scan{Options: []folderOption{{Name: "Sample", ID: randomID()}}}
@@ -318,6 +323,52 @@ func scanFixtureSocket(t *testing.T, beforeReply func()) string {
 		}
 	}()
 	return path
+}
+
+func TestS78ShareReview(t *testing.T) {
+	dir, socket := privateDir(t), scanFixtureSocket(t, nil)
+	a := startScanFixture(t, socket, dir)
+	defer func() {
+		if a != nil {
+			a.Close()
+		}
+	}()
+	driveAction(t, a, "monitor", a.dashboard().Management.Rows[0].ID)
+	waitForDrive(t, func() bool { return len(a.dashboard().History) == 1 })
+	id := a.dashboard().Management.Rows[0].ID
+	body := func() string { return driveBody(a.dashboard(), "share-list", id) }
+	settingsCall(a, drivesURL, body(), 400, t)
+	driveAction(t, a, "folders", id)
+	before := a.dashboard()
+	settingsCall(a, drivesURL, body(), 401, t, func(r *http.Request) { r.Header.Del("Cookie") })
+	settingsCall(a, drivesURL, strings.TrimSuffix(body(), "}")+`,"Paths":["/Other"]}`, 400, t)
+	settingsCall(a, drivesURL, strings.TrimSuffix(body(), "}")+`,"Parent":"`+randomID()+`"}`, 400, t)
+	raw := settingsCall(a, drivesURL, body(), 200, t)
+	if !strings.Contains(raw, `"/Archive/Photos"`) || strings.Contains(raw, "Sample") || !strings.Contains(raw, `"Standard":false`) {
+		t.Fatal("missing explicit share review")
+	}
+	after := a.dashboard()
+	b, _ := json.Marshal(after)
+	if after.Management.Revision != before.Management.Revision || after.Scanning != "" || len(after.Scans) != 0 || bytes.Contains(b, []byte("/Archive/Photos")) {
+		t.Fatal("review changed settings, exposed a share or started a scan")
+	}
+	a.Close()
+	a = nil
+	a = startScanFixture(t, socket, dir)
+	waitForDrive(t, func() bool {
+		d := a.dashboard()
+		return len(d.Volumes) == 1 && d.Volumes[0].Total != 0 && d.Management.Rows[0].Insights
+	})
+	if settingsCall(a, drivesURL, body(), 200, t) != raw {
+		t.Fatal("fresh review after restart")
+	}
+	a.quickSetup = true
+	if got := settingsCall(a, drivesURL, body(), 200, t); got != strings.Replace(raw, `"Standard":false`, `"Standard":true`, 1) {
+		t.Fatal("standard pairing and verified reader required for a full preview")
+	}
+	driveAction(t, a, "capacity", id)
+	settingsCall(a, drivesURL, driveBody(before, "share-list", id), 409, t)
+	settingsCall(a, drivesURL, body(), 400, t)
 }
 
 func TestF24ScanChoiceWriteFailure(t *testing.T) {
@@ -477,7 +528,7 @@ func TestF25ScanBaselineWriteFailure(t *testing.T) {
 // Dropping private state access after the request also blocks publication
 // when the choice is unchanged and no settings write would be necessary.
 func TestF26ScanStateDetachment(t *testing.T) {
-	for _, action := range []string{"inspect", "folder-list"} {
+	for _, action := range []string{"inspect", "folder-list", "share-list"} {
 		t.Run(action, func(t *testing.T) {
 			dir := privateDir(t)
 			socket := scanFixtureSocket(t, func() {
@@ -490,7 +541,7 @@ func TestF26ScanStateDetachment(t *testing.T) {
 			driveAction(t, a, "monitor-folders", a.dashboard().Management.Rows[0].ID)
 			waitForDrive(t, func() bool { return len(a.dashboard().History) == 1 })
 			id := a.dashboard().Management.Rows[0].ID
-			if action == "folder-list" {
+			if action == "folder-list" || action == "share-list" {
 				settingsCall(a, drivesURL, driveBody(a.dashboard(), action, id), 503, t)
 			} else {
 				driveAction(t, a, action, id)

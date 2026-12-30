@@ -15,20 +15,48 @@
           <h2 id="share-title">Include more folders</h2>
           <button type="button" class="link" id="share-done">Done</button>
         </div>
-        <p>Use Choose folders for existing shares. The standard reader already has /mnt, /media and /srv.</p>
-        <label>Extra host folders, one per line
-          <textarea id="share-paths" rows="3" placeholder="/Library" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="share-help share-error"></textarea>
-        </label>
-        <small id="share-help">Use existing data folders only. Check for links, private files and other shares first. Read-only access can expose file contents. Paths stay in this browser.</small>
-        <p role="alert" id="share-error"></p>
-        <div id="share-result" class="stack" hidden>
-          <p>In Portainer, edit your current stack. Add these entries under <b>reader → volumes</b>. Keep the indentation, existing mounts and state volumes.</p>
-          <label>Reader YAML
-            <textarea id="share-yaml" rows="6" wrap="off" readonly spellcheck="false" autocomplete="off"></textarea>
+        <p id="share-intro">The standard reader includes /mnt, /media and /srv. Use Choose folders to scan inside them.</p>
+        <button type="button" class="primary" id="share-review" hidden>Manage shared folders</button>
+        <p id="share-message" role="status"></p>
+        <small id="share-hint"></small>
+        <div id="share-quick" class="stack">
+          <label>Extra host folders, one per line
+            <textarea id="share-paths" rows="3" placeholder="/Library" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="share-help share-error"></textarea>
           </label>
-          <button type="button" class="secondary" id="share-copy">Copy entries</button>
-          <small role="status" id="share-status"></small>
-          <p>Check for overlapping paths and keep at most eight extras in total. Update the stack, then review drive access and allow scans again if asked.</p>
+          <small id="share-help">Use existing data folders only. Check for links, private files and other shares first. Read-only access can expose file contents. Paths stay in this browser.</small>
+          <p role="alert" id="share-error"></p>
+          <div id="share-result" class="stack" hidden>
+            <p>In Portainer, edit your current stack. Add these entries under <b>reader → volumes</b>. Keep the indentation, existing mounts and state volumes.</p>
+            <label>Reader YAML
+              <textarea id="share-yaml" rows="6" wrap="off" readonly spellcheck="false" autocomplete="off"></textarea>
+            </label>
+            <button type="button" class="secondary" id="share-copy">Copy entries</button>
+            <small role="status" id="share-status"></small>
+            <p>Check for overlapping paths and keep at most eight extras in total. Update the stack, then review drive access and allow scans again if asked.</p>
+          </div>
+        </div>
+        <div id="share-editor" class="stack" hidden>
+          <p>Extra folders on this drive. Removing a share only changes the draft. Your files stay in place.</p>
+          <div id="share-rows"></div>
+          <button type="button" id="share-add" class="secondary">Add folder</button>
+          <small id="share-advice">Use existing data folders without links or private files. Read-only access can expose file contents.</small>
+          <p id="share-invalid" role="alert"></p>
+          <button type="button" id="share-preview" class="primary">Review changes</button>
+        </div>
+        <div id="share-plan" class="stack" hidden>
+          <div id="share-changes" tabindex="-1"></div>
+          <label id="share-confirm" hidden>
+            <input id="share-standard" type="checkbox">
+            <span id="share-confirm-text"></span>
+          </label>
+          <p id="share-instruction"></p>
+          <label id="share-output-wrap"><span id="share-output-label"></span>
+            <textarea id="share-output" rows="6" wrap="off" readonly spellcheck="false" autocomplete="off"></textarea>
+          </label>
+          <button type="button" class="primary" id="share-copy-plan">Copy entries</button>
+          <small role="status" id="share-copy-status"></small>
+          <small id="share-restore">Back up your stack and state first. Update the same Portainer stack, then check Manage drives and allow scans again if asked. To undo, restore your previous YAML.</small>
+          <button type="button" class="secondary" id="share-back">Edit folders</button>
         </div>
       </div>
     </dialog>
@@ -48,13 +76,21 @@
     <dialog class="card" id="drive-dialog" aria-labelledby="drive-title">
       <div class="spread">
         <h2 tabindex="-1" id="drive-title">Manage drives</h2>
-        <button id="drive-done" type="button">Done</button>
+        <button id="drive-done" type="button">Close</button>
       </div>
-      <p id="drive-hint">Choose which drives to show on your dashboard.</p>
+      <p id="drive-hint"></p>
       <p id="drive-status" role="status"></p>
+      <button id="drive-retry" type="button" class="secondary" hidden>Retry reader</button>
       <button id="drive-review" type="button" class="secondary" hidden>Review current list</button>
       <p id="drive-feedback" tabindex="-1" role="alert"></p>
       <div id="drive-choices" class="stack"></div>
+      <div id="drive-apply" hidden>
+        <div id="folder-choice" hidden>
+          <label class="row"><input type="checkbox" id="allow-folders" aria-describedby="scan-help">Allow folder scans</label>
+          <small id="scan-help">On demand only. Scans can reveal file names.</small>
+        </div>
+        <button type="button" class="primary" id="drive-monitor" disabled>Monitor selected</button>
+      </div>
     </dialog>
     <div id="session" hidden>
       <a class="skip" href="#content">Skip to content</a>
@@ -111,7 +147,7 @@
     <main id="entry" hidden>
       <section id="reconnect" class="card stack" hidden>
         <h1>Check your connection</h1>
-        <p role="alert">DiskBeacon couldn’t confirm your session. Retry to check whether you’re signed in. If you just created an account, you may need to sign in again.</p>
+        <p id="reconnect-message" role="alert"></p>
         <button id="retry-dashboard" class="primary" type="button">Retry dashboard</button>
         <button id="end-session" type="button">Sign out</button>
       </section>
@@ -122,13 +158,14 @@
       </section>
       <section id="pair-expired" class="card" hidden aria-labelledby="expired-title">
         <h1 id="expired-title">Get a new setup code</h1>
-        <p>In Portainer, restart just the <strong>diskbeacon</strong> container. Then get a fresh setup file or code. Keep the existing stack and volumes.</p>
+        <p>Your code expired. Restart just the <strong>diskbeacon</strong> container in Portainer. Keep the stack and volumes.</p>
+        <p>Check again here, then use the new setup file or code.</p>
         <button type="button" class="primary" id="pair-check">Check again</button>
       </section>
-      <form id="login" class="card" method="post">
+      <form id="login" class="card" method="post" aria-labelledby="auth-title" hidden>
         <div class="spread">
           <div class="brand"><img src="/icon.svg" width="36" height="36" alt="" />DiskBeacon</div>
-          <small class="setup-only step" hidden>1 of 2</small>
+          <small class="setup-only step" hidden>Step 1 of 2</small>
         </div>
         <div>
           <h1 id="auth-title">Sign in</h1>
@@ -143,6 +180,7 @@
               type="password"
               maxlength="64"
               required
+              aria-describedby="pair-status"
               autocomplete="one-time-code"
             />
             <button type="button" class="secondary" id="pair-choose" hidden>Use file</button>
@@ -150,10 +188,11 @@
           </div>
           <small id="pair-status" role="status"></small>
           <details id="code-help">
-            <summary><span aria-hidden="true">?</span> Where do I find my code?</summary>
+            <summary>Where do I find my code?</summary>
             <div id="pair-help" hidden>
-              In Portainer, open <b>Volumes</b>. Choose <b>Browse</b> on this stack’s <b>_setup</b> volume.
-              Download <b>private/setup.txt</b>, then choose <b>Use file</b> here.
+              In Portainer, open <b>Volumes</b>. Find your stack’s volume ending in <b>_setup</b> and choose <b>Browse</b>.
+              Download <b>private/setup.txt</b> and select <b>Use file</b> here.
+              Delete the download after setup.
               <details id="pair-manual">
                 <summary>No Browse button?</summary>
                 Open <b>diskbeacon → Console → Use custom command</b>.
@@ -161,7 +200,6 @@
                 <samp>/diskbeacon -pair-code</samp>
                 Paste the result in <b>Setup code</b>.
               </details>
-              <p>Keep this private. Delete the download after setup.</p>
             </div>
             <div id="legacy-help">
               <strong>Stack builder</strong> · Use the private code shown when you copied your stack.<br />
@@ -171,6 +209,7 @@
               <code>docker compose exec diskbeacon /diskbeacon -data /data/state -setup-code</code>
               <strong>Native or custom</strong> · Use admin.key in the private state directory or your configured code file.
             </div>
+            <p><b>Already had an account?</b> Check the original state volume before creating another one.</p>
           </details>
         </div>
         <label
@@ -185,7 +224,7 @@
             autocomplete="username"
           />
           <small id="name-hint" class="setup-only" hidden
-            >Start with a letter or number. You can also use . _ and -</small
+            >Start with a letter or number. Dots, underscores and hyphens are allowed.</small
           >
         </label>
         <label
@@ -206,19 +245,26 @@
         /></label>
         <div role="alert" id="auth-error"></div>
         <button type="submit" class="primary">Sign in</button>
+        <details id="account-help" hidden>
+          <summary>Can’t sign in?</summary>
+          <p>Use your original username and password. Usernames are case-sensitive. The setup code only works once.</p>
+          <p>Reinstalled? Your account can stay on the state volume. Keep that volume. If you forgot your password, follow <b>Password recovery</b> in the DiskBeacon guide.</p>
+        </details>
       </form>
       <form id="welcome" class="card" method="post" hidden aria-labelledby="welcome-title">
         <div class="spread">
           <div class="brand"><img src="/icon.svg" width="36" height="36" alt="" />DiskBeacon</div>
-          <small class="step">2 of 2</small>
+          <small class="step">Step 2 of 2</small>
         </div>
         <div>
           <h1 id="welcome-title" tabindex="-1">Your server</h1>
-          <p>Use this name on your dashboard and alerts. You can change it later.</p>
+          <p>This name appears on your dashboard and alerts.</p>
         </div>
         <label>Display name
           <input id="welcome-name" required autocomplete="off" spellcheck="false" dir="auto" />
         </label>
+        <div id="welcome-status" role="status"></div>
+        <button type="button" id="welcome-reload" class="primary" hidden>Use current name</button>
         <section aria-labelledby="welcome-storage">
           <div class="spread">
             <h2 id="welcome-storage">Monitored storage</h2>
@@ -226,25 +272,21 @@
           </div>
           <small id="welcome-attention"></small>
           <ul id="welcome-drives" aria-labelledby="welcome-storage"></ul>
-          <p id="welcome-empty" hidden>No drives configured yet. Add a read-only storage path to your installation to start monitoring.</p>
-          <p id="welcome-discovery"></p>
+          <p id="welcome-empty" hidden>No drives configured. To start monitoring, share a storage path read-only with DiskBeacon.</p>
+          <p id="welcome-discovery" role="status"></p>
           <ul id="welcome-found" hidden aria-label="Detected drives"></ul>
           <button type="button" class="secondary" id="welcome-manage" formnovalidate hidden>Manage drives</button>
           <details id="welcome-help">
-            <summary><span aria-hidden="true">?</span> Low-space warnings</summary>
-            <p>Switches save immediately. Adjust limits under Rules.</p>
+            <summary>Low-space warnings <small id="welcome-count"></small></summary>
+            <p>Switches save immediately. Review limits and timing in Rules.</p>
             <ul id="welcome-limits"></ul>
+            <button type="button" id="welcome-rules" class="secondary">Review drive rules</button>
           </details>
         </section>
-        <div id="welcome-status" role="status"></div>
-        <button type="button" id="welcome-reload" hidden>Use current name</button>
         <div id="welcome-error" tabindex="-1" role="alert"></div>
-        <div class="welcome-actions">
-          <button type="submit" class="primary" id="welcome-open">Open dashboard</button>
-          <button type="submit" id="welcome-rules" class="secondary">Review drive rules</button>
-        </div>
+        <button type="submit" class="primary" id="welcome-open">Open dashboard</button>
         <div class="spread">
-          <button type="button" id="welcome-skip">Discard name change</button>
+          <button type="button" id="welcome-skip">Continue without renaming</button>
           <button type="button" id="welcome-logout">Sign out</button>
         </div>
       </form>

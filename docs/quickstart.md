@@ -1,26 +1,26 @@
 # DiskBeacon
 
-**Running low on space?** DiskBeacon shows how much space is left on your Linux server, which folders grew and when to act.
+**Where did my free space go?** DiskBeacon tracks the drives on your Linux server. Check a reading, see which shared folders grew and get a warning before a drive fills up.
 
 ![Storage dashboard with 84 GB free on Data NVMe and a graph of available space](screenshots/overview.png)
 
-*Example dashboard with sample data.*
+*A sample drive with 84 GB free. Storage monitoring works on its own.*
 
 | In the dashboard | What you can do |
 | --- | --- |
-| Drives | Choose what to monitor. Tap the graph to compare readings. |
-| Files | Scan shared folders on demand and see what grew. |
-| Alerts | Set limits per drive and optionally send alerts to your phone with ntfy. |
+| Drives | Choose which drives to follow. Tap the graph to compare readings. |
+| Files | Scan all shared folders or pick a few. Explore the results by size or change. |
+| Alerts | Choose limits and ntfy topics for each drive. |
 
 ## Portainer
 
 > **Local preview** · Fresh installations only. Build [diskbeacon:local](GUIDE.md#build-a-local-docker-image) on this endpoint first. Both services use that image.
 
-**Already installed?** [Upgrade your existing stack](GUIDE.md#upgrading-an-earlier-install). Stop it and back up the state volume and keys first. Keep the same project, state volume, mounts and drive IDs. Update both image versions together if you use the reader.
+**Already installed?** [Upgrade your existing stack](GUIDE.md#upgrading-an-earlier-install). Stop it and back up its state volume and keys first. Keep the project, volumes, mounts and drive IDs. Update both images together if you use the reader.
 
 **Trusted LAN only.** Use standalone Docker on Linux AMD64 or ARM64 with port `18787` free. This opens unencrypted HTTP on all interfaces, including IPv6 where enabled. Keep it off the public internet.
 
-The isolated reader gets read-only access to `/mnt`, `/media` and `/srv`. Check that these folders, `/etc/os-release` and `/proc/1/mountinfo` exist. Only share folders the reader may access. For other paths, use **Custom storage** below. Missing folders stop deployment. Use Linux 5.12 or newer to keep nested mounts read-only.
+**Check the shared folders.** The isolated reader gets read-only access to `/mnt`, `/media` and `/srv`. Only share data it may read. These folders, `/etc/os-release` and `/proc/1/mountinfo` must exist or deployment stops. Use Linux 5.12 or newer for read-only nested mounts. For different paths, see **Custom storage** below.
 
 **1. Paste once.** Open **Stacks → Add stack → Web editor**. Name the stack, paste everything below, restrict access to administrators and choose **Deploy the stack**.
 
@@ -102,7 +102,7 @@ volumes:
   setup:
 ```
 
-**2. Create your account.** Open `http://YOUR-SERVER:18787` using your server’s LAN address. In Portainer, open **Volumes → Browse** on the volume ending in `_setup`. Download `private/setup.txt`, choose **Use file** in DiskBeacon and create your admin account. Delete the download.
+**2. Create your account.** Open `http://YOUR-SERVER:18787` using your server’s LAN address. In Portainer, find the volume ending in `_setup` under **Volumes**. Choose **Browse** and download `private/setup.txt`. In DiskBeacon, select **Use file**, create your admin account and delete the download. Keep the file private.
 
 <details>
 <summary>No Browse button or expired code?</summary>
@@ -113,28 +113,38 @@ volumes:
 
 </details>
 
-**3. Choose your drives.** Name your server, tap **Choose drives**, tick the drives you want and tap **Monitor selected**. You can also choose **Decide later**. If no drives are ready, choose **Open dashboard**. Return to **Overview → Manage drives** at any time. Warnings and folder scans start off.
+**3. Choose your drives.** Name your server. Tap **Choose drives**, tick the ready drives you want and tap **Monitor selected**. You can also choose **Decide later**. If no drives are ready, choose **Open dashboard** and return to **Overview → Manage drives** later.
+
+Warnings and folder scans start off. Open **Low-space warnings** to switch on alerts for individual drives. Each switch saves immediately.
 
 ## On the website
 
-- **Overview** shows space and history. Newly mounted drives under shared folders are checked about every 10 minutes. Use **Refresh** to check sooner.
-- **What’s using space?** Choose **Allow scans**, then start a scan or choose folders. The gauge measures the entire drive. System scans cover shared folders only. Network storage supports capacity checks.
-- **Rules** controls warnings for each drive. Scan protection stays on even with warnings off. Review the limits if a scan pauses.
-- **Connections** is optional. For phone alerts, enable warnings and select the drive and events in ntfy. qBittorrent and SABnzbd start in monitor-only mode.
+- **Overview** shows the current reading. Expand **Recent activity** for earlier events. New mounts under shared folders are checked about every 10 minutes. Use **Refresh** under **Other storage** to check sooner.
+- **What’s using space?** Select **Allow scans**, then start a scan or use **Choose folders**. The gauge measures the whole drive. System scans cover shared folders only. Network storage supports capacity checks.
+- **Rules** shows how many GB each percentage represents. Scan protection stays on even with warnings off. If low space pauses a scan, choose **Review limits**.
+- **Connections** is optional. For phone alerts, subscribe in ntfy, then test and save a topic for your chosen drives and events. qBittorrent and SABnzbd start in monitor-only mode.
 
 <details>
-<summary>Missing a folder or updating an existing stack?</summary>
+<summary>Missing a folder?</summary>
 
-The standard reader sees eligible folders under `/mnt`, `/media` and `/srv`. Other locations need an explicit read-only share on the reader. Keep the existing stack and state volume. Never share the host root. If you see the setup page after an update, check the volume before making another account.
+Inside an existing share, use **Choose folders**. A folder outside those shares needs read-only access on the reader. Never share the host root.
+
+With scans allowed on a healthy system drive, open **Include more folders → Manage shared folders**. Edit the list and choose **Review changes**. If your stack matches the standard settings, confirm **Use full YAML** and select **Copy full YAML**. For a custom or local build, keep your settings and edit only **reader → volumes**.
+
+Back up the stopped installation and update the **same stack** in Portainer. DiskBeacon remembers verified shares after the update. Closing the editor discards drafts. [Check requirements and rollback steps](GUIDE.md#manage-shared-folders).
 
 </details>
 
 <details>
-<summary>See setup and folder results</summary>
+<summary>See drive selection, folder results, rules and the phone dashboard</summary>
 
 ![Choose which detected drives to monitor on a phone](screenshots/choose-drives.png)
 
 ![Folders sorted by change between two comparable scans](screenshots/folders.png)
+
+![Drive rules with percentage limits and estimated gigabytes](screenshots/rules.png)
+
+![Phone dashboard with the selected drive and free space](screenshots/phone.png)
 
 </details>
 

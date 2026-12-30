@@ -14,6 +14,7 @@ with tempfile.TemporaryDirectory() as work, tempfile.TemporaryDirectory(dir="/tm
                                         ORIGINAL_NAMESPACE=os.readlink("/proc/self/ns/mnt")))
     print(result.stdout, end="")
     if (result.returncode or result.stdout.count("--- PASS: TestS10DetachedBind/F23NestedRoots (") != 1 or
+            result.stdout.count("--- PASS: TestS10DetachedBind/F23NestedRoots/S80ShareBinds (") != 1 or
             "--- PASS: TestS10DetachedBind/S46SystemFile (" not in result.stdout or
              "S32 private mount selection, restart and replacement passed" not in result.stdout or
              "S22 private mount discovery, removal and replacement passed" not in result.stdout or "--- PASS: TestS10DetachedBind (" not in result.stdout or

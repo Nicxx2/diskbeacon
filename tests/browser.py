@@ -23,6 +23,46 @@ def capture(page, name):
         page.screenshot(path=str(Path(OUT) / (name + ".png")), full_page=True)
 
 
+def capture_through(page, name, selector):
+    """Include the complete panel without the following card or version footer."""
+    page.mouse.move(0, 0)
+    page.evaluate("window.scrollTo(0, 0)")
+    panel = page.locator(selector)
+    expect(panel).to_be_visible()
+    # Measure both boundaries in the same frame. The footer has top padding
+    # and its outer edge can share a fractional pixel with the previous panel.
+    height, version_top = panel.evaluate("""el => [
+        Math.ceil(el.getBoundingClientRect().bottom + scrollY) + 10,
+        Math.floor(document.querySelector('#build').getBoundingClientRect().top + scrollY)
+    ]""")
+    assert 0 < height <= version_top, (name, height, version_top)
+    page.screenshot(path=str(Path(OUT) / (name + ".png")), full_page=True,
+                    clip=dict(x=0, y=0, width=page.viewport_size["width"], height=height))
+
+
+def capture_chart(page, name, focus, reading, text):
+    """Keep the live five-second refresh active during optional history captures."""
+    if not OUT:
+        return
+    for attempt in range(2):
+        expect(focus).to_be_focused()
+        expect(reading).to_have_text(text)
+        card = page.locator(".hero + .card")
+        expect(card).to_be_visible()
+        try:
+            card.screenshot(path=str(Path(OUT) / (name + ".png")))
+            break
+        except BrowserError as error:
+            # A refresh replaces the panel while Playwright is scrolling to it.
+            if attempt or str(error).splitlines()[0] not in (
+                "Locator.screenshot: Element is not attached to the DOM",
+                "Locator.screenshot: Node is either not visible or not an HTMLElement",
+            ):
+                raise
+    expect(focus).to_be_focused()
+    expect(reading).to_have_text(text)
+
+
 def fixture(d, *, anchor=None):
     # Screenshot-only data for a server with several distinct devices.
     def stamp(hours):
@@ -83,9 +123,13 @@ def check_history(page, d):
     expect(slider).to_have_attribute("aria-valuenow", "4")
     expect(page.locator("#picked")).to_have_text(pinned)
     page.set_viewport_size({"width":390,"height":844})
-    slider.scroll_into_view_if_needed()
-    if OUT:
-        page.locator(".hero + .card").screenshot(path=str(Path(OUT)/"history-phone.png"))
+    # A poll can replace the slider while a scroll action waits for stability.
+    # Look up and scroll the current node in one browser task, then use fresh locators.
+    page.evaluate("document.querySelector('#timeline').scrollIntoView({block:'nearest',behavior:'instant'})")
+    expect(slider).to_be_in_viewport()
+    expect(slider).to_be_focused()
+    expect(page.locator("#picked")).to_have_text(pinned)
+    capture_chart(page, "history-phone", slider, page.locator("#picked"), pinned)
     # New range, old drive, single point, no samples and a long gap.
     page.locator("[data-action=range-1]").click()
     expect(slider).to_have_attribute("aria-valuemax", "3")
@@ -142,8 +186,7 @@ def check_history(page, d):
     page.evaluate("refresh(true)")
     expect(high).to_be_focused()
     expect(page.locator("#difference")).to_contain_text("82 GB more free")
-    if OUT:
-        page.locator(".hero + .card").screenshot(path=str(Path(OUT)/"compare-phone.png"))
+    capture_chart(page, "compare-phone", high, page.locator("#difference"), re.compile("82 GB more free"))
     # Corrected sample at the same time invalidates an old anchor.
     series[-1]["Available"]+=1
     page.evaluate("refresh(true)")
@@ -218,8 +261,13 @@ def check_drive_edges(page):
             data.Scans.empty = {...complete, Partial: true, Skipped: 1, Message: ''};
             if (folders(v).includes('No allocated files found') || !folders(v).includes('incomplete'))
                 failures.push('partial empty');
-            data.Scans.empty.Folders = [{Name: "Unreadable", Bytes: 0, Previous: null}];
-            if (folders(v).includes("Unreadable") || !folders(v).includes("incomplete"))
+            // Check the results separately from help text about unreadable items.
+            data.Scans.empty.Folders = [{Name: "Unreadable-example/", Bytes: 0, Previous: null}];
+            const partial = document.createElement('template');
+            partial.innerHTML = folders(v);
+            if (partial.content.querySelector('.folder-list') ||
+                partial.content.textContent.includes("Unreadable-example/") ||
+                !partial.content.querySelector('#scan-summary')?.textContent.includes('Scan incomplete'))
                 failures.push("incomplete group shown as zero");
             data.Scans.constructor = complete;
             if (!overview({...v, ID: "constructor"}).includes("Scan again"))
@@ -923,6 +971,10 @@ def check_drive_management(page, d, items, drives):
     page.wait_for_function("() => !busy")
     expect(page.locator(".drive-edit").first).to_contain_text("Library")
     click(".drive-edit summary")
+    expect(page.locator("[data-edit=stop]").first).not_to_be_visible()
+    click(".drive-stop > summary")
+    expect(page.locator("[data-edit=stop]").first).to_be_visible()
+    assert writes[-1]["Action"] == "rename"
     click("[data-edit=stop]")
     click("#drive-stopped > summary")
     click("#drive-stopped .drive-edit > summary")
@@ -1276,6 +1328,124 @@ def check_quick_start(browser, url):
     assert len(writes)==1 and not errors and not unexpected
     tab.close()
     print("U55 private setup and guided drive choices passed")
+
+
+def check_setup_recovery(browser, url):
+    """U77 and U78. Intercept every API call, including discarded attempts."""
+    tab = browser.new_page(viewport={"width":320,"height":680}, has_touch=True, reduced_motion="reduce")
+    tab.add_init_script("window.setInterval=()=>1")
+    tab.set_default_timeout(5000)
+    errors, writes = [], []
+    tab.on("pageerror", lambda e: errors.append(type(e).__name__))
+    state = dict(setup=True, pairing="ready")
+    def handle(route):
+        req = route.request
+        endpoint = req.url.removeprefix(url+"/api/")
+        if req.method == "GET" and endpoint == "dashboard":
+            return route.fulfill(status=401 if "setup" in state else 200, json=state)
+        writes.append(endpoint)
+        if endpoint == "setup":
+            if state.get("claimed"):
+                return route.fulfill(status=409,json={"error":"Already claimed."})
+            return route.fulfill(status=503, json={"error":"Unable to save the account."})
+        if endpoint == "login":
+            return route.fulfill(status=401, json={"error":"Invalid username or password."})
+        if endpoint == "settings/server":
+            state.clear()
+            state.update(setup=False)
+            return route.fulfill(status=401, json={"setup":False,"error":"Sign in to continue."})
+        errors.append("unexpected request")
+        route.abort()
+    tab.route("**/api/**",handle)
+    tab.goto(url)
+    code = tab.locator("#code")
+    user, password, repeat = [tab.locator(f"#login input[name={name}]") for name in ("username","password","repeat")]
+    expect(code).to_be_focused()
+    key = secrets.token_hex(32)
+    code.fill(key)
+    user.fill("owner")
+    for field in (password,repeat):
+        field.fill("local example phrase")
+    repeat.press("Enter")
+    # A server error with a JSON body can also follow an interrupted claim.
+    expect(tab.locator("#retry-dashboard")).to_be_focused()
+    for field in (code,user,password,repeat):
+        assert not field.input_value(), "Credential remained after an uncertain claim"
+    assert writes == ["setup"]
+    state.clear()
+    state.update(setup=False)
+    tab.locator("#retry-dashboard").tap()
+    expect(user).to_be_focused()
+    tab.locator("#account-help summary").tap()
+    expect(tab.locator("#account-help")).to_contain_text("state volume")
+    assert writes == ["setup"]
+    user.fill("owner")
+    password.fill("rejected example phrase")
+    password.press("Enter")
+    expect(tab.locator("#auth-error")).to_contain_text("Invalid")
+    expect(password).to_be_focused()
+    assert not password.input_value() and user.input_value()=="owner"
+    assert writes == ["setup","login"]
+    assert key not in tab.url and key not in tab.evaluate("JSON.stringify([localStorage,sessionStorage])")
+    # A claim completed in another tab requires sign-in, never a new proof.
+    state.update(setup=True, pairing="ready")
+    tab.reload()
+    expect(code).to_be_focused()
+    state["claimed"]=True
+    code.fill(key)
+    user.fill("owner")
+    for field in (password,repeat):
+        field.fill("local example phrase")
+    repeat.press("Enter")
+    expect(user).to_be_focused()
+    expect(tab.locator("#auth-error")).to_contain_text("already exists")
+    assert all(not field.input_value() for field in (code,user,password,repeat))
+    assert writes == ["setup","login","setup"]
+    writes.clear()
+    assert not errors
+    print("U77 uncertain account creation and returning sign-in passed")
+
+    state.clear()
+    items = [dict(Name="mnt/"+s,Filesystem="ext4") for s in ("Photos","Archive","Music","Backup")]
+    rows = [dict(ID=str(i+1)*64,Relative=item["Name"],Mode=mode,Available=True,**item)
+            for i,(item,mode) in enumerate(zip(items,("ignored","paused","available","available")))]
+    state.update(Server="Home NAS", Welcome="a"*64, Volumes=[], Management=dict(Revision="b"*64,Rows=rows),
+                 Discovery=dict(Host=True,Items=items,Checking=False,Unavailable=False))
+    tab.reload()
+    expect(tab.locator("#welcome-title")).to_be_focused()
+    draft=tab.locator("#welcome-name")
+    draft.fill("Unsaved server")
+    manage=tab.locator("#welcome-manage")
+    manage.tap()
+    tab.locator("#drive-choices [name=pick]").first.check()
+    state.update(Server="New label",Welcome="c"*64)
+    tab.evaluate("refresh(true)")
+    expect(tab.locator("#drive-dialog")).to_be_hidden()
+    expect(tab.locator("#drive-choices [name=pick]")).to_have_count(0)
+    expect(draft).to_have_value("Unsaved server")
+    expect(tab.locator("#welcome-open")).to_be_disabled()
+    expect(tab.locator("#welcome button.primary:visible")).to_have_count(1)
+    expect(tab.locator("#welcome-reload")).to_be_focused()
+    tab.locator("#welcome-reload").tap()
+    expect(draft).to_have_value("New label")
+    expect(tab.locator("#welcome-found li").first).to_contain_text("Ready")
+    expect(tab.locator("#welcome-found li").last).to_contain_text("Ignored")
+    expect(tab.locator("#welcome-discovery")).to_contain_text("2 ready")
+    expect(tab.locator("#welcome-discovery")).to_contain_text("4")
+    manage.tap()
+    expect(tab.locator("#drive-choices [name=pick]:checked")).to_have_count(0)
+    tab.keyboard.press("Escape")
+    assert not writes
+    draft.fill("Another draft")
+    tab.locator("#welcome-open").tap()
+    expect(user).to_be_focused()
+    expect(tab.locator("#auth-hint")).to_contain_text("session ended")
+    expect(tab.locator("#welcome-found")).to_be_empty()
+    expect(draft).to_have_value("")
+    expect(tab.locator("#account-help")).not_to_have_attribute("open","")
+    assert not errors and writes == ["settings/server"]
+    tab.close()
+    print("U78 stale setup choices and session loss passed")
 
 
 def check_private_file(browser, url):
@@ -1642,11 +1812,12 @@ def check_page(page, url, key, errors):
         page.screenshot(path=str(Path(OUT)/"phone.png"))
         page.set_viewport_size({"width":1280,"height":778})
         page.emulate_media(color_scheme="light")
-        page.screenshot(path=str(Path(OUT)/"overview.png"))
+        capture_through(page, "overview", ".hero + .card")
         page.get_by_role("button", name="Change", exact=True).click()
         page.locator("section").filter(has_text="Backups/").screenshot(path=str(Path(OUT)/"folders.png"))
         page.get_by_role("button", name="Drive rules").click()
-        capture(page,"rules")
+        expect(page.locator("#rules")).to_be_visible()
+        capture_through(page, "rules", "#content")
         page.set_viewport_size({"width":390, "height":844})
         page.emulate_media(color_scheme="dark")
         page.evaluate("window.scrollTo(0,0)")
@@ -1718,10 +1889,12 @@ def check_protection(page,d):
     assert [op["Action"] for op in actions]==["cancel","disable"] and actions[0]["Token"]=="a"*64
     # U17. A normal connection has no live recovery option. One verified
     # private client gains an independent opt-in and a per-job veto.
+    expect(page.locator('[data-action^="guard:managed:"]')).to_have_count(0)
     expect(page.get_by_role("button",name="Auto pause & resume")).to_have_count(0)
     d["Connections"][1]["PrivateRecovery"]=True
     page.reload()
     page.get_by_role("button",name="View decisions").click()
+    page.locator("#guard-mode-sab summary").click()
     enable=page.get_by_role("button",name="Auto pause & resume")
     expect(enable).to_have_count(1)
     enable.click()
@@ -2359,6 +2532,1187 @@ def check_refinements(browser, offline):
     page.close()
 
 
+def check_menus(browser, offline):
+    """U62. A disclosure belongs to the drive or report that opened it."""
+    page = browser.new_page(viewport={"width": 390, "height": 780}, has_touch=True)
+    issues = []
+    page.on("pageerror", lambda e: issues.append(str(e)))
+    page.on("request", lambda r: issues.append("Unexpected request") if r.url.startswith("http") else None)
+    page.set_default_timeout(3000)
+    page.set_content(offline.read_text())
+    expect(page.locator(".hero")).to_be_visible()
+    page.evaluate("""() => {
+        const read = request;
+        window.calls = [];
+        request = (path, body) => {
+          if (path !== "dashboard" || body) calls.push(path);
+          return read(path, body);
+        };
+        data.Discovery = {Items:[], Limited:true, Checked:data.AsOf};
+        data.Scans.media = structuredClone(data.Scans.data);
+        data.Management = {Rows: data.Volumes.map(v => {
+            v.Managed = true;
+            return {ID:v.ID, Mode:"watch", Selected:2, CanInspect:true, Insights:true};
+        })};
+        render();
+    }""")
+    identity = page.locator("#identity summary")
+    files = page.locator("#largest-files summary")
+    other = page.locator("#discovery-list > summary")
+    other.tap()
+    identity.press("Enter")
+    page.locator("#scan-everything summary").press("Space")
+    files.press("Space")
+    page.evaluate("refresh(true)")
+    expect(files).to_be_focused()
+    assert page.locator("#identity[open], #largest-files[open], #discovery-list[open], #scan-everything[open]").count() == 4
+    page.locator("#picker").select_option("media")
+    assert not page.locator("#identity[open], #largest-files[open]").count(), "Details followed a different drive"
+    expect(page.locator("#scan-everything:not([open])")).to_be_visible()
+    expect(page.locator("#discovery-list")).to_have_attribute("open", "")
+    identity.press("Enter")
+    files.press("Enter")
+    page.evaluate("data.Scans.media.At = data.AsOf; render()")
+    assert not page.locator("#largest-files[open]").count(), "An older report opened new file names"
+    expect(page.locator("#content")).to_be_focused()
+    expect(page.locator("#identity")).to_have_attribute("open", "")
+    page.set_viewport_size({"width": 1280, "height": 900})
+    page.locator('.drive[data-id="data"]').click()
+    assert not page.locator("#identity[open]").count()
+    page.evaluate("""() => {
+        data.Scans.data.Branches.push({Name:"Photos/" + "x".repeat(145) + "/", Bytes:1200});
+        render();
+    }""")
+    root = page.locator(".branch > summary").first
+    root.press("Enter")
+    child = page.locator(".branch .branch > summary").first
+    child.press("Space")
+    page.evaluate("refresh(true)")
+    expect(child).to_be_focused()
+    for theme in ("light", "dark"):
+        page.evaluate("t => document.documentElement.dataset.theme = t", theme)
+        for width in (320, 390, 510, 511, 768, 1280, 1440):
+            page.set_viewport_size({"width": width, "height": 780})
+            assert page.evaluate("""() => document.documentElement.scrollWidth <= innerWidth &&
+                [...document.querySelectorAll("summary, .top button, button.link")].every(e => {
+                  const r = e.getBoundingClientRect();
+                  return !r.width || (r.height >= 44 && r.width >= 44 && e.scrollWidth <= e.clientWidth + 1);
+                })"""), (theme, width)
+    page.emulate_media(forced_colors="active", reduced_motion="reduce")
+    child.press("Space")
+    expect(child).to_be_focused()
+    assert child.evaluate("""e => getComputedStyle(e).outlineStyle !== "none" &&
+        getComputedStyle(e,"::after").transitionDuration === "0s" """)
+    other.scroll_into_view_if_needed()
+    bounds = other.bounding_box()
+    page.touchscreen.tap(bounds["x"] + bounds["width"] - 10, bounds["y"] + bounds["height"]/2)
+    assert not page.locator("#discovery-list[open]").count()
+    # A poll can also change the selection without a click.
+    identity.press("Enter")
+    page.evaluate("data.Volumes.shift(); refresh(true)")
+    expect(page.locator("#identity:not([open])")).to_be_visible()
+    expect(page.locator("#content")).to_be_focused()
+    assert not issues and not page.evaluate("calls"), issues
+    page.close()
+    print("U62 scoped menus, keyboard and touch passed")
+
+
+def check_overview(browser, offline):
+    """U63 and U64. Use synthetic state and count every dashboard call."""
+    page = browser.new_page(viewport={"width": 320, "height": 740}, has_touch=True, reduced_motion="reduce")
+    issues = []
+    page.on("pageerror", lambda e: issues.append(str(e)))
+    page.on("request", lambda r: issues.append("Unexpected request") if r.url.startswith("http") else None)
+    page.set_content(offline.read_text())
+    expect(page.locator(".hero")).to_be_visible()
+    page.evaluate("""() => {
+        window.changes = [];
+        const read = request;
+        request = (path, body) => {
+          if (path !== "dashboard" || body) changes.push(path);
+          return read(path, body);
+        };
+        const first = data.History.data[0], last = data.History.data.at(-1);
+        window.pair = [{...first, Time:new Date(Date.parse(data.AsOf) - 7*86400000 + 60000).toISOString()}, last];
+        data.History.data = pair;
+        render();
+    }""")
+    slider = page.locator("#timeline")
+    expect(slider.locator("circle")).to_have_count(2)
+    expect(slider.locator("polyline")).to_have_count(0)
+    expect(slider).to_have_accessible_description(re.compile("Saved changes.*Gaps"))
+    slider.press("End")
+    page.locator(".compare summary").press("Enter")
+    page.locator("[data-action=reading-pin]").press("Space")
+    slider.focus()
+    page.evaluate("data.AsOf = new Date(Date.parse(data.AsOf) + 900000).toISOString(); refresh(true)")
+    expect(slider).to_have_count(0)
+    expect(page.locator(".chartbox")).to_contain_text("84 GB")
+    expect(page.locator("[data-action=range-7]")).to_be_focused()
+    page.evaluate("""() => {
+        const next = {...pair[1], Time:data.AsOf, Available:82000000000};
+        data.History.data = [pair[1], next];
+        return refresh(true);
+    }""")
+    expect(page.locator("#picked")).to_contain_text("84 GB")
+    expect(slider).to_have_attribute("aria-valuenow", "0")
+    page.locator(".compare summary").press("Enter")
+    expect(page.locator("[data-action=reading-pin]")).to_have_text("Clear comparison")
+    slider.press("End")
+    expect(page.locator("#difference")).to_contain_text("2 GB less free")
+    # A missing or corrected point cannot regain a cursor just because it returns later.
+    page.evaluate("data.History.data = []; refresh(true)")
+    expect(page.locator(".chartbox")).to_contain_text("No saved readings")
+    page.evaluate("data.AsOf = pair[1].Time; data.History.data = pair; refresh(true)")
+    expect(page.locator(".cursor")).to_be_hidden()
+    expect(page.locator("[data-action=reading-pin]")).to_have_text("Compare from here")
+    slider.press("Home")
+    page.evaluate("data.History.data = [{...pair[0], Available:1}]; refresh(true)")
+    page.evaluate("data.History.data = pair; refresh(true)")
+    expect(page.locator(".cursor")).to_be_hidden()
+    assert not issues and not page.evaluate("changes"), issues
+    print("U63 history gaps and single reading continuity passed")
+
+    activity = page.locator("#activity")
+    summary = page.locator("#activity > summary")
+    expect(summary).to_be_visible()
+    expect(summary).to_contain_text("Warning")
+    expect(summary.locator("time")).to_have_attribute("datetime", page.evaluate("data.Events[0].Time"))
+    assert not activity.evaluate("e => e.open")
+    expect(activity.locator("li").first).to_be_hidden()
+    summary.tap()
+    expect(activity.locator("li")).to_have_count(1)
+    expect(activity.locator("li")).to_contain_text("Low available space")
+    expect(page.locator("#older")).to_have_count(0)
+    page.evaluate("""() => {
+        const event = data.Events[0];
+        data.Events = [{...event, ID:"media", Reason:"Other drive"},
+          {...event, State:"Normal", Reason:"Space recovered",
+            Time:new Date(Date.parse(event.Time) - 60000).toISOString()},
+          {...event, State:"Recovering", Reason:"<img src=x>" + "x".repeat(180)},
+          event, event, event];
+        return refresh(true);
+    }""")
+    expect(activity.locator("li")).to_have_count(5)
+    expect(page.locator("#older")).to_have_count(0)
+    expect(activity).not_to_contain_text("Other drive")
+    expect(activity).to_contain_text("<img src=x>")
+    expect(activity.locator("img")).to_have_count(0)
+    expect(activity.locator("li").first).to_contain_text("Recovered")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.evaluate("data.Events.push({...data.Events.at(-1), Reason:'Earlier event'}); refresh(true)")
+    older = page.locator("#older summary")
+    older.press("Space")
+    page.evaluate("refresh(true)")
+    expect(older).to_be_focused()
+    expect(page.get_by_text("Earlier event", exact=True)).to_be_visible()
+    summary.press("Enter")
+    page.evaluate("refresh(true)")
+    expect(summary).to_be_focused()
+    expect(summary).to_contain_text("Recovered")
+    expect(summary.locator("time")).to_have_attribute("datetime", page.evaluate("data.Events[1].Time"))
+    expect(page.locator(".hero")).to_contain_text("Low available space")
+    expect(activity.locator("li").first).to_be_hidden()
+    summary.press("Space")
+    page.evaluate("data.Events.pop(); refresh(true)")
+    expect(page.locator("#older")).to_have_count(0)
+    expect(activity.locator("li").first).to_be_visible()
+    page.locator("#picker").select_option("media")
+    assert not activity.evaluate("e => e.open")
+    expect(activity).not_to_contain_text("Low available space")
+    page.locator("#picker").select_option("backup")
+    expect(page.locator("#activity")).to_have_count(0)
+    expect(page.get_by_text("No incidents recorded for this drive.")).to_be_visible()
+    page.evaluate("data.Events = []; render()")
+    expect(page.locator("#activity")).to_have_count(0)
+    page.locator("#picker").select_option("data")
+    page.evaluate("data.Events = [{ID:'data', State:'Warning', Reason:'Private event', Time:data.AsOf}]; render()")
+    summary.press("Space")
+    expect(activity.locator("li")).to_contain_text("Private event")
+    slider.press("End")
+    page.evaluate("data.Readonly = true; render()")
+    expect(page.get_by_text("Recent activity", exact=False)).to_have_count(0)
+    expect(page.get_by_text("Private event")).to_have_count(0)
+    expect(slider).to_have_count(0)
+    page.evaluate("data.Readonly = false; render()")
+    assert not activity.evaluate("e => e.open")
+    expect(page.locator(".cursor")).to_be_hidden()
+    assert not issues and not page.evaluate("changes"), issues
+    page.close()
+    print("U64 per-drive activity disclosure and privacy passed")
+
+
+def check_download_protection(browser, offline):
+    """U75–U76. Intercept every operation and exercise refresh during protection."""
+    page = browser.new_page(viewport={"width":320,"height":740},has_touch=True)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("request", lambda r: errors.append("Unexpected request") if r.url.startswith("http") else None)
+    page.evaluate("window.setInterval=()=>1")
+    page.set_content(offline.read_text())
+    expect(page.locator(".hero")).to_be_visible()
+    page.evaluate("""() => {
+        window.calls=[];
+        const jobID = n => n.toString(16).padStart(64,"0");
+        const held={Kind:'qb',Decision:'Held',Token:jobID(11),Name:'Held sample',Status:'Paused',
+            CanResume:true,CanExclude:true,Need:5e9,Available:6e9,Reason:'Fits now'};
+        const waiting={Kind:'qb',Decision:'Waiting',Waiting:true,Token:jobID(10),Name:'New submission',
+            Status:'In DiskBeacon',Reason:'Needs more space'};
+        const review={Kind:'sab',Decision:'Review',Token:jobID(13),Name:'Unmapped <job>',
+            Status:'Downloading',Reason:'Drive or reading unverified',Need:10,Available:100,
+            Parts:[{Role:'Final',Name:'Backup',Need:10,Available:100}]};
+        const auto={...held,Kind:'sab',Token:jobID(12),Name:'Private hold',CanResume:false,AutoResume:true};
+        data.Connections=['qb','sab'].map(Kind=>({Kind,Volume:'data',BufferGB:5,
+            Status:'Monitor only',PrivateRecovery:Kind==='sab'}));
+        data.Topics=[{ID:'ntfy',Name:'Storage alerts',Server:'example.test',Revision:'v',
+            Drives:['data'],Events:['Warning']}];
+        data.Protection={Modes:{qb:'automatic',sab:'managed'},Rows:[waiting,held,review,auto],
+            Checked:new Date().toISOString(),History:[],Message:''};
+        request=async (path, body)=>{
+            if (path==='dashboard' && !body) return structuredClone(data);
+            calls.push([path,body]);
+            if (path==='settings/connection' && body.Action==='open')
+                return {ID:'ntfy',Name:'Storage alerts',Revision:'v',Fields:{URL:'https://example.test',Drives:['data'],Events:['Warning']}};
+            if (window.drop) throw Error('Simulated reply loss');
+            return true;
+        };
+        navigate('connections');
+    }""")
+    def update(code=""):
+        page.evaluate("async () => { const g=data.Protection;"+code+";await refresh() }")
+    def button(name):
+        return page.get_by_role("button", name=name, exact=True)
+    def complete():
+        page.wait_for_function("() => !busy")
+    def calls():
+        return page.evaluate("calls")
+    guard=page.locator(".guard")
+    rows=guard.locator(".guard-row")
+    expect(rows.first).to_contain_text("Private hold")
+    expect(rows.nth(1)).to_contain_text("Held sample")
+    expect(rows.nth(2)).to_contain_text("Unmapped <job>")
+    expect(rows.nth(2)).not_to_contain_text("budget")
+    expect(page.locator("#panel > section").first).to_have_class(re.compile("guard"))
+    expect(button("Disable all")).to_be_in_viewport()
+    expect(button("Resume now")).to_have_count(1)
+    expect(button("Keep paused")).to_have_count(2)
+    expect(guard).to_contain_text("2 held")
+    expect(guard).to_contain_text("1 to review")
+    assert page.evaluate("data.Protection.Rows[0].Waiting")
+    update("""g.Rows.push(...Array.from({length:5},(_,i)=>({...g.Rows[3],
+        Name:'Other hold '+i,Token:i.toString(16).padStart(64,"0")})))""")
+    expect(button("Keep paused")).to_have_count(7)
+    update("g.Rows.length=4")
+    mode=page.locator("#guard-mode-qb summary")
+    mode.press("Enter")
+    update()
+    expect(mode).to_be_focused()
+    expect(button("Dry run").first).to_be_visible()
+    expect(button("Auto pause & resume")).to_have_count(0)
+    mode.press("Space")
+    expect(button("Dry run")).to_have_count(0)
+    resume=button("Resume now")
+    resume.focus()
+    update("g.Rows.reverse()")
+    expect(resume).to_be_focused()
+    page.once("dialog", lambda dialog: dialog.dismiss())
+    resume.press("Enter")
+    complete()
+    assert not calls()
+    update("data.Pending=true")
+    expect(guard).not_to_contain_text("6 GB budget")
+    expect(button("Resume now")).to_have_count(0)
+    expect(button("Queue .torrent when safe")).to_have_count(0)
+    expect(button("Disable all")).to_be_visible()
+    expect(button("Keep paused")).to_have_count(2)
+    page.once("dialog",lambda dialog:dialog.accept())
+    button("Keep paused").first.tap()
+    complete()
+    assert calls()==[["control",{"Action":"exclude","Token":f"{12:064x}"}]]
+    update("data.Pending=false;g.ExclusionsFull=true")
+    expect(button("Keep paused")).to_have_count(0)
+    expect(button("Disable all")).to_be_visible()
+    update("g.ExclusionsFull=false;g.Rows=[];data.Degraded=true")
+    expect(button("Queue .torrent when safe")).to_have_count(0)
+    expect(button("Disable all")).to_be_visible()
+    assert not errors,errors
+    print("U75 priority jobs, explicit modes and incomplete readings passed")
+
+    update("data.Degraded=false;calls.length=0;g.Modes={};g.Locked=true")
+    expect(guard).to_contain_text("Check")
+    expect(button("I reviewed the queue")).to_have_count(0)
+    update("""g.History=[{ID:'e'.repeat(64),Kind:'qb',Token:(15).toString(16).padStart(64,"0"),Action:'Pause',
+         At:g.Checked,Result:'Uncertain',Reason:'Critical storage pressure'}]""")
+    alarm=guard.locator(".alarm")
+    expect(alarm).to_contain_text("qBittorrent")
+    expect(alarm).to_contain_text("Pause")
+    expect(alarm).to_contain_text("Critical storage pressure")
+    expect(button("I reviewed the queue")).to_be_visible()
+    expect(guard.locator(".guard-client")).to_have_count(0)
+    page.once("dialog", lambda dialog: dialog.dismiss())
+    button("I reviewed the queue").click()
+    complete()
+    assert not calls()
+    update("g.History[0].ID='1'.repeat(64);window.drop=true")
+    page.once("dialog", lambda dialog: dialog.accept())
+    button("I reviewed the queue").click()
+    complete()
+    failure=page.locator("#guard-error")
+    expect(failure).to_contain_text("unconfirmed")
+    expect(failure).to_be_focused()
+    update()
+    expect(failure).to_be_visible()
+    latest_entry="1"*64
+    assert calls()==[["control",{"Action":"review","Token":latest_entry}]]
+    update("g.Locked=false;g.Modes={qb:'automatic'};g.History=[];window.drop=false")
+    page.locator(".topic-card").get_by_role("button",name="Edit").click()
+    complete()
+    name=page.locator("#service [name=Name]")
+    name.fill("Unsaved label")
+    update()
+    expect(button("Disable all")).to_be_visible()
+    expect(name).to_be_focused()
+    button("Disable all").tap()
+    complete()
+    expect(name).to_have_value("Unsaved label")
+    update("g.Modes={};g.Rows=[{Detached:true,Kind:'qb',Decision:'Needs file'}]")
+    expect(button("Disable all")).to_have_count(0)
+    expect(page.locator("#guard-inline")).to_be_hidden()
+    update("data.Readonly=true")
+    expect(page.locator("#service")).to_have_count(0)
+    expect(page.locator("#guard-error")).to_have_count(0)
+    assert [b["Action"] for _,b in calls()]==["review","open","disable"]
+    assert not errors,errors
+    print("U76 uncertain command review, reply loss and emergency stop passed")
+    page.close()
+
+
+def check_connections_review(browser, offline):
+    """U73–U74. No real service, credential or delivery."""
+    page = browser.new_page(viewport={"width":320,"height":780}, has_touch=True)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("request", lambda r: errors.append("Unexpected request") if r.url.startswith("http") else None)
+    page.evaluate("window.setInterval=()=>1")
+    page.set_content(offline.read_text())
+    expect(page.locator(".hero")).to_be_visible()
+    page.evaluate("""() => {
+        Object.assign(data,{Connections:[{Kind:"ntfy",Status:"Alerts enabled"}],
+            Discovery:{Items:[]}, Topics:[{ID:"ntfy",Name:"Storage alerts",Server:"example.test",
+            Revision:"a".repeat(64),Disabled:true,Drives:["data"],Events:["Warning","Critical"]}]});
+        vol().WarningsOff=true;
+        window.calls=[];
+        request=async (path, body)=>{
+            if (path==="dashboard" && !body) return structuredClone(data);
+            if (path!=="settings/connection") throw Error("Unexpected request");
+            const t=data.Topics[0];
+            calls.push(JSON.parse(JSON.stringify(body)));
+            if (body.Action==="probe") throw Error("No response");
+            if (body.Action==="open" && body.Kind==="sab") return {Revision:body.Revision,
+                Fields:{URL:"https://example.test", Volume:"data", Prefix:"/downloads"}};
+            if (body.Action==="open") return {ID:t.ID,Name:t.Name,Disabled:t.Disabled,Revision:t.Revision,
+                Fields:{URL:"https://example.test",Drives:t.Drives,Events:t.Events}};
+            if (body.Action==="test") return {Ticket:"receipt"};
+            if (body.Action==="send" && window.lose) throw Error("Delivery unconfirmed");
+            if (body.Action==="save" && window.lostSave) {
+                t.Revision="d".repeat(64);
+                throw Error("No response");
+            }
+            return {Revision:t.Revision};
+        };
+        navigate("connections");
+    }""")
+    def poll(code=""):
+        page.evaluate("async () => { const t=data.Topics[0];"+code+";await refresh() }")
+    def field(name):
+        return page.locator("#service [name="+name+"]")
+    def button(name):
+        return page.get_by_role("button", name=name, exact=True)
+    def tap(name):
+        button(name).tap()
+        page.wait_for_function("() => !busy")
+    def calls():
+        return page.evaluate("calls.map(c=>c.Action)")
+    card = page.locator(".topic-card").first
+    badge = card.locator(".badge")
+    tap("Edit")
+    field("Replace").check()
+    field("Topic").fill("temporary-value")
+    if not field("Secret").is_visible():
+        page.locator("#notify-options summary").click()
+    field("Secret").fill("temporary-value")
+    field("URL").fill("https://another.example")
+    assert page.evaluate("!document.querySelector('[name=Secret]').value"), "token followed changed server"
+    expect(field("Topic")).to_have_value("")
+    expect(page.locator("#destination-note")).to_be_visible()
+    field("Topic").fill("temporary-value")
+    field("Secret").fill("temporary-value")
+    page.evaluate("document.querySelector('#service [name=URL]').value='https://third.example'")
+    tap("Test connection")
+    assert calls()==["open"]
+    expect(field("Secret")).to_have_value("")
+    expect(field("Topic")).to_be_focused()
+    field("Replace").uncheck()
+    expect(field("URL")).to_have_value("https://example.test")
+    expect(field("Secret")).to_be_disabled()
+    tap("Back")
+    expect(badge).to_have_class(re.compile("neutral"))
+    expect(badge).to_have_text("Disabled")
+    poll("t.Disabled=false")
+    expect(badge).to_have_text("Low-space alerts off")
+    expect(badge).to_have_class(re.compile("warn"))
+    tap("Edit")
+    expect(page.locator("#saved-route")).to_contain_text("Low-space alerts off")
+    expect(page.locator("#notify-summary")).to_contain_text("Data NVMe")
+    poll("vol().WarningsOff=false")
+    expect(page.locator("#saved-route")).to_contain_text("Enabled")
+    expect(field("Name")).to_be_focused()
+    tap("Back")
+    poll("t.Events=['NewStorage']; t.Drives=null")
+    tap("Edit")
+    expect(page.locator("[name=Drives]:checked")).to_have_count(0)
+    expect(page.locator("#notify-summary")).to_contain_text("New storage detected")
+    tap("Back")
+    poll("t.Drives=['data']; t.Events=['Warning']; t.Review=true")
+    expect(badge).to_have_text("Review needed")
+    expect(button("Send test")).to_have_count(0)
+    tap("Edit")
+    expect(field("Topic")).to_be_visible()
+    expect(field("Replace")).to_be_disabled()
+    tap("Back")
+    poll("""t.Review=false;data.Topics=Array.from({length:8},(_,i)=>({...t,
+        ID:i?'ntfy-'+i:t.ID,Name:'Alerts '+i+'X'.repeat(65)}))""")
+    expect(button("Add topic")).to_have_count(0)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert calls()==["open"]*4 and not errors, errors
+    print("U73 private replacements, route status and topic boundaries passed")
+
+    poll("data.Topics.length=1;t.Disabled=true;t.Name='Drive alerts';t.Drives=['data','missing'];calls.length=0")
+    expect(button("Enable")).to_have_count(0)
+    tap("Edit")
+    summary = page.locator("#notify-filter > summary")
+    summary.press("Space")
+    tap("Test connection")
+    expect(field("Drop")).to_be_focused()
+    field("Drop").check()
+    field("Events").first.uncheck()
+    summary.press("Enter")
+    tap("Test connection")
+    expect(page.locator("#notify-filter")).to_have_attribute("open","")
+    expect(page.locator(".service-editor .error")).to_contain_text("alert")
+    assert calls()==["open"]
+    field("Events").first.check()
+    tap("Test connection")
+    expect(button("Save connection")).to_have_count(0)
+    page.evaluate("window.lose=true")
+    tap("Send test notification")
+    expect(button("Save connection")).to_have_count(0)
+    expect(page.locator(".service-editor .error")).to_contain_text("unconfirmed")
+    page.evaluate("window.lose=false")
+    tap("Test connection")
+    tap("Send test notification")
+    expect(page.locator("#service-hint")).to_contain_text("disabled")
+    poll()
+    expect(button("Save connection")).to_be_enabled()
+    tap("Change")
+    expect(button("Save connection")).to_have_count(0)
+    tap("Test connection")
+    poll("t.Revision='c'.repeat(64)")
+    expect(page.locator("#service-conflict")).to_be_visible()
+    expect(button("Send test notification")).to_have_count(0)
+    expect(button("Save connection")).to_have_count(0)
+    expect(button("Remove topic")).to_have_count(0)
+    assert calls()==["open","test","send","test","send","cancel","test"]
+    tap("Back")
+    tap("Edit")
+    field("Drop").check()
+    tap("Test connection")
+    tap("Send test notification")
+    page.evaluate("window.lostSave=true")
+    tap("Save connection")
+    expect(page.locator(".service-editor .error")).to_contain_text("unconfirmed")
+    poll()
+    assert calls().count("save")==1 and calls().count("send")==3
+    assert page.evaluate("""calls.filter(c=>c.Action==='test').every(c=>c.Keep &&
+        !('Secret' in c) && !('Topic' in c) && c.Fields.Drives.join()==='data')""")
+    assert page.evaluate("""calls.filter(c=>['save','send'].includes(c.Action)).every(c=>c.Ticket==='receipt'
+        && !('Secret' in c) && !('Topic' in c) && !('Fields' in c))""")
+    expect(button("Save connection")).to_have_count(0)
+    tap("Back")
+    poll("calls.length=0")
+    tap("Edit")
+    field("Drop").check()
+    poll("data.Volumes[1].ID='missing'")
+    expect(page.locator("#service-conflict")).to_be_visible()
+    tap("Back")
+    poll("t.Drives=['data']")
+    page.once("dialog", lambda dialog: dialog.accept())
+    tap("Send test")
+    expect(page.locator(".connections .error")).to_contain_text("unconfirmed")
+    poll("data.Topics=[];data.WebLinks={sab:'a'.repeat(64)};data.Connections=[{Kind:'sab',Status:'Monitor only'}]")
+    tap("Edit")
+    field("Secret").fill("temporary-value")
+    poll("delete data.WebLinks.sab;data.Connections=[]")
+    expect(page.locator("#service-conflict")).to_be_visible()
+    expect(field("Secret")).to_have_value("")
+    assert calls()==["open","probe","open"]
+    poll("data.Readonly=true")
+    expect(page.locator("#service")).to_have_count(0)
+    assert not errors, errors
+    print("U74 explicit sends, stale tests and lost save replies passed")
+    page.close()
+
+
+
+def check_rule_editor(browser, offline):
+    """U71–U72. Exercise the real editor with an isolated, fallible settings endpoint."""
+    page = browser.new_page(viewport={"width":320,"height":740}, has_touch=True, locale="en-US")
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("request", lambda r: errors.append("Unexpected request") if r.url.startswith("http") else None)
+    page.set_content(offline.read_text())
+    expect(page.locator(".hero")).to_be_visible()
+    page.evaluate("""() => {
+        Object.assign(vol(), {WarningsOff:false, State:"Normal", RulesRevision:"a".repeat(64), Total:2e12});
+        window.writes=[];
+        request=async (path, body) => {
+            if (path==="dashboard" && !body) return structuredClone(data);
+            writes.push([path,JSON.parse(JSON.stringify(body))]);
+            throw Error("No response");
+        };
+        render();
+    }""")
+    def poll(change=""):
+        page.evaluate("async () => {"+change+"; await refresh()}")
+    def field(name):
+        return page.locator("#rules [name="+name+"]")
+    def save():
+        page.locator("#rules .primary").tap()
+        page.wait_for_function("() => !busy")
+    def invalid(name, value):
+        control = field(name)
+        original = control.input_value()
+        control.fill(value)
+        save()
+        assert not page.evaluate("writes"), "invalid rules were submitted"
+        expect(control).to_be_focused()
+        expect(control).to_have_attribute("aria-invalid","true")
+        expect(page.locator("#rule-problem")).to_be_visible()
+        control.fill(original)
+        expect(page.locator("#rule-problem")).not_to_be_visible()
+    page.locator("[data-action=rules]").tap()
+    invalid("Recovery", "101")
+    for name,value in (("Critical","0"),("Critical","10"),("Warning","5"),("Warning","12"),
+                       ("Recovery","10"),("Warning",""),("Recovery","12.5"),("Critical","-1")):
+        invalid(name, value)
+    timing = page.locator("#rule-timing > summary")
+    expect(timing).to_contain_text("30 s")
+    expect(timing).to_contain_text("5 min")
+    expect(field("Interval")).not_to_be_visible()
+    timing.press("Enter")
+    field("Interval").fill("4")
+    timing.tap()
+    save()
+    expect(field("Interval")).to_be_focused()
+    expect(field("Interval")).to_be_in_viewport()
+    expect(page.locator("#rule-problem")).to_contain_text("5")
+    field("Interval").fill("5")
+    for name,value in (("Dwell","0"),("Dwell",""),("Interval","86401"),("Dwell","86401")):
+        invalid(name, value)
+    field("Dwell").fill("86400")
+    poll()
+    expect(field("Dwell")).to_be_focused()
+    timing.tap()
+    expect(timing).to_contain_text("24 h")
+    field("Unit").select_option("GB")
+    expect(field("Warning")).to_have_value("10")
+    invalid("Recovery", "2001")
+    field("Recovery").fill("2000")
+    page.locator("#space-warnings").uncheck()
+    expect(field("Recovery")).to_be_visible()
+    expect(timing).to_contain_text("5 s")
+    assert not page.evaluate("writes")
+    save()
+    assert page.evaluate("writes")==[["settings/warnings",dict(ID="data",Revision="a"*64,Enabled=False,
+        Rules=dict(Unit="GB",Critical=5,Warning=10,Recovery=2000,Interval=5,Dwell=86400))]]
+    expect(page.locator("#rules .error")).to_contain_text("unconfirmed")
+    poll()
+    expect(field("Recovery")).to_have_value("2000")
+    expect(page.locator("#space-warnings")).not_to_be_checked()
+    assert len(page.evaluate("writes"))==1
+    page.get_by_role("button", name="Cancel",exact=True).tap()
+    print("U71 rule bounds, collapsed timing and unconfirmed save passed")
+
+    poll("""writes.length=0; Object.assign(vol(),{WarningsOff:true,State:"Critical",
+        Reason:"Critical space limit reached",Available:46e9})""")
+    page.locator("[data-action=rules]").tap()
+    quiet = page.locator("#quiet-info")
+    expect(quiet).to_contain_text("5%")
+    expect(quiet).to_contain_text("10%")
+    expect(quiet).to_contain_text("Scans")
+    page.locator("#show-limits").tap()
+    expect(field("Unit")).to_be_focused()
+    expect(page.locator("#space-warnings")).not_to_be_checked()
+    preview = page.locator("#limit-preview")
+    field("Critical").fill("3")
+    expect(preview).to_contain_text("60 GB")
+    poll("vol().Total=1e12")
+    expect(preview).to_contain_text("30 GB")
+    poll("vol().State='Stale'")
+    expect(preview).to_be_empty()
+    expect(page.locator("#rules .primary")).to_be_disabled()
+    expect(page.locator("#rule-status")).to_contain_text("reading")
+    poll("vol().State='Normal';data.Degraded=true")
+    expect(page.locator("#rules .primary")).to_be_disabled()
+    poll("data.Degraded=false")
+    expect(page.locator("#rules .primary")).to_be_enabled()
+    expect(field("Critical")).to_have_value("3")
+    poll("vol().RulesRevision='b'.repeat(64)")
+    expect(page.locator("#rules-conflict")).to_be_visible()
+    expect(preview).to_be_empty()
+    expect(field("Critical")).to_have_value("3")
+    page.get_by_role("button", name="Reload rules").tap()
+    expect(field("Critical")).not_to_be_visible()
+    page.locator("#show-limits").tap()
+    expect(field("Critical")).to_have_value("5")
+    expect(page.locator("#space-warnings")).not_to_be_checked()
+    # A verified resize may invalidate GB limits. Only this specific
+    # unavailable state allows a correction, with the original revision.
+    poll("""Object.assign(vol(), {State:'Unavailable', Reason:'Mount changed', Total:11e9,
+        RulesRevision:'c'.repeat(64)}); vol().Rules.Unit='GB'""")
+    page.get_by_role("button", name="Reload rules").tap()
+    page.locator("#show-limits").tap()
+    expect(page.locator("#rules .primary")).to_be_disabled()
+    poll("vol().Reason='Limits exceed capacity'")
+    expect(page.locator("#rule-status")).to_contain_text("capacity")
+    save()
+    expect(field("Recovery")).to_be_focused()
+    assert not page.evaluate("writes")
+    field("Unit").select_option("%")
+    field("Recovery").fill("100")
+    expect(field("Recovery")).to_have_accessible_description("≈ 11 GB")
+    timing.press("Enter")
+    field("Interval").fill("86400")
+    field("Dwell").fill("1")
+    timing.press("Space")
+    page.evaluate("""() => {
+        request = async (path, body) => {
+            if (path === "dashboard" && !body) return structuredClone(data);
+            writes.push([path,body]);
+            Object.assign(vol(), {Rules:body.Rules,RulesRevision:'d'.repeat(64),State:'Normal',Reason:''});
+            return true;
+        };
+    }""")
+    save()
+    expect(page.locator(".hero")).to_be_visible()
+    assert page.evaluate("writes")==[["settings/warnings",dict(ID="data",Revision="c"*64,Enabled=False,
+        Rules=dict(Unit="%",Critical=5,Warning=10,Recovery=100,Interval=86400,Dwell=1))]]
+    page.locator("[data-action=rules]").tap()
+    poll("data.Readonly=true")
+    expect(page.locator("#rules")).to_have_count(0)
+    assert len(page.evaluate("writes"))==1 and not errors, errors
+    print("U72 quiet safeguards, capacity refresh and stale drafts passed")
+    page.close()
+
+
+def check_drive_dialog(browser, offline):
+    """U69–U70. Synthetic rows, local request log and real rendering and focus."""
+    page = browser.new_page(viewport={"width":320,"height":680}, has_touch=True, reduced_motion="reduce")
+    issues = []
+    page.on("pageerror", lambda e: issues.append(str(e)))
+    page.on("request", lambda r: issues.append("Unexpected request") if r.url.startswith("http") else None)
+    page.set_content(offline.read_text())
+    expect(page.locator(".hero")).to_be_visible()
+    page.evaluate("""() => {
+        window.calls = [];
+        request = async (path, body) => {
+            if (path === "dashboard" && !body) return structuredClone(data);
+            calls.push([path,JSON.parse(JSON.stringify(body))]);
+            if (path === "discovery/refresh") throw Object.assign(Error("Please wait before refreshing."),{status:429});
+            throw Error("No response");
+        };
+        window.choices = Array.from({length:24}, (_,i) => ({
+            ID:"slot"+i, Name:"Shelf "+i, Relative:"Shelf "+i, Mode:"available",
+            Available:i !== 0, CanInspect:i > 0, Filesystem:"ext4"
+        }));
+        Object.assign(vol(), {Managed:true, State:"Normal"});
+        data.Discovery={Host:true, Items:[], Checked:data.AsOf, Insights:true};
+        data.Management={Revision:"a".repeat(64), Rows:choices};
+        render();
+    }""")
+    manage = page.locator("[data-action=manage]")
+    picks = page.locator("[name=pick]")
+    apply = page.locator("#drive-monitor")
+    close = page.locator("#drive-done")
+    consent = page.locator("#allow-folders")
+    review = page.locator("#drive-review")
+    status = page.locator("#drive-status")
+    def poll(change=""):
+        page.evaluate("async () => {"+change+"; await refresh(true)}")
+    def settle():
+        page.wait_for_function("() => !busy")
+    manage.tap()
+    page.locator("#drive-all").check()
+    expect(picks.first).not_to_be_checked(timeout=1500)
+    expect(apply).to_have_text("Monitor selected (23)")
+    expect(apply).to_be_in_viewport()
+    expect(close).to_have_text("Close")
+    expect(page.locator("#drive-hint")).to_contain_text("Close discards")
+    consent.check()
+    picks.last.uncheck()
+    expect(consent).not_to_be_checked()
+    expect(picks.last).to_be_in_viewport()
+    expect(apply).to_be_in_viewport()
+    consent.check()
+    poll()
+    expect(consent).to_be_checked()
+    close.tap()
+    expect(manage).to_be_focused()
+    expect(consent).not_to_be_checked()
+    assert not page.evaluate("calls")
+    manage.tap()
+    expect(page.locator("[name=pick]:checked")).to_have_count(0)
+    picks.nth(1).check()
+    consent.check()
+    poll("data.Management.Revision='b'.repeat(64)")
+    expect(review).to_be_visible()
+    expect(consent).not_to_be_checked()
+    expect(apply).not_to_be_visible()
+    poll("data.Management.Revision='a'.repeat(64)")
+    expect(review).to_be_visible()
+    review.press("Enter")
+    expect(page.locator("[name=pick]:checked")).to_have_count(0)
+    picks.last.check()
+    apply.tap()
+    settle()
+    expect(page.locator("#drive-feedback")).to_contain_text("unconfirmed")
+    poll()
+    assert page.evaluate("calls") == [["settings/drives",dict(Action="monitor",IDs=["slot23"],Revision="a"*64)]]
+    page.keyboard.press("Escape")
+    assert not issues, issues
+    print("U69 explicit monitoring, eligible selections and stale consent passed")
+
+    poll("""calls.length=0; data.Management.Rows=[
+        {ID:vol().ID, Name:"Storage", Relative:"Library", Mode:"watch", Available:true,
+            CanInspect:true, Insights:true, Granted:true, Filesystem:"ext4"}]""")
+    manage.tap()
+    watch = page.locator(".drive-edit")
+    watch.locator(":scope > summary").press("Enter")
+    stop = watch.locator("[data-edit=stop]")
+    expect(stop).not_to_be_visible()
+    name = watch.locator("input[name=label]")
+    name.fill("Private name")
+    poll()
+    expect(name).to_be_focused()
+    expect(name).to_have_value("Private name")
+    watch.locator(".drive-stop > summary").tap()
+    expect(stop).to_be_visible()
+    expect(watch.locator(".drive-stop")).to_contain_text("history")
+    expect(watch.locator(".drive-stop")).to_contain_text("report")
+    assert not page.evaluate("calls")
+    page.keyboard.press("Escape")
+    poll("data.Management.Rows[0].Mode='review'; data.Management.Revision='b'.repeat(64)")
+    page.locator("[data-action=review-drive]").tap()
+    expect(page.locator("#drive-review-list .drive-edit > summary")).to_be_focused()
+    expect(stop).not_to_be_visible()
+    expect(watch.locator("[data-edit=new]")).not_to_be_visible()
+    expect(watch.locator("[data-edit=resume]")).to_be_visible()
+    watch.locator(".drive-replace > summary").press("Enter")
+    expect(watch.locator("[data-edit=new]")).to_be_visible()
+    expect(watch.locator(".drive-replace")).to_contain_text("archived")
+    watch.locator(".drive-stop > summary").tap()
+    expect(watch.locator("[data-edit=new]")).not_to_be_visible()
+    expect(stop).to_be_visible()
+    # Even an outage without a new inventory revision invalidates a decision.
+    poll("Object.assign(data.Discovery,{Offline:true,Unavailable:true})")
+    retry = page.locator("#drive-retry")
+    expect(status).to_contain_text("reader offline")
+    expect(retry).to_have_text("Retry reader")
+    assert page.locator("#drive-choices").evaluate("e => e.inert")
+    assert not page.evaluate("calls")
+    retry.tap()
+    settle()
+    expect(page.locator("#drive-feedback")).to_contain_text("Please wait")
+    poll("data.Discovery.Offline=false; data.Discovery.Checking=true")
+    expect(retry).to_be_disabled()
+    poll("Object.assign(data.Discovery,{Checking:false,Unavailable:false})")
+    expect(review).to_be_visible()
+    expect(page.locator("#drive-feedback")).to_be_empty()
+    poll("data.Management.Revision='c'.repeat(64)")
+    review.tap()
+    expect(watch.locator("[data-edit=new]")).not_to_be_visible()
+    expect(watch.locator(":scope > summary")).to_be_focused()
+    expect(watch.locator("[data-edit=resume]")).to_be_visible()
+    assert page.evaluate("calls") == [["discovery/refresh",{}]]
+    watch.locator(".drive-replace > summary").tap()
+    watch.locator("[data-edit=new]").tap()
+    settle()
+    expect(page.locator("#drive-feedback")).to_contain_text("unconfirmed")
+    poll()
+    assert page.evaluate("calls") == [["discovery/refresh",{}],
+                                      ["settings/drives",dict(Action="new",IDs=[page.evaluate("vol().ID")],Revision="c"*64)]]
+    poll("data.Readonly=true")
+    expect(page.locator("#drive-dialog")).not_to_be_visible()
+    expect(page.locator("#drive-choices")).to_be_empty()
+    assert not issues, issues
+    print("U70 separated stop, original drive and reader recovery passed")
+    page.close()
+
+
+def check_share_editor(browser, offline):
+    """U67–U68. Explicit verification only, edited paths never leave the browser."""
+    page = browser.new_page(viewport={"width":320,"height":780}, has_touch=True, reduced_motion="reduce")
+    issues = []
+    page.on("pageerror", lambda e: issues.append(str(e)))
+    page.on("request", lambda r: issues.append("Unexpected request") if r.url.startswith("http") else None)
+    page.set_content(offline.read_text())
+    expect(page.locator(".hero")).to_be_visible()
+    page.evaluate("""() => {
+        window.calls = [];
+        window.inventory = {Paths:["/Archive/Photos","/Library One"],Standard:true};
+        const read = request;
+        request = (path, body) => {
+            if (path === "dashboard" && !body) return read(path,body);
+            calls.push([path, body]);
+            if (window.delay) return new Promise(ok => window.releaseReview=ok);
+            return window.fail ? Promise.reject(Error("private failure")) : Promise.resolve(structuredClone(inventory));
+        };
+        Object.assign(vol(), {Managed:true, State:"Normal"});
+        data.Discovery={Host:true, Items:[], Checked:data.AsOf};
+        data.Management={Revision:"a".repeat(64), Rows:[{ID:vol().ID, Mode:"watch", Selected:2,
+            System:true, CanInspect:true, Insights:true}]};
+        render();
+    }""")
+    open_share = page.locator("[data-action=more-shares]")
+    review = page.locator("#share-review")
+    rows = page.locator("#share-rows textarea")
+    output = page.locator("#share-output")
+    submit = page.locator("#share-preview")
+    confirm = page.locator("#share-standard")
+    open_share.tap()
+    expect(review).to_be_visible(timeout=2000)
+    assert not page.evaluate("calls")
+    review.tap()
+    expect(rows).to_have_count(2)
+    expect(rows.first).to_have_value("/Archive/Photos")
+    rows.first.fill("/Archive/Films")
+    page.locator("#share-rows button").nth(1).tap()
+    page.locator("#share-add").tap()
+    rows.last.fill("/New Folder")
+    page.evaluate("refresh(true)")
+    expect(rows.first).to_have_value("/Archive/Films")
+    submit.tap()
+    expect(page.locator("#share-changes")).to_contain_text("/Library One")
+    expect(output).to_have_value(re.compile("New Folder"))
+    assert "services:" not in output.input_value()
+    # file: and non-standard origins must not offer a whole stack.
+    expect(confirm).not_to_be_visible()
+    page.locator("#share-back").press("Enter")
+    page.locator("#share-rows button").nth(1).tap()
+    rows.first.fill("/Library One/Books")
+    expect(submit).to_be_disabled()
+    for path in ("/", "/media", "/Books\n/Next", "/pool/.ssh", "/Archive/$DATA", "/New Folder", "/dev-disk-by-id-x"):
+        rows.first.fill(path)
+        expect(submit).to_be_disabled()
+        expect(output).to_have_value("")
+    rows.first.fill("/Archive/Photos")
+    page.keyboard.press("Escape")
+    expect(rows).to_have_count(0)
+    expect(output).to_have_value("")
+    expect(open_share).to_be_focused()
+    assert page.evaluate("calls") == [["settings/drives",dict(Action="share-list",IDs=["data"],Revision="a"*64)]]*2
+    assert not issues, issues
+    print("U67 verified shares, local edits and removals passed")
+    page.close()
+
+
+    # A fully intercepted standard-port page. Never connect to a real stack.
+    page = browser.new_page(viewport={"width":390,"height":812},has_touch=True)
+    page.on("pageerror", lambda e: issues.append(str(e)))
+    origin = "http://127.0.0.1:18787/"
+    def serve(route):
+        if route.request.url == origin:
+            return route.fulfill(content_type="text/html", body=offline.read_text())
+        issues.append("unexpected network request")
+        route.abort()
+    page.route("**/*", serve)
+    page.goto(origin)
+    expect(page.locator(".hero")).to_be_visible()
+    page.evaluate("""() => {
+        Object.assign(vol(), {Managed:true, State:"Normal"});
+        data.Discovery={Host:true, Items:[], Checked:data.AsOf};
+        data.Management={Revision:"a".repeat(64), Rows:[{ID:vol().ID, Mode:"watch", Selected:0,
+            System:true, CanInspect:true, Insights:true}]};
+        window.calls = [];
+        window.inventory = {Paths:["/Library One","/Old"],Standard:true};
+        const read = request;
+        request = (path, body) => {
+            if (path === "dashboard" && !body) return read(path,body);
+            calls.push([path,body]);
+            if (window.delay) return new Promise(ok => window.releaseReview=ok);
+            return window.fail ? Promise.reject(Error("private failure")) : Promise.resolve(structuredClone(inventory));
+        };
+        window.copied=[];
+        Object.defineProperty(navigator,'clipboard',{value:{writeText:async text => {
+            if (window.deny) throw Error("Clipboard unavailable");
+            copied.push(text);
+        }}});
+        render();
+    }""")
+    open_share = page.locator("[data-action=more-shares]")
+    review = page.locator("#share-review")
+    rows = page.locator("#share-rows textarea")
+    output = page.locator("#share-output")
+    submit = page.locator("#share-preview")
+    confirm = page.locator("#share-standard")
+    copy = page.locator("#share-copy-plan")
+    dialog = page.locator("#share-dialog")
+    def manage():
+        open_share.tap()
+        review.tap()
+        expect(page.locator("#share-editor")).to_be_visible()
+    def back():
+        page.locator("#share-back").tap()
+        expect(confirm).not_to_be_checked()
+        expect(output).to_have_value("")
+    def close():
+        page.keyboard.press("Escape")
+        expect(dialog).not_to_be_visible()
+        expect(rows).to_have_count(0)
+        expect(output).to_have_value("")
+    version = (ROOT/"VERSION").read_text().strip()
+    template = (ROOT/"compose.quickstart.yaml").read_text().split("\n",1)[1]
+    def stack(paths, tag=version):
+        base = template.replace("image: diskbeacon:local","image: nicxx2/diskbeacon:"+tag).replace("pull_policy: never","pull_policy: missing")
+        binds = "".join(f'      - type: bind\n        source: "{s}"\n        target: "/sources{s}"\n'
+                        '        read_only: true\n        bind:\n          create_host_path: false\n' for s in paths)
+        return base.replace("  diskbeacon:\n",binds+"  diskbeacon:\n")
+    for tag in (version, "1.2.3-rc.1"):
+        for paths in ([],["/Archive/Photos","/Library One"],["/Shelf"+str(i) for i in range(8)],["/"+"s"*179]):
+            assert page.evaluate("([v,p])=>standardStack(v,p)",[tag,paths]) == stack(paths,tag)
+    manage()
+    rows.last.fill("/Edited")
+    submit.tap()
+    expect(confirm).not_to_be_checked()
+    assert "services:" not in output.input_value() and "/Edited" in output.input_value()
+    confirm.check()
+    expected = stack(["/Library One","/Edited"])
+    assert output.input_value()==expected
+    assert not page.evaluate("copied")
+    copy.tap()
+    expect(page.locator("#share-copy-status")).to_have_text("Copied.")
+    assert page.evaluate("copied")==[expected]
+    page.evaluate("window.deny=true")
+    copy.tap()
+    expect(page.locator("#share-copy-status")).to_have_text("Use Copy on the selected text.")
+    expect(output).to_be_focused()
+    assert output.evaluate("e=>e.selectionStart===0 && e.selectionEnd===e.value.length")
+    page.evaluate("window.deny=false")
+    back()
+    for button in page.locator("#share-rows button").all():
+        button.tap()
+    submit.tap()
+    expect(copy).not_to_be_visible()
+    expect(page.locator("#share-instruction")).to_contain_text("Remove")
+    confirm.check()
+    assert output.input_value()==stack([])
+    close()
+    # Draft discarded, failed update, updated inventory, rollback and old reader.
+    for paths in (["/Library One","/Old"],["/Edited"],[],["/Library One","/Old"]):
+        page.evaluate("paths => {inventory.Paths=paths}",paths)
+        manage()
+        assert rows.evaluate_all("els=>els.map(e=>e.value)")==paths
+        close()
+    page.evaluate("inventory.Standard=false")
+    manage()
+    rows.first.fill("/Example")
+    submit.tap()
+    expect(confirm).not_to_be_visible()
+    assert "services:" not in output.input_value()
+    close()
+    page.evaluate("inventory.Standard=true")
+    manage()
+    submit.tap()
+    confirm.check()
+    page.evaluate("data.Version='1.2.3-rc.2'; render()")
+    expect(dialog).not_to_be_visible(timeout=2000)
+    expect(output).to_have_value("")
+    page.evaluate("version=>{data.Version=version; render()}", version)
+    page.evaluate("inventory.Paths=Array.from({length:8},(_,i)=>'/Shelf'+i)")
+    manage()
+    expect(page.locator("#share-add")).to_be_disabled()
+    page.locator("#share-rows button").first.tap()
+    page.locator("#share-add").tap()
+    rows.last.fill("/Edited")
+    page.locator("#share-rows button").first.tap()
+    expect(submit).to_be_disabled()
+    expect(page.locator("#share-invalid")).to_contain_text("eight")
+    close()
+    page.evaluate("inventory.Paths=['/Library One','/Old']")
+    manage()
+    submit.tap()
+    confirm.check()
+    page.evaluate("inventory.Paths=['/Changed']")
+    copy.tap()
+    expect(dialog).not_to_be_visible()
+    expect(output).to_have_value("")
+    assert page.evaluate("copied")==[expected]
+    for response in (["/etc"],["/New","/New"],["/A","/A/B"],["/A\n/B"],None):
+        page.evaluate("paths => inventory.Paths=paths",response)
+        open_share.tap()
+        review.tap()
+        expect(page.locator("#share-message")).to_contain_text("Couldn’t verify")
+        expect(rows).to_have_count(0)
+        close()
+    page.evaluate("inventory.Paths=['/Edited']; window.fail=true")
+    open_share.tap()
+    review.tap()
+    expect(page.locator("#share-message")).to_contain_text("Couldn’t verify")
+    expect(dialog).not_to_contain_text("private failure")
+    close()
+    page.evaluate("window.fail=false; window.delay=true")
+    open_share.tap()
+    review.tap()
+    page.wait_for_function("() => !!window.releaseReview")
+    close()
+    page.evaluate("releaseReview(inventory); window.delay=false")
+    page.wait_for_function("()=>!busy")
+    expect(rows).to_have_count(0)
+    manage()
+    page.evaluate("data.Management.Rows[0].Insights=false; render()")
+    expect(dialog).not_to_be_visible()
+    expect(rows).to_have_count(0)
+    assert all(call == ["settings/drives",dict(Action="share-list",IDs=["data"],Revision="a"*64)]
+               for call in page.evaluate("calls"))
+    assert not page.evaluate("JSON.stringify([localStorage,sessionStorage]).includes('Edited')")
+    assert not issues, issues
+    print("U68 standard stack, custom fallback and stale share drafts passed")
+    page.close()
+
+
+def check_reports(browser, offline):
+    """U65–U66. Reports, current permissions and the next scan can all differ."""
+    page = browser.new_page(viewport={"width":320,"height":780}, has_touch=True, reduced_motion="reduce")
+    issues = []
+    page.on("pageerror", lambda e: issues.append(str(e)))
+    page.on("request", lambda r: issues.append("Unexpected request") if r.url.startswith("http") else None)
+    page.set_content(offline.read_text())
+    expect(page.locator(".hero")).to_be_visible()
+    page.evaluate("""() => {
+        window.changes = [];
+        const read = request;
+        request = (path, body) => {
+            if (path === "dashboard" && !body) return read(path, body);
+            changes.push([path, body]);
+            return Promise.resolve(true);
+        };
+        vol().Managed = true;
+        data.Management = {Revision:"d".repeat(64), Rows:[{ID:"data", Mode:"watch", Selected:2,
+            System:true, CanInspect:true, Insights:true}]};
+        const s = data.Scans.data;
+        Object.assign(s, {Scope:"All shared system folders", Clipped:true,
+            Folders:[{Name:"Archive/", Bytes:200e9, Previous:190e9}],
+            Branches:[{Name:"Archive/Films/", Bytes:3e9}, {Name:"Archive/Films/HD/", Bytes:2e9}],
+            Files:[{Name:"Archive/Films/HD/clip",Bytes:2e9},{Name:"Archive/item", Bytes:1e9}]});
+        render();
+    }""")
+    summary = page.locator("#scan-summary")
+    saved = page.locator("[data-action=scan-saved]")
+    expect(saved).to_be_visible()
+    assert saved.evaluate("e => e.getBoundingClientRect().bottom <= document.querySelector('#scan-summary').getBoundingClientRect().top"), "Scan controls below report"
+    expect(page.locator("#scan-scope")).to_contain_text("2 saved folders")
+    expect(summary).to_contain_text("shared folders only")
+    expect(summary).to_contain_text("Detail limit reached")
+    expect(summary).to_contain_text("200 GB")
+    root = page.locator(".branch > summary").first
+    root.tap()
+    # Only direct children count, and only from this snapshot. No live drive subtraction.
+    remainder = page.locator(".branch > .inside > .unlisted")
+    expect(remainder).to_have_count(2)
+    root_rest = page.locator(".folder-list > .branch > .inside > .unlisted")
+    expect(root_rest).to_contain_text("196 GB")
+    page.locator(".branch .branch summary").first.press("Enter")
+    expect(page.locator(".branch .branch > .inside > .unlisted")).to_contain_text("1 GB")
+    page.evaluate("vol().Used=1; refresh(true)")
+    expect(root_rest).to_contain_text("196 GB")
+    expect(page.locator(".branch[open]")).to_have_count(2)
+    page.evaluate("data.Scans.data.Folders[0].Bytes=2e9; render()")
+    expect(remainder).to_have_count(1)
+    page.evaluate("data.Scans.data.Folders[0].Bytes=Number.MAX_SAFE_INTEGER+1; render()")
+    expect(remainder).to_have_count(1)
+    page.evaluate("""() => {
+        Object.assign(data.Scans.data,{Folders:[{Name:"Archive/",Bytes:200e9,Previous:1}],
+            Scope:"Selected folders",Partial:true,Skipped:3,Message:"<img src=x>"});
+        data.Scans.data.Files[0].Previous=1;
+        data.Scans.data.Branches.push({Name:"Archive/Skipped/",Bytes:0});
+        render();
+    }""")
+    expect(summary).to_contain_text("Scan incomplete")
+    expect(summary).to_contain_text("3 skipped")
+    expect(summary).to_contain_text("<img src=x>")
+    expect(summary.locator("img")).to_have_count(0)
+    expect(page.locator(".folder-list")).not_to_contain_text("Skipped/")
+    expect(page.locator("[data-action=growth], .unlisted, #largest-files li small")).to_have_count(0)
+    page.evaluate("""Object.assign(data.Scans.data,{Partial:true,Skipped:0,Folders:[],Branches:[],Files:[],
+        Message:"Entry or time limit reached"}); render()""")
+    expect(summary).to_contain_text("Entry or time limit reached")
+    expect(summary).not_to_contain_text("0 skipped")
+    expect(page.locator("#panel")).not_to_contain_text("No allocated files")
+    page.evaluate("""Object.assign(data.Scans.data,{Partial:false,Clipped:false,Message:"",
+        Compared:null,Folders:[{Name:'Empty/', Bytes:0}]}); render()""")
+    expect(page.locator("#panel")).to_contain_text("No allocated files found")
+    expect(page.locator("#panel")).not_to_contain_text("Scan incomplete")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert not issues and not page.evaluate("changes"), issues
+    print("U65 scan scope, partial totals and omitted detail passed")
+
+    page.evaluate("""() => {
+        Object.assign(data.Scans.data,{Folders:[{Name:"Previous/",Bytes:8e9}],Files:[{Name:"Previous/a",Bytes:8e9}]});
+        data.Scanning="data"; data.ScanEntries=0; render();
+    }""")
+    cancel = page.locator("[data-action=cancel]")
+    expect(cancel).to_be_visible()
+    expect(page.locator(".folder-list")).to_contain_text("Previous/")
+    expect(summary).to_contain_text("Selected folders")
+    expect(page.locator("#panel")).to_contain_text("Last report")
+    expect(page.locator("[data-action=scan], [data-action=pick-folders], #scan-everything")).to_have_count(0)
+    cancel.focus()
+    page.evaluate("data.ScanEntries=2048; refresh(true)")
+    expect(cancel).to_be_focused()
+    expect(page.locator("#scan-status")).to_contain_text("2,048 entries checked")
+    expect(page.locator("#scan-status")).not_to_contain_text("%")
+    page.locator("#largest-files summary").press("Enter")
+    page.evaluate("data.Scans.data.At=data.AsOf; data.Scanning=''; refresh(true)")
+    expect(page.locator("#largest-files[open]")).to_have_count(0)
+    expect(saved).to_have_count(0)
+    expect(page.locator("#panel")).to_contain_text("Wait five seconds")
+    page.evaluate("data.AsOf=new Date(Date.parse(data.AsOf)+5000).toISOString(); render()")
+    expect(saved).to_be_visible()
+    page.locator("#scan-everything summary").tap()
+    page.evaluate("data.Management.Revision='e'.repeat(64); data.Management.Rows[0].Selected=1; refresh(true)")
+    expect(page.locator("#scan-everything[open]")).to_have_count(0)
+    saved.focus()
+    page.evaluate("data.Scanning='media'; render()")
+    expect(page.locator("#scan-status")).to_be_focused()
+    page.evaluate("refresh(true)")
+    expect(page.locator("#scan-status")).to_be_focused()
+    expect(page.locator("#panel")).to_contain_text("other scan")
+    expect(cancel).to_have_count(0)
+    expect(saved).to_have_count(0)
+    page.evaluate("data.Scanning='data'; data.Management.Rows[0].Insights=false; render()")
+    expect(page.locator(".folder-list, #largest-files, [data-action=allow-scans]")).to_have_count(0)
+    expect(cancel).to_be_visible()
+    assert not issues and not page.evaluate("changes"), issues
+    cancel.press("Enter")
+    page.wait_for_function("() => !busy")
+    assert page.evaluate("changes") == [["settings/drives",dict(Action="cancel",IDs=["data"],Revision="e"*64)]]
+    page.evaluate("data.Readonly=true; render()")
+    expect(page.locator("[data-action=cancel], #scan-summary")).to_have_count(0)
+    assert not issues, issues
+    page.close()
+    print("U66 prior report, changing scope and safe cancellation passed")
+
+
 def main():
     # The discovery boundary deliberately rejects all of /dev, including
     # runners that use /dev/shm as their default temporary directory.
@@ -2391,6 +3745,7 @@ def main():
                 context=browser.new_context()
                 check_private_file(browser, url)
                 check_quick_start(browser, url)
+                check_setup_recovery(browser, url)
                 check_page(context.new_page(),url,key,[])
                 context.close()
                 failed=subprocess.run(show_code,capture_output=True,text=True)
@@ -2400,6 +3755,14 @@ def main():
                 subprocess.run([sys.executable,"-B",ROOT/"scripts/offline.py",offline],check=True)
                 assert offline.read_bytes() == (ROOT/"docs/preview.html").read_bytes(), "Regenerate the offline preview"
                 check_refinements(browser, offline)
+                check_menus(browser, offline)
+                check_overview(browser, offline)
+                check_reports(browser, offline)
+                check_share_editor(browser, offline)
+                check_drive_dialog(browser, offline)
+                check_rule_editor(browser, offline)
+                check_connections_review(browser, offline)
+                check_download_protection(browser, offline)
                 demo = browser.new_page(viewport={"width":390,"height":840},has_touch=True)
                 issues=[]
                 demo.on("pageerror", lambda e: issues.append(str(e)))
@@ -2445,6 +3808,8 @@ def main():
                 expect(demo.locator("#panel")).to_contain_text("Simulated")
                 demo.on("dialog",lambda dialog:dialog.accept())
                 for name in ("Add connection","qBittorrent","Test connection","Save connection","Dry run"):
+                    if name=="Dry run":
+                        demo.locator("#guard-mode-qb summary").click()
                     demo.get_by_role("button",name=name,exact=True).click(timeout=3000)
                 expect(demo.locator(".guard")).to_contain_text("Would hold")
                 demo.get_by_role("button",name="Auto queue",exact=True).click()

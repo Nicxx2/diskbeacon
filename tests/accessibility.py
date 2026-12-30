@@ -11,7 +11,7 @@ from browser import ROOT, fixture
 
 WEB = ROOT / "internal/beacon/web"
 AXE_SHA256 = "880970c081707360e64f34cea25ff91892f5bc95675b0776925b9709dd8a68bb"
-BASE = "http://127.0.0.1:8787/"
+BASE = "http://127.0.0.1:18787/"
 ASSETS = {"": "index.html", "app.js": "app.js", "style.css": "style.css", "icon.svg": "icon.svg"}
 
 
@@ -71,6 +71,8 @@ def exercise(browser, theme, width, axe):
                 return route.fulfill(status=401, json={"setup":auth != "login", "error":"Sign in to continue.",
                                     "pairing":auth if auth in ("ready", "expired") else ""})
             return route.fulfill(json=d)
+        if path == "api/setup" and req.method == "POST" and auth == "ready":
+            return route.abort()
         if path == "api/settings/server":
             if req.method == "POST" and req.post_data_json["Action"] == "finish":
                 finishes.append(req.post_data_json)
@@ -79,6 +81,8 @@ def exercise(browser, theme, width, axe):
                 d["Server"] = req.post_data_json.get("Name", d["Server"])
                 return route.fulfill(json=dict(Name=d["Server"], Default="Home NAS", Custom=True, Revision="c"*64))
             return route.fulfill(json=dict(Name=d["Server"], Default="Configured name", Custom=True, Revision="a"*64))
+        if path=="api/settings/drives" and req.post_data_json["Action"]=="share-list":
+            return route.fulfill(json=dict(Paths=["/Archive/Photos","/Library One"],Standard=True))
         if path=="api/settings/drives" and req.post_data_json["Action"]=="folder-list":
             if req.post_data_json.get("Parent"):
                 return route.fulfill(json=dict(Options=[dict(ID="b"*64+"."+"c"*32,Name="Travel")]))
@@ -128,9 +132,10 @@ def exercise(browser, theme, width, axe):
                          ".callout b", ".callout small", ".pct"):
             if page.locator(selector).count():
                 verify(contrast(rgb(selector, "color"), background) >= 4.5, selector+" text contrast")
-        if page.locator(".hero .primary").count():
-            verify(contrast(rgb(".hero .primary", "color"), rgb(".hero .primary", "backgroundColor")) >= 4.5,
-                   "scan text contrast")
+        for selector in (".hero .primary", ".scan-actions .primary"):
+            if page.locator(selector).count():
+                verify(contrast(rgb(selector, "color"), rgb(selector, "backgroundColor")) >= 4.5,
+                       "primary action text contrast")
         verify(contrast(rgb(".hero .secondary", "color"), [67, 105, 124]) >= 4.5, "rules text contrast")
         if page.locator(".chart").count():
             verify(contrast(rgb(".chart polyline", "stroke"), rgb(".hero + .card", "backgroundColor")) >= 3,
@@ -155,7 +160,9 @@ def exercise(browser, theme, width, axe):
             const s=getComputedStyle(p);
             if (s.opacity!=='1' || s.filter!=='none' || s.backgroundImage!=='none') return false;
             if (p===dialog) break;
-            if (s.backgroundColor!=='rgba(0, 0, 0, 0)') return false;
+            if (p===e && e.id==='drive-status') {
+              if (!opaque(s.backgroundColor)) return false;
+            } else if (s.backgroundColor!=='rgba(0, 0, 0, 0)') return false;
           }
           const range = document.createRange();
           range.selectNodeContents(e);
@@ -168,7 +175,8 @@ def exercise(browser, theme, width, axe):
         }"""), selector+" obscured or unknown surface")
         surface = "#" + field.evaluate("e => e.closest('dialog[open]').id")
         verify(surface in ("#drive-dialog", "#server-dialog", "#folder-dialog", "#share-dialog"), "unknown dialog")
-        ratio = contrast(rgb(selector, "color"), rgb(surface, "backgroundColor"))
+        background = selector if selector == "#drive-status" else surface
+        ratio = contrast(rgb(selector, "color"), rgb(background, "backgroundColor"))
         verify(ratio >= 4.5, selector+" text contrast "+str(ratio))
 
     def check_share_field(selector):
@@ -216,6 +224,11 @@ def exercise(browser, theme, width, axe):
     def check(view):
         states.append(view)
         verify(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), view+" overflow")
+        verify(page.evaluate("""() => [...document.querySelectorAll("summary, .top button, button.link")]
+            .every(e => {
+                const r = e.getBoundingClientRect();
+                return !r.width || (r.width >= 44 && r.height >= 44);
+            })"""), view+" small menu target")
         measured = []
         if view in ("server settings", "invalid server name"):
             measured.append("#server-hint")
@@ -231,22 +244,32 @@ def exercise(browser, theme, width, axe):
             measured.append("#folder-context")
         if view == "focused original drive":
             measured.extend(("#drive-hint", ".drive-edit > p"))
+        if view == "confirm stop":
+            measured.append(".drive-stop > p")
+        if view in ("offline reader dialog", "changed drive list"):
+            measured.append("#drive-status")
         fields = []
         if view == "returning owner":
             measured.extend(("#server-hint", "#saved-data > p:nth-child(2)", "#saved-data > p:nth-child(3)"))
         if view in ("unsafe extra share", "read-only entries"):
             fields.append("#share-paths")
-            measured.extend(("#share-dialog > .stack > p:nth-child(2)", "#share-help"))
+            measured.extend(("#share-intro", "#share-help"))
             if view == "unsafe extra share":
                 measured.append("#share-error")
             else:
                 fields.append("#share-yaml")
                 measured.extend(("#share-result > p:nth-child(1)", "#share-result > p:nth-child(1) > b",
-                                 "#share-result > p:nth-child(5)"))
+                                 "#share-result > p:nth-child(5)", "#share-title", "#share-done"))
+        if view == "edit shared folders":
+            fields.extend(('textarea[aria-label="Folder 1"]', 'textarea[aria-label="Folder 2"]'))
+            measured.extend(("#share-editor > p:nth-child(1)", "#share-advice"))
+        if view == "full stack review":
+            fields.append("#share-output")
+            measured.extend(("#share-instruction", "#share-confirm-text", "#share-restore"))
         for selector in fields:
             check_share_field(selector)
         for selector in measured:
-            if fields or view in ("host access", "explicit folder access", "returning owner"):
+            if fields or view in ("host access", "explicit folder access", "returning owner", "confirm stop"):
                 page.locator(selector).evaluate("e => e.scrollIntoView({block:'center',behavior:'instant'})")
             check_dialog_text(selector)
         if not axe:
@@ -316,6 +339,21 @@ def exercise(browser, theme, width, axe):
     page.keyboard.press("Enter")
     expect(page.locator("#pair-manual samp")).to_be_visible()
     check("setup console help")
+    page.locator("#code-help > summary").click()
+    page.locator("#code").fill("a"*64)
+    page.locator("#login [name=username]").fill("owner")
+    for field in ("password","repeat"):
+        page.locator(f"#login [name={field}]").fill("short")
+    click("Create account")
+    expect(page.locator("#login [name=password]")).to_be_focused()
+    expect(page.locator("#auth-error")).to_contain_text("12 to 128")
+    check("setup password correction")
+    for field in ("password","repeat"):
+        page.locator(f"#login [name={field}]").fill("temporary example phrase")
+    click("Create account")
+    expect(page.locator("#retry-dashboard")).to_be_focused()
+    expect(page.locator("#reconnect-message")).to_contain_text("Account creation")
+    check("interrupted account claim")
     auth = "expired"
     page.reload()
     expect(page.locator("#pair-check")).to_be_focused()
@@ -324,6 +362,9 @@ def exercise(browser, theme, width, axe):
     page.reload()
     expect(page.locator("input[name=username]")).to_be_focused()
     check("login")
+    page.locator("#account-help summary").press("Enter")
+    expect(page.locator("#account-help")).to_contain_text("state volume")
+    check("returning sign-in help")
     auth = ""
     d["Welcome"] = "a"*64
     page.goto(BASE)
@@ -375,6 +416,15 @@ def exercise(browser, theme, width, axe):
     poll()
     expect(page.locator("#welcome-manage")).to_have_text("Manage drives")
     check("access needed in setup")
+    for row,mode in zip(d["Management"]["Rows"],("paused","ignored")):
+        row.update(Mode=mode,Available=True)
+    poll()
+    expect(page.locator("#welcome-found")).to_contain_text("Stopped")
+    expect(page.locator("#welcome-found")).to_contain_text("Ignored")
+    expect(page.locator("#welcome-open.primary")).to_be_visible()
+    check("remembered drives in setup")
+    for row in d["Management"]["Rows"]:
+        row.update(Mode="access",Available=False)
     locations["Items"]=[]
     previous=d["Management"]["Rows"]
     d["Management"]["Rows"]=[]
@@ -434,6 +484,10 @@ def exercise(browser, theme, width, axe):
     expect(label).to_be_focused()
     expect(label).to_have_value("Demo")
     check("rename monitored drive")
+    stop = page.locator(".drive-stop > summary").first
+    stop.press("Enter")
+    expect(page.locator("[data-edit=stop]").first).to_be_visible()
+    check("confirm stop")
     page.keyboard.press("Escape")
     expect(page.locator("#welcome-manage")).to_be_focused()
     expect(draft).to_have_value("Private draft")
@@ -448,7 +502,7 @@ def exercise(browser, theme, width, axe):
     poll()
     click("Manage drives")
     page.locator("#drive-review-list .drive-edit > summary").click()
-    page.locator("#drive-review-list details details summary").click()
+    page.locator("#drive-review-list .drive-replace > summary").click()
     expect(page.locator("#drive-review-list [data-edit=new]")).to_be_visible()
     check("replacement drive")
     page.keyboard.press("Escape")
@@ -464,9 +518,21 @@ def exercise(browser, theme, width, axe):
     expect(submit).to_be_enabled()
     submit.focus()
     expect(page.locator(".move-path")).to_have_text(rows[0]["Relative"])
+    verify(page.locator("#drive-choices").evaluate("e => e.scrollWidth <= e.clientWidth + 1"),
+           "long location overflows the drive list")
     check("reconnect original drive")
     page.keyboard.press("Escape")
     expect(page.locator("#drive-choices")).to_be_empty()
+    d["Management"]["Rows"] = [dict(rows[1], ID=f"{index:064x}", Name=f"Drive {index}",
+        Relative=f"Data {index}") for index in range(24)]
+    poll()
+    click("Manage drives")
+    page.locator("#drive-all").check()
+    page.locator("[name=pick]").last.focus()
+    expect(page.locator("#drive-monitor")).to_be_in_viewport()
+    expect(page.locator("#drive-done")).to_be_in_viewport()
+    check("long drive selection")
+    page.keyboard.press("Escape")
     d = sample()
     d["Welcome"] = "b"*64
     d["Server"] = "New label"
@@ -478,6 +544,8 @@ def exercise(browser, theme, width, axe):
     expect(page.locator("#welcome-drives img")).to_have_count(0)
     expect(page.locator("#welcome-drives li:visible")).to_have_count(3)
     expect(page.locator("#welcome-attention")).to_have_text("64 drives need attention")
+    expect(page.locator("#welcome-reload.primary")).to_be_visible()
+    check("changed server during setup")
     click("Show all 64")
     expect(page.locator("#welcome-drives li:visible")).to_have_count(64)
     poll()
@@ -497,18 +565,32 @@ def exercise(browser, theme, width, axe):
     expect(draft).to_have_value("")
     expect(page.locator("#welcome-drives")).to_be_empty()
     expect(page.locator("#welcome-limits")).to_be_empty()
+    expect(page.locator("#auth-hint")).to_contain_text("session ended")
+    check("expired setup session")
     verify(not finishes, "unexpected finish on logout")
     auth = ""
     d = sample()
     d["Welcome"] = "b"*64
     page.reload()
     draft.fill("  Test server  ")
+    page.locator("#welcome-help summary").click()
     page.locator("#welcome-rules").focus()
     page.keyboard.press("Enter")
     expect(page.locator("#rules")).to_be_visible()
     verify(finishes == [dict(Action="finish", Revision="b"*64, Name="Test server")], "wrong first-run action")
     expect(page.locator("#host")).to_have_text("Test server")
     expect(draft).to_have_value("")
+    # An expanded optional action must never become the default on Enter.
+    d = sample()
+    d["Welcome"] = "d"*64
+    page.reload()
+    page.locator("#welcome-help summary").click()
+    expect(page.locator("#welcome-rules")).to_be_visible()
+    draft.press("Enter")
+    expect(page.locator(".hero")).to_be_visible()
+    expect(page.locator("#rules")).to_have_count(0)
+    verify(len(finishes)==2 and finishes[-1] == dict(Action="finish",Revision="d"*64),
+           "Enter changed the name or replayed setup")
     # An urgent protection control must remain available even with a pending guide.
     d = sample()
     clients(d)
@@ -523,6 +605,27 @@ def exercise(browser, theme, width, axe):
     d = sample()
     open_dashboard()
     check("dashboard")
+    activity = page.locator("#activity > summary")
+    expect(activity.locator("time")).to_have_attribute("datetime", d["Events"][0]["Time"])
+    activity.press("Enter")
+    poll()
+    expect(activity).to_be_focused()
+    expect(page.locator("#activity li")).to_be_visible()
+    check("expanded activity")
+    event = d["Events"][0]
+    d["Events"] = [event]*5 + [dict(event, State="Unavailable", Reason="Mount " + "x"*120)]
+    poll()
+    older = page.locator("#older summary")
+    older.press("Space")
+    poll()
+    expect(older).to_be_focused()
+    expect(page.locator("#older li")).to_be_visible()
+    check("earlier activity")
+    d = sample()
+    poll()
+    expect(activity).to_be_focused()
+    activity.press("Space")
+    expect(page.locator("#activity li")).to_be_hidden()
     palette()
     timeline = page.locator("#timeline")
     timeline.focus()
@@ -554,6 +657,21 @@ def exercise(browser, theme, width, axe):
     d["Management"]=dict(Revision="f"*64,Rows=[dict(ID=d["Volumes"][0]["ID"],System=True,CanInspect=True,Insights=True,Mode="watch")])
     poll()
     check("shared system folders")
+    report = d["Scans"]["data"]
+    report.update(Scope="All shared system folders", Clipped=True)
+    poll()
+    page.locator(".branch summary").first.press("Enter")
+    expect(page.locator(".folder-list > .branch > .inside > .unlisted")).to_be_visible()
+    expect(page.locator("#scan-summary")).to_contain_text("Detail limit reached")
+    check("limited report details")
+    report.update(Partial=True, Skipped=4)
+    poll()
+    expect(page.locator(".unlisted, [data-action=growth]")).to_have_count(0)
+    expect(page.locator("#scan-summary")).to_contain_text("4 skipped")
+    check("partial folder totals")
+    report.update(Partial=False, Skipped=0, Clipped=False)
+    poll()
+    page.locator(".branch summary").first.press("Enter")
     d["Discovery"] = dict(Items=[], Host=True, Offline=False, Unavailable=False, Checking=False, Checked=locations["Checked"])
     poll()
     click("Include more folders")
@@ -570,6 +688,19 @@ def exercise(browser, theme, width, axe):
     page.keyboard.press("Escape")
     expect(paths).to_have_value("")
     expect(page.locator("[data-action=more-shares]")).to_be_focused()
+    d["Version"] = (ROOT/"VERSION").read_text().strip()
+    poll()
+    click("Include more folders")
+    click("Manage shared folders")
+    page.locator("#share-rows textarea").first.fill("/Archive/Films")
+    check("edit shared folders")
+    click("Review changes")
+    page.locator("#share-standard").check()
+    expect(page.locator("#share-output")).to_have_value(re.compile("services:"))
+    check("full stack review")
+    page.keyboard.press("Escape")
+    expect(page.locator("#share-output")).to_have_value("")
+    d["Version"] = "test"
     d.pop("Discovery")
     poll()
     current = d["Management"]["Rows"][0]
@@ -613,6 +744,10 @@ def exercise(browser, theme, width, axe):
     d.update(Scanning=v["ID"],ScanEntries=2048)
     poll()
     expect(page.locator("[data-action=cancel]")).to_be_visible()
+    expect(page.locator("#scan-summary")).to_contain_text("Last report")
+    page.locator("[data-action=cancel]").focus()
+    poll()
+    expect(page.locator("[data-action=cancel]")).to_be_focused()
     check("scan progress")
     current.pop("Selected")
     d.update(Scanning="",ScanEntries=0)
@@ -624,10 +759,17 @@ def exercise(browser, theme, width, axe):
     poll()
     expect(page.locator(".hero")).to_contain_text("Retry reader")
     check("reader offline")
+    click("Manage drives")
+    expect(page.locator("#drive-retry")).to_have_text("Retry reader")
+    check("offline reader dialog")
     d["Discovery"].update(Offline=False, Unavailable=False)
     row.update(Mode="review", Available=True)
+    d["Management"]["Revision"]="5"*64
     v.update(Reason="Mount changed. Check the original drive in Manage drives.")
     poll()
+    expect(page.locator("#drive-review")).to_be_visible()
+    check("changed drive list")
+    page.keyboard.press("Escape")
     check("review drive card")
     click("Review drive")
     expect(page.locator("#drive-review-list .drive-edit > summary")).to_be_focused()
@@ -714,10 +856,46 @@ def exercise(browser, theme, width, axe):
       await window.poll();return old===document.querySelector('#status').firstChild;
     }"""), "unchanged status announced again")
     check("details")
+    verify(page.locator("#host span").evaluate("e => e.scrollWidth <= e.clientWidth"),
+           "short server name clipped beside header actions")
+    files = page.locator("#largest-files summary")
+    files.press("Space")
+    poll()
+    verify(files.evaluate("e => e === document.activeElement && e.parentNode.open"), "report lost focus")
+    check("open file list and measurement details")
+    files.press("Space")
     click("Change")
     verify(page.locator('[data-action=growth]').get_attribute("aria-pressed") == "true", "sort state unavailable")
     click("Drive rules")
     check("rules")
+    timing = page.locator("#rule-timing > summary")
+    expect(timing).to_contain_text("30 s")
+    expect(timing).to_contain_text("5 min")
+    timing.press("Enter")
+    check("rule timing")
+    interval = page.locator("#rules [name=Interval]")
+    interval.fill("4")
+    timing.press("Space")
+    expect(interval).to_be_hidden()
+    click("Save rules")
+    expect(interval).to_be_focused()
+    expect(page.locator("#rule-problem")).to_be_visible()
+    check("invalid timing")
+    interval.fill("30")
+    timing.press("Space")
+    critical = page.get_by_label("Critical", exact=True)
+    critical.fill("15")
+    click("Save rules")
+    expect(critical).to_be_focused()
+    expect(critical).to_have_attribute("aria-invalid", "true")
+    check("invalid threshold")
+    critical.fill("5")
+    unit = page.locator("#rule-unit")
+    unit.select_option("GB")
+    expect(page.locator("#unit-note")).to_be_visible()
+    expect(page.locator("#limit-preview")).to_be_hidden()
+    check("GB limits")
+    unit.select_option("%")
     toggle = page.get_by_role("switch", name="Low-space warnings", exact=True)
     toggle.focus()
     page.keyboard.press("Space")
@@ -736,7 +914,6 @@ def exercise(browser, theme, width, axe):
     page.locator("#limits-guide summary").click()
     check("warning limit help")
     page.locator("#limits-guide summary").click()
-    critical = page.get_by_label("Critical", exact=True)
     critical.fill("7")
     poll()
     expect(critical).to_be_focused()
@@ -779,10 +956,16 @@ def exercise(browser, theme, width, axe):
         check("website options "+name)
         click("Back")
     for kind in ("qb","sab"):
+        original_name = d["Volumes"][0]["Name"]
+        d["Volumes"][0]["Name"] = "Archive " + "W"*50
         d.update(WebLinks={kind:"a"*64},Connections=[dict(Kind=kind,Volume="data",Status="Monitor only")])
         poll()
         click("Edit")
         expect(page.locator("#service [name=URL]")).to_be_focused()
+        expect(page.locator("#mapping-Volume")).to_be_visible()
+        expect(page.locator("#mapping-Volume")).to_have_text(d["Volumes"][0]["Name"])
+        verify(page.locator("#service").evaluate("e => e.scrollWidth <= e.clientWidth + 1"),
+               "long download drive overflows the connection editor")
         keep = page.get_by_role("radio",name="Keep",exact=True)
         expect(keep).to_be_checked()
         check("keep "+kind)
@@ -795,6 +978,7 @@ def exercise(browser, theme, width, axe):
         expect(keep).to_be_disabled()
         check("changed server "+kind)
         click("Back")
+        d["Volumes"][0]["Name"] = original_name
     d.pop("WebLinks")
     d["Topics"]=[dict(ID="ntfy",Name="Home alerts",Revision="a"*64,Server="ntfy.sh",Drives=["data"],Events=["Warning","Critical"]),
                  dict(ID="ntfy-"+"b"*64,Name="Media "+"B"*70,Revision="b"*64,Server="notify.example",Drives=["media","backup"],Events=["Normal","Unavailable"],Disabled=True)]
@@ -802,10 +986,29 @@ def exercise(browser, theme, width, axe):
     poll()
     expect(page.locator(".topic-card")).to_have_count(2)
     check("topic cards")
+    first = d["Topics"][0]
+    saved_drives = first["Drives"]
+    first["Drives"] = [v["ID"] for v in d["Volumes"]]
+    poll()
+    targets = page.locator("#targets-ntfy > summary")
+    targets.press("Enter")
+    poll()
+    expect(targets).to_be_focused()
+    verify(targets.evaluate("el => el.parentNode.open"), "topic assignments closed after refresh")
+    check("expanded topic drives")
+    first["Drives"] = saved_drives
+    first["Review"] = True
+    poll()
+    check("topic needs review")
+    first.pop("Review")
     d["Volumes"][0]["WarningsOff"]=True
     poll()
     expect(page.locator(".topic-card").first).to_contain_text("Low-space alerts off")
     check("muted topic")
+    page.locator(".topic-card").first.get_by_role("button", name="Edit").click()
+    expect(page.locator("#saved-route")).to_contain_text("Low-space alerts off")
+    check("muted topic editor")
+    click("Back")
     d["Volumes"][0].pop("WarningsOff")
     poll()
     page.locator(".topic-card").first.get_by_role("button",name="Edit",exact=True).focus()
@@ -816,6 +1019,17 @@ def exercise(browser, theme, width, axe):
     page.keyboard.press("Space")
     expect(page.locator("[name=Topic]")).to_be_visible()
     check("replace topic")
+    page.locator("#notify-options > summary").press("Space")
+    page.locator("#service [name=Topic]").fill("temporary-value")
+    page.locator("#service [name=URL]").fill("https://service.example")
+    expect(page.locator("#destination-note")).to_be_visible()
+    expect(page.locator("#service [name=Topic]")).to_have_value("")
+    check("changed notification server")
+    first["Revision"] = "c"*64
+    poll()
+    expect(page.locator("#service-conflict")).to_be_visible()
+    expect(page.locator("#service")).to_be_hidden()
+    check("stale topic editor")
     click("Back")
     click("Add topic")
     check("additional topic")
@@ -847,7 +1061,7 @@ def exercise(browser, theme, width, axe):
     open_dashboard()
     click("Connections")
     check("protection")
-    for group in (".guard-client", ".guard-row", ".data-row"):
+    for group in (".guard-client", ".guard-row", ".saved-service"):
         verify(page.locator(group).evaluate_all("""rows => rows.length===2 && rows.every(row =>
           row.getAttribute('role')==='group' && document.getElementById(row.getAttribute('aria-labelledby'))?.textContent)"""),
                "missing group identity "+group)
@@ -857,6 +1071,32 @@ def exercise(browser, theme, width, axe):
     poll()
     verify(help_text.evaluate("e => e===document.activeElement && e.parentNode.open"), "protection help lost focus")
     check("protection help")
+    help_text.press("Space")
+    modes = page.locator("#guard-mode-sab > summary")
+    modes.press("Enter")
+    poll()
+    expect(modes).to_be_focused()
+    expect(page.get_by_role("button",name="Auto pause & resume")).to_be_visible()
+    check("protection mode choices")
+    modes.press("Space")
+    g=d["Protection"]
+    g["Modes"]["sab"]="managed"
+    g["Rows"][1].update(AutoResume=True, CanResume=False)
+    poll()
+    expect(page.locator(".guard-row").first).to_contain_text("Will resume automatically when safe")
+    check("automatic hold veto")
+    g.update(Modes={}, Locked=True, Rows=[], Message="", History=[dict(ID="a"*64,Token=g["Rows"][0]["Token"],
+        Kind="qb",Action="Pause", Result="Uncertain",Reason="Low space", At=g["Checked"])])
+    poll()
+    expect(page.get_by_role("button", name="I reviewed the queue")).to_be_visible()
+    check("uncertain command")
+    page.locator("#guard-log summary").press("Space")
+    check("action history")
+    g.update(History=[], Locked=False)
+    poll()
+    expect(page.get_by_role("button", name="Disable all")).to_have_count(0)
+    check("protection monitor only")
+    clients(d)
     d.update(Pending=True, Connections=[])
     d["Protection"]["Rows"] = []
     poll()
@@ -867,11 +1107,22 @@ def exercise(browser, theme, width, axe):
     check("incomplete connections")
     clients(d)
     d["Pending"] = False
+    d["Protection"]["Rows"] = [dict(Kind="qb",Token=f"{i:064x}",Name="Download "+str(i),
+        Decision="Continue",Status="Downloading",CanExclude=True,Reason="Reserved in this plan") for i in range(6)]
+    poll()
+    more=page.locator("#guard-more-0 summary")
+    more.press("Space")
+    poll()
+    expect(more).to_be_focused()
+    expect(page.locator(".guard-row").last).to_be_visible()
+    check("expanded queue decisions")
+    clients(d)
     d["Protection"]["Rows"] = [
         dict(d["Protection"]["Rows"][i % 2], Token=f"{i:064x}", Name="Job "+str(i+1)+"x"*100)
         for i in range(101)]
     poll()
     expect(page.locator(".guard-row")).to_have_count(100)
+    expect(page.get_by_role("button", name="Keep paused")).to_have_count(100)
     page.get_by_role("button", name="Next jobs").focus()
     page.keyboard.press("Enter")
     expect(page.locator(".guard-row")).to_have_count(1)
@@ -1005,7 +1256,7 @@ def exercise(browser, theme, width, axe):
     expect(page.locator("#session")).to_be_hidden()
     verify(page.title()=="DiskBeacon", "late poll restored a private title")
     page.close()
-    verify(len(set(states)) == 88 and len(states) == 88, "missing or repeated browser state")
+    verify(len(set(states)) == 120 and len(states) == 120, "missing or repeated browser state")
     verify(not manual.difference({"color-contrast"}), "new rule needs manual assessment")
     print(theme, width, len(states), "views", "manual review", sorted(manual), "issues", issues, flush=True)
     return issues

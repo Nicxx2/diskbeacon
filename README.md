@@ -14,6 +14,8 @@
 
 ## Portainer
 
+> **Candidate source 0.3.0-rc.1** · The stack below installs the verified stable release.
+
 > **Release 0.2.2** · Fresh installations only.
 
 **Already installed?** [Upgrade your existing stack](https://github.com/Nicxx2/diskbeacon/blob/v0.2.2/docs/GUIDE.md#upgrading-an-earlier-install). Stop it and back up the state volume and keys first. Keep the same project, state volume, mounts and drive IDs. Update both image versions together if you use the reader.

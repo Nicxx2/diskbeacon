@@ -99,7 +99,10 @@ func (m *driveManager) selection(in driveEdit) ([]driveRow, int) {
 			if !row.Available {
 				return nil, 409
 			}
-		case "folders", "capacity", "inspect", "cancel", "folder-list", "inspect-picked", "inspect-saved":
+		case "folders", "capacity", "inspect", "cancel", "folder-list", "share-list", "inspect-picked", "inspect-saved":
+			if in.Action == "share-list" && (!row.System || row.Relative != "System drive" || !row.Insights) {
+				return nil, 400
+			}
 			if m.reader == "" || row.Mode != "watch" || !canInspect(row.Relative, row.Filesystem) && row.Relative != "System drive" {
 				return nil, 400
 			}
@@ -403,10 +406,15 @@ func (m *driveManager) serve(w http.ResponseWriter, r *http.Request, body []byte
 			return
 		}
 	}
-	if status == 200 && in.Action == "folder-list" {
+	if status == 200 && (in.Action == "folder-list" || in.Action == "share-list") {
 		list, code := m.folderList(ctx, in, rows[0])
 		if code == 200 {
 			if m.app.authenticate(w, r, body) {
+				if in.Action == "share-list" {
+					list.review.Standard = list.review.Standard && m.app.quickSetup
+					respond(w, 200, list.review)
+					return
+				}
 				if rows[0].Selected > 0 && in.Parent == "" {
 					list.Saved = strings.Split(rows[0].picked, ",")
 				}

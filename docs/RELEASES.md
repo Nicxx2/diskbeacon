@@ -16,6 +16,10 @@ See the [published tags](https://hub.docker.com/r/nicxx2/diskbeacon/tags), [0.2.
 
 Use patch for compatible fixes and minor for features. Before 1.0, advance the minor for a breaking change and flag required migration prominently. From 1.0, increment major for incompatible API, configuration, defaults or data changes. Reset lower components. Document compatibility for Compose, environment variables, API responses, stored state and automation policies.
 
+## 0.3.0 candidate review
+
+Run `python3 -B scripts/release.py --tag v0.3.0-rc.1 --previous v0.2.2` locally. Compare the [candidate installer](releases/0.3.0-rc.1/compose.yaml) and alternative downloads with the staged files. Follow the [candidate test guide](GUIDE.md#testing-030-rc1) and [installation checks](TESTING.md#d41--release-installation-profiles). Verify the private setup file, an interrupted setup, new and existing drives, restricted scan scope, shared-folder edits, saved ntfy routes, upgrades and backup rollback. Keep the public installer on 0.2.2. A candidate is never eligible for `latest`.
+
 ## 0.2.2 release review
 
 Check the stable proposal with `python3 -B scripts/release.py --tag v0.2.2 --previous v0.2.2-rc.1`. Compare the runtime, deployment templates and build inputs with the [verified candidate](EVIDENCE.md#022-release-candidate). Check the [Portainer stack](releases/0.2.2/compose.yaml) against the rendered installation pages. Verify both public pulls before updating the quick start. Confirm the previous stable digest before requesting a separate promotion.
@@ -68,6 +72,10 @@ Before any publication, review dependency licences, produce checksums, an SBOM a
 Review the [security and accessibility findings](SECURITY-ACCESSIBILITY.md) on the candidate build. Require the three-engine suite, direct file and session tests, independent security review and hands-on assistive technology results. Keep credentials and test-only browser dependencies outside the release. Retain all [hardware gates](QUALIFICATION.md).
 
 ## Preparing installation files from 0.2 onwards
+
+Keep the current development guide in [quickstart.md](quickstart.md). For the two-service profiles through 0.2.2, the renderer uses the earlier copy in `tests/fixtures/quickstart-0.2.2.md`. Both versions must match the reviewed local stack. The original published tags remain the reference for their screenshots and instructions.
+
+Before a version change, render the proposed candidate and stable profiles in private directories outside the source tree. Check the setup and upgrade steps against the running UI, including a custom stack that can use only reader entries. Keep both development image references local. A full YAML template with a numbered image can switch a local build back to an older release.
 
 For versions after 0.2.0, `scripts.docs.render` stages the [one-stack example](quickstart.md) for fresh installations. Check that the README and Hub copy match, that their one visible YAML block equals the generated `compose.yaml`, and that both image pins, setup route and linked downloads use the exact tag. Retain the older fixed-path examples and the offline builder as alternatives. Never paste the new stack over a running installation. Keep the public pages and their verified installation checks on the old profile until the replacement passes both platform checks.
 

@@ -69,6 +69,10 @@ docs/releases/0.2.2/compose.two-drives.yaml
 docs/releases/0.2.2/compose.yaml
 docs/releases/0.2.2/portainer.html
 docs/releases/0.2.2/sbom.cdx.json
+docs/releases/0.3.0-rc.1/compose.one-drive.yaml
+docs/releases/0.3.0-rc.1/compose.two-drives.yaml
+docs/releases/0.3.0-rc.1/compose.yaml
+docs/releases/0.3.0-rc.1/portainer.html
 docs/screenshots/choose-drives.png
 docs/screenshots/folders.png
 docs/screenshots/overview.png
@@ -192,6 +196,7 @@ tests/fixtures/admission.json
 tests/fixtures/manual/DOCKERHUB.md
 tests/fixtures/manual/README.md
 tests/fixtures/manual/compose.yaml
+tests/fixtures/quickstart-0.2.2.md
 tests/test_artifacts.py
 tests/test_docs.py
 tests/test_fixtures.py

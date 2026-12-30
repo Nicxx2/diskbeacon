@@ -26,6 +26,7 @@ type folderRequest struct {
 	Origin                 string   `json:",omitempty"`
 	System                 string   `json:",omitempty"`
 	List                   bool     `json:",omitempty"`
+	Review                 bool     `json:",omitempty"`
 	Pick                   []string `json:",omitempty"`
 	Rules                  Rules
 }
@@ -75,6 +76,9 @@ func parseFolderRequest(body []byte, q *folderRequest) bool {
 		q.Parent != "" && (!q.List || !validParent(q.Parent)) || q.Boundary != "" && !validDigest(q.Boundary) || q.System != "" && !validDigest(q.System) || q.Origin != "" && !validDigest(q.Origin) || q.Pick != nil && (q.List || !validPicks(q.Pick)) {
 		return false
 	}
+	if q.Review && (!q.List || q.Parent != "" || q.System == "" || q.Boundary == "") {
+		return false
+	}
 	canonical, err := json.Marshal(q)
 	return err == nil && bytes.Equal(canonical, body)
 }
@@ -113,7 +117,11 @@ func (r *hostReader) handleFolders(c net.Conn) {
 	if !ok || ctx.Err() != nil {
 		return
 	}
-	b, e := json.Marshal(out)
+	var reply any = out
+	if q.Review {
+		reply = out.review
+	}
+	b, e := json.Marshal(reply)
 	if len(b) > replyLimit && len(out.Branches) > 0 {
 		out.Branches = nil
 		out.Clipped = true
@@ -251,6 +259,9 @@ func requestFolders(ctx context.Context, path string, q folderRequest) (Scan, bo
 	data, e := io.ReadAll(io.LimitReader(c, replyLimit+1))
 	if e != nil {
 		return Scan{}, false
+	}
+	if q.Review {
+		return validShareReview(data)
 	}
 	list, ok := validOptions(data)
 	if !ok {

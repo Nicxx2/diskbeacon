@@ -184,7 +184,11 @@ def check_repository(repository):
 def quickstart(root, version=None):
     """Use one reviewed stack. Only release builds may replace the local pins."""
     local = (root/"compose.quickstart.yaml").read_text()
-    page = (root/"docs/quickstart.md").read_text()
+    # Older profiles use the original instructions. Keep checking both copies
+    # against the same stack so editing the new guide cannot change a past pin.
+    historical = version is not None and release.rank(version) <= release.rank("0.2.2")
+    template = "tests/fixtures/quickstart-0.2.2.md" if historical else "docs/quickstart.md"
+    page = (root/template).read_text()
     blocks = re.findall(r"^```yaml\n(.*?)^```$", page, re.M | re.S)
     if blocks != [local] or local.count("    image: diskbeacon:local\n") != 2 or local.count("    pull_policy: never\n") != 2:
         raise ValueError("Check the two-service quick start against the local stack")
@@ -199,7 +203,14 @@ def quickstart(root, version=None):
     if "<details" in intro or page.count("> **Local preview**") != 1:
         raise ValueError("Keep the stack visible and identify the local build")
     shots = re.findall(r"!\[[^\]]+\]\(([^)]+)\)", page)
-    if shots != ["screenshots/"+name+".png" for name in ("overview", "choose-drives", "folders")]:
+    gallery = ["overview", "choose-drives", "folders"]
+    if not historical:
+        gallery.extend(["rules", "phone"])
+        for step in ("Decide later", "Low-space warnings", "Choose folders", "Manage shared folders",
+                     "Copy full YAML", "same stack", "reader → volumes"):
+            if step not in page:
+                raise ValueError("Missing drive selection or shared-folder instructions")
+    if shots != ["screenshots/"+name+".png" for name in gallery]:
         raise ValueError("Review the quick-start screenshots")
     if page.count("<!-- pinned manual downloads -->") != 1:
         raise ValueError("Keep manual downloads together")
@@ -317,19 +328,29 @@ def check(root=ROOT):
     candidate = release.check(root=root)
     quickstart(root)
     if release.rank(candidate)[3] != 0 and release.rank(candidate) >= release.rank("0.2.0-rc.1"):
-        for name, body in install_files(root, candidate).items():
+        installers = install_files(root, candidate)
+        if release.rank(candidate) > release.rank("0.2.0"):
+            installers["compose.yaml"] = quickstart(root, candidate)[1]
+        for name, body in installers.items():
             if (root/"docs/releases"/candidate/name).read_bytes() != body.encode():
                 raise ValueError("Regenerate and inspect the release installer")
     discovery_template((root/"docs/GUIDE.md").read_text())
     version, yaml = public_install(root)
     legacy_install(root, root/"tests/fixtures/manual")
-    if version == candidate:
+    if release.rank(candidate)[3] != 0:
         import tempfile
+        if release.rank(version) > release.rank(candidate):
+            raise ValueError("Public release is newer than the source")
         with tempfile.TemporaryDirectory() as work:
             folder = Path(work)
             render(folder, version, REPOSITORY, root)
             for name in ("README.md", "DOCKERHUB.md"):
-                if (folder/name).read_bytes() != (root/name).read_bytes():
+                expected = (folder/name).read_text()
+                if version != candidate:
+                    label = "Candidate source" if "-rc." in candidate else "Source"
+                    notice = f"> **{label} {candidate}** · The stack below installs the verified stable release.\n\n"
+                    expected = expected.replace(banner(version), notice+banner(version), 1)
+                if expected.encode() != (root/name).read_bytes():
                     raise ValueError("Public pages differ from the stable release render")
             if (folder/"compose.yaml").read_text() != yaml:
                 raise ValueError("Check the stable release stack against the templates")

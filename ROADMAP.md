@@ -2,6 +2,29 @@
 
 ## Development status
 
+### 0.2.3 usability plan
+
+This plan started under the working name 0.2.3. The shared-folder editor and full Compose export are new features, so the [release policy](docs/RELEASES.md#development-convention) puts this work in [0.3.0-rc.1](docs/GUIDE.md#testing-030-rc1). The [public installer](docs/releases/0.2.2/compose.yaml) stays on 0.2.2 pending a verified stable replacement. Source publication, tagging and image promotion each require separate approval.
+
+| Phase | Goal | What to verify |
+| --- | --- | --- |
+| 0 | Preserve the starting point | Check storage, verify a local source backup, compare the released tag, capture synthetic reference screens and record the full baseline. |
+| 1 | Consistent menus and controls | Use consistent expand and collapse controls with clear labels, touch targets, focus and readable status text in both themes. |
+| 2 | Overview, capacity and activity | Keep the gauge, chart controls and current problems visible. Collapse recent activity to the latest event and time. Preserve chart selection through refreshes and gaps. |
+| 3 | Folder reports and scanning | Show scope and controls above results. Explain missing detail next to totals. Distinguish partial scans from empty ones and keep cancellation and prior reports available. |
+| 3.1 | Manage shared folders and prepare Compose YAML | Distinguish scan selection from changes to Docker access. Review additions, edits and removals before copying. After a stack update or restart, rebuild the list from verified shares. |
+| 4 | Drive selection and recovery | Distinguish closing from applying a selection. Separate renaming, stopping, reconnecting and replacing a drive. Keep identity checks and lost-reader guidance visible. |
+| 5 | Rules and safeguards | Keep thresholds and unit previews visible. Summarise timing, reveal invalid fields and explain scan limits on quiet drives. |
+| 6 | Connections and ntfy | Distinguish enabled, muted and disabled routes. Keep per-drive choices, test, save and private credential replacement separate. Preserve monitor-only client defaults. |
+| 7 | Download protection | Prioritise held jobs, uncertain decisions and Disable all. Keep manual pauses, seeding, exclusions and shared capacity protected. |
+| 8 | Setup and recovery guidance | Keep two-step setup, clear drive availability and one relevant action per problem. Exercise stale sessions, interrupted saves and returning owners. |
+| 9 | Whole-product review | Compare usability, privacy, compatibility and resource use with the baseline. Rehearse populated upgrades and rollback. |
+| 10 | Prepare release material locally | Verify guides, screenshots, offline preview, installer variants, archive and image contents. Keep source publication, release tags and image promotion subject to separate approvals. |
+
+For folder management, count only verified applied mappings as shared. Keep typed paths private to the open dialog. Clear them on close or loss of access. Reuse an existing share through the picker when possible. Offer a complete, version-matched two-service template only for a supported standard stack with its settings confirmed. Preserve read-only boundaries, ports and state volumes. When configuration is uncertain, retain the extra-entry helper and give manual guidance. Test repeat edits, invalid or overlapping paths, missing binds, failed clipboard access and configuration drift.
+
+Every phase repeats the [preservation checklist](docs/BASELINE.md#run-at-each-phase-boundary) and all earlier tests. Record blocked checks separately from passes. Keep [release qualification](docs/QUALIFICATION.md) distinct from local emulation.
+
 ### 0.2.2 release
 
 [0.2.2 is published for Linux AMD64 and ARM64](docs/EVIDENCE.md#022-release). See the [setup and upgrade guide](docs/GUIDE.md#diskbeacon-022), [scan and alert improvements](docs/GUIDE.md#scans-and-alerts-in-022) and [usability tests](docs/TESTING.md#022-usability-checks).

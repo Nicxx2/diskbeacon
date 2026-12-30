@@ -231,7 +231,24 @@ print(*[name for _, name in socket.if_nameindex()])
                    "U58 private read-only share instructions passed",
                    "U59 ready, running and stopped scans passed",
                    "U60 effective topic routes and rule links passed",
-                   "U61 rule preview, history and returning owners passed"]
+                   "U61 rule preview, history and returning owners passed",
+                   "U62 scoped menus, keyboard and touch passed",
+                   "U63 history gaps and single reading continuity passed",
+                   "U64 per-drive activity disclosure and privacy passed",
+                   "U65 scan scope, partial totals and omitted detail passed",
+                   "U66 prior report, changing scope and safe cancellation passed",
+                   "U67 verified shares, local edits and removals passed",
+                   "U68 standard stack, custom fallback and stale share drafts passed",
+                   "U69 explicit monitoring, eligible selections and stale consent passed",
+                   "U70 separated stop, original drive and reader recovery passed",
+                   "U71 rule bounds, collapsed timing and unconfirmed save passed",
+                   "U72 quiet safeguards, capacity refresh and stale drafts passed",
+                   "U73 private replacements, route status and topic boundaries passed",
+                   "U74 explicit sends, stale tests and lost save replies passed",
+                   "U75 priority jobs, explicit modes and incomplete readings passed",
+                   "U76 uncertain command review, reply loss and emergency stop passed",
+                   "U77 uncertain account creation and returning sign-in passed",
+                   "U78 stale setup choices and session loss passed"]
         check.check_browser_results("\n".join(results))
         for line in results:
             missing = [other for other in results if other != line]
@@ -253,7 +270,8 @@ print(*[name for _, name in socket.if_nameindex()])
                      "TestS70ReaderContinuity/unchanged",
                      "TestA34PrivateCycle/untracked", "TestF24ScanChoiceWriteFailure/select",
                      "TestF24ScanChoiceWriteFailure/clear", "TestF25ScanBaselineWriteFailure",
-                     "TestF26ScanStateDetachment/inspect", "TestF26ScanStateDetachment/folder-list"):
+                     "TestF26ScanStateDetachment/inspect", "TestF26ScanStateDetachment/folder-list",
+                     "TestF26ScanStateDetachment/share-list", "TestS78ShareReview", "TestS79ShareBoundaries"):
             with self.subTest(case=case):
                 self.assert_required_result(case)
 

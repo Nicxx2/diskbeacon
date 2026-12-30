@@ -6,6 +6,28 @@ import sys
 
 
 class DocumentationTests(unittest.TestCase):
+    def test_chart_capture_refresh(self):
+        """A single detached chart may be recaptured. Other failures must surface."""
+        from unittest.mock import Mock, patch
+        import browser
+        detached = browser.BrowserError("Locator.screenshot: Element is not attached to the DOM\nCall log:")
+        failed = browser.BrowserError("Locator.screenshot: Timeout exceeded")
+        page = Mock()
+        shot = page.locator.return_value.screenshot
+        focus, reading = Mock(), Mock()
+        with patch.object(browser, "OUT", "captures"), patch.object(browser, "expect") as check:
+            shot.side_effect = [detached, None]
+            browser.capture_chart(page, "history", focus, reading, "84 GB")
+            self.assertEqual(shot.call_count, 2)
+            self.assertEqual(check.return_value.to_be_focused.call_count, 3)
+            self.assertEqual(check.return_value.to_have_text.call_count, 3)
+            for errors in ([failed], [detached, detached]):
+                shot.reset_mock()
+                shot.side_effect = errors
+                with self.assertRaises(browser.BrowserError):
+                    browser.capture_chart(page, "history", focus, reading, "84 GB")
+                self.assertEqual(shot.call_count, len(errors))
+
     def test_release_discovery(self):
         """One version must survive every first-run route, including the offline copy."""
         import json
@@ -207,6 +229,83 @@ class DocumentationTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as work, self.assertRaises(ValueError):
                 docs.render(Path(work),version,repo)
 
+    def test_installation_copy_by_version(self):
+        """D41. Only offer the shared-folder editor on versions with that UI."""
+        import tempfile
+        from pathlib import Path
+        from scripts import docs
+        for version in ("0.2.2-rc.1", "0.2.2", "0.2.3-rc.1", "0.2.3", "0.3.0-rc.1", "0.3.0"):
+            with self.subTest(version=version), tempfile.TemporaryDirectory() as work:
+                root = Path(work)
+                docs.render(root, version, "example/local")
+                body = (root/"README.md").read_text()
+                self.assertEqual(body, (root/"DOCKERHUB.md").read_text())
+                docs.check_compose(body, (root/"compose.yaml").read_text())
+                self.assertEqual(body.count("    image: nicxx2/diskbeacon:"+version+"\n"), 2)
+                self.assertNotIn(":latest", body)
+                if docs.release.rank(version) <= docs.release.rank("0.2.2"):
+                    self.assertNotIn("Manage shared folders", body)
+                    self.assertNotIn("Copy full YAML", body)
+                    continue
+                first, steps = body.split("```yaml")
+                self.assertIn("back up", first)
+                self.assertIn("same stack", steps)
+                self.assertIn("Low-space warnings", steps)
+                self.assertIn("Recent activity", steps)
+                self.assertIn("Choose folders", steps)
+                self.assertIn("Manage shared folders", steps)
+                self.assertIn("Copy full YAML", steps)
+                self.assertIn("reader → volumes", steps)
+                self.assertIn("docs/GUIDE.md#manage-shared-folders", steps)
+                self.assertIn("screenshots/rules.png", steps)
+                self.assertIn("screenshots/phone.png", steps)
+
+    def test_candidate_installation_drift(self):
+        """A candidate and the earlier public stack must both stay reproducible."""
+        import shutil
+        import tempfile
+        from pathlib import Path
+        from scripts import docs
+        candidate, stable = "0.3.0-rc.1", "0.2.2"
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            for name in (".env.example", "compose.portainer.yaml", "compose.quickstart.yaml",
+                         "compose.hub.yaml", "dockerhub-short.txt", "tests/fixtures/quickstart-0.2.2.md",
+                         "docs/GUIDE.md", "docs/PROTECTION.md", "docs/quickstart.md", "docs/portainer.html"):
+                (root/name).parent.mkdir(exist_ok=True, parents=True)
+                shutil.copyfile(docs.ROOT/name, root/name)
+            for name in ("tests/fixtures/manual", "docs/releases/0.1.0", "docs/screenshots"):
+                shutil.copytree(docs.ROOT/name, root/name)
+            (root/"VERSION").write_text(candidate+"\n")
+            history = (docs.ROOT/"CHANGELOG.md").read_text().split("## [0.2.2] - ", 1)[1]
+            (root/"CHANGELOG.md").write_text(
+                "## [Unreleased]\n\n## ["+candidate+"] - 2026-12-30\n\n- Test\n\n## [0.2.2] - "+history)
+            for v in (candidate, stable):
+                folder = root/"docs/releases"/v
+                folder.mkdir()
+                docs.render(folder, v, docs.REPOSITORY, root)
+            (root/"compose.yaml").write_text(docs.hub_template(root).replace(docs.PIN, stable))
+            label = "> **Candidate source "+candidate+"** · The stack below installs the verified stable release.\n\n"
+            public = (root/"docs/releases"/stable/"README.md").read_text()
+            body = public.replace(docs.banner(stable), label+docs.banner(stable))
+            for name in ("README.md", "DOCKERHUB.md"):
+                (root/name).write_text(body)
+            docs.check(root)
+            stack = root/"docs/releases"/candidate/"compose.yaml"
+            original = stack.read_text()
+            for old, new in ((candidate, stable), ("18787:8787", "8800:8787"), ("read_only: true", "read_only: false")):
+                self.assertIn(old, original)
+                stack.write_text(original.replace(old, new, 1))
+                with self.subTest(field=old), self.assertRaises(ValueError):
+                    docs.check(root)
+            stack.write_text(original)
+            for old, new in ((label, ""), (candidate, "0.3.0-rc.2"),
+                             ("## Portainer", "## Portainer\n\nUse the candidate for every install.")):
+                for name in ("README.md", "DOCKERHUB.md"):
+                    (root/name).write_text(body.replace(old, new))
+                with self.subTest(field=old), self.assertRaises(ValueError):
+                    docs.check(root)
+
     def test_quickstart_drift(self):
         from scripts import docs
         from pathlib import Path
@@ -225,7 +324,9 @@ class DocumentationTests(unittest.TestCase):
                              ("diskbeacon:local\n","diskbeacon:latest\n"),("private/setup.txt","settings"),
                              ("Trusted LAN only",""),("choose-drives.png","missing.png"),
                              ("upgrading-an-earlier-install","no-such-section"),("GUIDE.md","../missing"),
-                             ("```yaml","<details>\n```yaml"),("Use file","Paste")):
+                             ("```yaml","<details>\n```yaml"),("Use file","Paste"),
+                             ("Copy full YAML","Deploy"),("same stack","new stack"),
+                             ("reader → volumes","diskbeacon → volumes"),("rules.png","folders.png")):
                 self.assertIn(old,body)
                 page.write_text(body.replace(old,new,1))
                 with self.subTest(change=old), self.assertRaises(ValueError):

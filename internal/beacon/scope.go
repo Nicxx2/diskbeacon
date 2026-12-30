@@ -1,6 +1,7 @@
 package beacon
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -52,6 +53,114 @@ func extraShare(own mountTable, p string) bool {
 }
 
 type systemArea struct{ Path, Label, Mount string }
+
+// Sent only in response to an explicit, authenticated review on a granted
+// system drive. Never use a display label to reconstruct a source path.
+type shareReview struct {
+	Paths    []string
+	Standard bool
+}
+
+func validExtras(paths []string) bool {
+	if paths == nil || len(paths) > 8 || !slices.IsSorted(paths) {
+		return false
+	}
+	roots := []string{"/media", "/mnt", "/srv"}
+	for _, path := range paths {
+		if !safeShare(path) || strings.Contains(strings.ToLower(path), "dev-disk-by-") {
+			return false
+		}
+		for _, part := range strings.Split(strings.ToLower(path), "/") {
+			if part == "configs" || part == "credential" {
+				return false
+			}
+		}
+		for _, root := range roots {
+			if below(root, path) || below(path, root) {
+				return false
+			}
+		}
+		roots = append(roots, path)
+	}
+	return true
+}
+
+func validShareReview(data []byte) (Scan, bool) {
+	var out shareReview
+	if len(data) > 2048 || decode(data, &out) != nil || !validExtras(out.Paths) {
+		return Scan{}, false
+	}
+	wire, err := json.Marshal(out)
+	if err != nil || !bytes.Equal(data, wire) {
+		return Scan{}, false
+	}
+	return Scan{review: &out}, true
+}
+
+// Reject the whole review if a direct bind would be hidden or lost.
+// Recursive mounts are verified by treeProof and are never suggested as
+// extra shares. Only system filesystem grants can disclose their roots.
+func (r *hostReader) reviewRoots(q folderRequest) ([]systemArea, *shareReview) {
+	host, own, err := r.tables()
+	if err != nil || !r.system || !r.insights || q.System == "" {
+		return nil, nil
+	}
+	areas, key, _ := sharedAreas(host, own)
+	if key != q.System || own["/sources/system"].id == "" {
+		return nil, nil
+	}
+	seen := make(map[string]bool)
+	out := &shareReview{Paths: []string{}}
+	for _, a := range areas {
+		p := strings.TrimPrefix(a.Path, "/sources")
+		if treeProof(host, own, p) == "" {
+			return nil, nil
+		}
+		seen[a.Path] = true
+		if p != "/mnt" && p != "/media" && p != "/srv" {
+			out.Paths = append(out.Paths, p)
+		}
+	}
+	for p, m := range own {
+		if p == "/sources" || strings.HasPrefix(p, "/sources/") &&
+			(m.id == "" || !own.visible(m) || m.parent == own["/"].id && p != "/sources/system" && !seen[p]) {
+			return nil, nil
+		}
+	}
+	if !validExtras(out.Paths) {
+		return nil, nil
+	}
+	out.Standard = r.refresh != nil && seen["/sources/mnt"] && seen["/sources/media"] && seen["/sources/srv"]
+	return areas, out
+}
+
+func verifiedShareBinds(areas []systemArea, q folderRequest, root int, e hostEntry, fs unix.Statfs_t) bool {
+	for _, a := range areas {
+		fd, ok := openChoice(root, q, candidate{path: a.Path, mount: a.Mount}, e, fs)
+		if !ok {
+			return false
+		}
+		unix.Close(fd)
+	}
+	return len(areas) != 0
+}
+
+func (r *hostReader) reviewShares(ctx context.Context, q folderRequest, root int, e hostEntry, fs unix.Statfs_t, current func() bool) (Scan, bool) {
+	areas, review := r.reviewRoots(q)
+	if review == nil || !verifiedShareBinds(areas, q, root, e, fs) {
+		return Scan{}, false
+	}
+	// Include unrecognised binds in the final check even though they are
+	// deliberately absent from the authorised scan boundary.
+	if ctx.Err() != nil || !current() {
+		return Scan{}, false
+	}
+	_, fresh := r.reviewRoots(q)
+	if fresh == nil || ctx.Err() != nil || !slices.Equal(fresh.Paths, review.Paths) || fresh.Standard != review.Standard {
+		return Scan{}, false
+	}
+	return Scan{review: review}, true
+}
 
 // Docker's private view can lag a mount or detach on the host. A scan of
 // the parent must not expose a directory hidden by a newer child mount.
@@ -230,6 +339,9 @@ func listChildren(ctx context.Context, fd int, q folderRequest, mount string, bu
 
 func (r *hostReader) scope(ctx context.Context, q folderRequest, e hostEntry, root int, fs unix.Statfs_t, current func() bool) (Scan, bool) {
 	var empty Scan
+	if q.Review {
+		return r.reviewShares(ctx, q, root, e, fs, current)
+	}
 	var options []candidate
 	var limited bool
 	system := q.System != ""
@@ -362,7 +474,7 @@ func (m *driveManager) folderList(ctx context.Context, in driveEdit, row driveRo
 		}
 		for _, c := range m.book.Choices {
 			if c.ID == row.ID && c.Insights && c.System == row.scope {
-				q = folderRequest{Boundary: row.boundary, Token: row.item.ref, Proof: c.Proof, Instance: c.Instance, Origin: c.Origin, System: c.System, Rules: v.Rules, List: true, Parent: in.Parent}
+				q = folderRequest{Boundary: row.boundary, Token: row.item.ref, Proof: c.Proof, Instance: c.Instance, Origin: c.Origin, System: c.System, Rules: v.Rules, List: true, Parent: in.Parent, Review: in.Action == "share-list"}
 			}
 		}
 	}

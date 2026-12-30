@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+## [0.3.0-rc.1] - 2026-12-30
+
+First 0.3 candidate for testing. The [public installer](README.md#portainer) stays on 0.2.2. See the [candidate guide](docs/GUIDE.md#testing-030-rc1) for a separate test installation.
+
+- See which drives are ready during setup. Choose drives now or decide later. Find optional rule review under **Low-space warnings** and sign-in help under **Can’t sign in?**
+- Retry an interrupted sign-in or account setup without sending your details twice. Stale drive selections close when setup changes in another tab.
+- Find held downloads and uncertain commands first in **Connections**. **Disable all** stays available during edits. Open a client’s current mode to see the other choices.
+- Incomplete checks hide unverified budgets and restart controls. If a command reply is lost, check the client before trying again.
+- See which ntfy alerts are enabled, disabled or muted by drive rules. Review the drives and events for each topic and send a test without changing its settings.
+- Changing the ntfy server clears any topic and token you just entered. Reopen an outdated edit before saving if a drive returns or a connection changes.
+- See GB estimates below each percentage and check the timing at a glance. **Save rules** opens any section with an invalid entry and focuses the field.
+- With warnings off, see the scan pause and restart limits. Review or change them without turning alerts on. Unsaved changes stay visible if a save cannot be confirmed.
+- **Manage drives** now counts only available selections. **Close** discards your picks. **Monitor selected** applies them.
+- Confirm a stop separately from renaming or replacing a drive. Retry the storage reader and review changed drives without leaving the dialog.
+- Review the system drive’s extra shared folders, edit the list and copy changes for Portainer. Confirm a matching standard stack to copy the full YAML. Custom setups get instructions for the reader alone.
+- Start or cancel a scan above the results. Keep reading the last report while a new scan runs.
+- See how much of a folder’s total is missing from its visible rows. Partial scans and saved detail limits now appear beside the totals.
+- See the latest event and time at a glance. Expand **Recent activity** for details. Current drive problems stay visible at the top.
+- Keep a selected reading and comparison when a refresh briefly leaves one point on the chart.
+- Expand sections with a consistent arrow and larger tap targets. Drive and notification summaries put status below the label. Folder sizes stay aligned as you explore.
+- Keep open sections and keyboard focus during refreshes. Switching drives or receiving a new scan closes the previous file list.
+
+**Storage access.** The website prepares YAML for review. Only an administrator updating the stack can share more folders. Check paths before granting read-only access. Folder scans cover shared locations only.
+
+**Upgrades.** SQLite stays at schema 2. Disable download protection, stop the stack and [back up the volume and keys](docs/GUIDE.md#backup-and-recovery). Keep the same project, volumes, drive IDs, mounts and setup method. Update both images together if using the reader. To roll back, stop the candidate and restore the matching backup, previous configuration and images together.
+
 ## [0.2.2] - 2026-12-29
 
 - Preview percentage limits in GB. Review why a scan paused even when low-space alerts are off.

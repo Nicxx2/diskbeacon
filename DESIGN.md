@@ -6,11 +6,25 @@ Open [preview.html](docs/preview.html) locally to explore the intended layout. T
 
 ## First visit
 
+Keep account creation and the optional server step separate. Use the same step indicator and disclosure controls for both. Returning owners see sign-in help on demand. A lost reply leads to a session check. Never present an uncertain claim as a confirmed account or ask the user to start over.
+
+Summarise how many drives are visible and ready. Keep a single route into drive selection and use the warning summary to reveal switches and rule review. If the setup revision changes, put the recovery action beside the name. Close an outdated drive picker without applying it.
+
 Give each screen one obvious next action. On a phone, keep **Use file** beside the private code field. Show the fallback command only when someone needs it. Keep errors close to the fields. Announce a successful file selection without showing its contents.
 
 Show up to three detected drives under the server name, with eligible choices first. Use **Choose drives** and a quieter **Decide later** when there are drives ready to select. Otherwise lead with **Open dashboard**. Show access or reader guidance inline. A refresh must preserve the server name draft, keyboard focus and the user's choices. Avoid permanently visible help text when an accessible disclosure works.
 
 ## Progressive disclosure
+
+Keep **Choose folders** for scanning inside current shares. Under **Include more folders**, let owners prepare separate reader entries or explicitly open **Manage shared folders**. Show verified extra system folders as editable rows with Remove and Undo. Summarise removals and additions before copying. Keep full YAML behind a separate confirmation of the standard stack. Show the backup, update and undo steps beside the result.
+
+Group the next scan’s scope, action and folder picker above the last report. During a scan, keep progress and Cancel above the previous report while access is valid. Label the report separately with its own time and scope. Explain incomplete coverage and limited detail beside the totals. Reserve the Change column for comparable scans. In an expanded folder, show unlisted bytes once, below the immediate children.
+
+Keep the gauge, current problem and chart controls visible. Put sampling details in **How this drive is measured**. **Recent activity** starts closed with the latest recorded status and local date and time. Open it for the five newest events and expand **Earlier activity** for the rest. If there are no events, show a short message with no chevron.
+
+Use a full-width native summary at least 44 px high. A right-facing chevron points down when open. Put it at the end of the row, except in folder trees where it sits beside the name. Reserve the same space for rows without children so the sizes line up. Use a second line for a location, host or current selection. Keep the focus outline visible and respect reduced motion and forced colours.
+
+Restore open sections and keyboard focus on a routine refresh. Keep **Other storage** independent of the selected drive. When switching drives, close the previous drive's details. When a report changes, close its file list and branches without disturbing unrelated help.
 
 Keep one primary scan action. Label its scope explicitly. After a selection, keep the broader action inside a disclosure that explains the effect of replacing the selection. In the phone picker, separate checking a folder from opening it. Indicate selections inside closed folders and preserve them when going back. Keep the count visible, restore focus to the opened row and clear private names when leaving. Use an entry count during longer scans. A percentage would require knowing the total in advance.
 
@@ -60,7 +74,11 @@ Use relative names with bidirectional isolation and the filesystem type. Do not 
 
 Use one **Manage drives** dialog in setup and on Overview. Keep the same interaction on a phone. Use checkboxes with an optional Select all, one primary action and contextual help. Show editing controls inside a drive disclosure. Keep stopped, ignored and deployment-managed drives folded. Make identity warnings prominent and use a separate disclosure for replacement. Never retarget drafts after a refresh. On interruption, read back and ask for review before repeating a change.
 
+Keep **Close** above the list and **Monitor selected** with its count below it. Only show the latter for a valid selection. Keep the list scrollable and let the whole dialog scroll on short screens. Place **Save name** beside the name when space permits. Keep **Confirm stop** inside its own section with the consequences. On reader failure, keep the explanation and retry outside the inactive list. When the inventory changes, require a fresh review and return focus to the matching identity row if it still exists.
+
 ### Low-space warnings
+
+Place the unit beside its label and align each GB estimate with its percentage. Keep the three thresholds visible together. Summarise the check interval and recovery wait in **Timing**. Open the section and focus the first invalid field on save. Keep explanatory examples under **How do limits work?**. Suppress stale estimates and require a fresh review when the drive or rule revision changes.
 
 Keep one labelled switch in Rules. A quiet drive shows available capacity, age and history with a neutral Monitoring label. Do not mark the drive healthy or count suppressed space pressure as an outage. Keep the reason for a blocked scan visible. Show the current limits and timing when enabled. When off, offer a small **Edit limits and timing** action and preserve any changed fields for review. In setup, use the existing optional disclosure and explain that each switch saves immediately. Changing warnings must leave an unsaved server name alone.
 
@@ -78,7 +96,7 @@ Lead with the drive requiring attention. Keep the current selection stable while
 
 **Client edits in the local preview.** Show the existing address, username where applicable and drive mapping. A small **Keep** or **Replace** choice identifies the saved password or API key. Show a blank credential field only when needed. Changing the server or username clears any typed replacement, selects Replace and explains why. Keep the same test and save actions on mobile and desktop.
 
-**Website topics in the local preview.** Keep one compact card per saved ntfy destination. A name, host, drive and event summary are enough to recognise the route. Keep saved credentials on the server. Separate sending a test from changing delivery. Put removal inside the editor with confirmation. Use one explicit replacement control and show private inputs only when needed.
+**Website topics in the local preview.** Give each destination a compact card with its name, host, delivery state and alert types. Expand longer drive lists in place. Keep the last test result separate from the current state. Use the same words for muted or disabled alerts when editing. Keep saved credentials on the server. Separate sending a test from changing delivery. Put removal inside the editor with confirmation. Show private fields only for a new or replacement destination. Explain when changing the server clears those fields.
 
 **Connection forms in 0.2.** Keep the storage-only view quiet. Show just the chosen service. Present the ntfy topic first, with the server name and drive and event counts visible on collapsible options. Show a single next action after each test. Keep Change available, lock the tested fields, and use an inline error on failure. Show advanced client settings only when deployment mounts are eligible. Retain Edit and Disconnect during a slow check. Clear old notices when navigating.
 
@@ -87,6 +105,8 @@ Lead with the drive requiring attention. Keep the current selection stable while
 Use a neutral off-white or dark slate background, a deep navy summary, mint/teal highlights, amber warnings and coral critical states. Use text and shape alongside colour. Use system fonts, tabular figures and short labels. Respect system colour scheme and reduced motion. Provide focus indication, clear errors, accessible labels and touch targets around 44 px. Keep decorative overlays out of pointer hit testing. Check 320, 390, 768 and 1440 px, keyboard only, long names and large numeric values.
 
 ## States and flows
+
+**Download protection in the local preview.** Put the stop, uncertain commands and held downloads ahead of routine connections. Keep existing holds separate from new submissions. Present the current client mode as a disclosure and keep automatic recovery opt-in. Show ordinary progress under **Other downloads** on busy pages. During connection edits keep a live stop available without replacing the form. Preserve the controller’s order and the exact job identifiers when sorting the display.
 
 - Announce status changes once. Preserve focus and expansion across polling, identify repeated actions by their client or job, expose the active folder sort and focus a failed settings submission. Keep keyboard focus distinct on both light cards and the gradient. A lost sign-out reply must hide private data, explain the uncertainty and leave a keyboard-accessible retry.
 - Freeze stale readings and navigation together on loss of contact. Keep sign-out available. Refresh the status and drive list around the current editor. A draft belongs to one drive and must close if that drive disappears.

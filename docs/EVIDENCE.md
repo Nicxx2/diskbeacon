@@ -2,6 +2,65 @@
 
 The original checkpoints used Linux AMD64 with Go 1.26.12, Python 3.12 and Chromium through Playwright 1.62.0. Client tests used isolated simulations or disposable real clients with synthetic data. Application details in [README](../README.md) and test IDs in [TESTING](TESTING.md).
 
+## 0.2.3 phases 9 and 10 · Local review and installation copy
+
+The local review compared the dashboard with 0.2.2 on the same sample drives. A stopped backup preserved two synthetic ntfy routes, their independent settings and a disabled warning preference across upgrade, restart and restore. The [installation checks](TESTING.md#d41--release-installation-profiles) keep the new shared-folder instructions out of earlier release renders. A separate capture check covers a phone chart replaced by a live refresh while the browser is taking a screenshot.
+
+## 0.2.3 phase 8 · Local setup and recovery
+
+The [setup checks](TESTING.md#023-setup-and-recovery) reproduced two failures with synthetic inputs. An account claim that received a server error could leave the form filled. A drive picker could retain a selection after a different tab changed the server revision.
+
+U77 checks the read-only session retry and rejected login. U78 checks that only the server name draft survives the conflicting edit. The picker closes and its selection clears. Session loss clears the draft as well.
+
+## 0.2.3 phase 7 · Local download protection
+
+The [browser checks](TESTING.md#023-download-protection) reproduced a waiting submission appearing before an automatic hold and a per-drive budget remaining visible on an unverified route. U75 checks the visible order, the unchanged input order and the actual token on a veto. The controller still makes all admission and restart decisions.
+
+U76 exercises a missing journal entry with synthetic dashboard data, a lost acknowledgement and a master stop during a connection edit. A receipt left behind after disarming previously kept an empty protection heading in the editor. The heading now disappears when neither a stop nor a review is needed.
+
+## 0.2.3 phase 6 · Local connections and ntfy
+
+The [connection checks](TESTING.md#023-connections-and-ntfy) first reproduced a typed token following an edited server address. U73 verifies that both private fields clear even if the address changes without an input event. It also checks the saved delivery state while editing and preserves an empty drive selection for server-wide discovery.
+
+U74 reproduced an outdated removal choice when a missing drive returned. The editor now requires a fresh review. Simulated lost responses verify that a test or save is never repeated automatically. All results use synthetic services and establish no external notification delivery.
+
+A long drive name pushed the native selector past the screen edge in WebKit at 320 pixels. The download drive and temporary drive selectors now use the same containment as drive moves. Both saved client checks exercise a long name and check that the full selection remains visible.
+
+## 0.2.3 phase 5 · Local rules and safeguards
+
+The [rules checks](TESTING.md#023-rules-and-safeguards) first reproduced a 101% recovery limit reaching the settings endpoint. The server already rejected it. U71 now verifies local validation, focus inside collapsed Timing and one attempted write when the reply is lost. U30 separately covers a real local save whose response is dropped.
+
+U72 used synthetic readings to verify the quiet scan limits, preview updates, stale revisions and a drive whose capacity fell below its saved GB limits. The correction succeeded with warnings still off. The server remains responsible for verifying identity, capacity, revision and permissions.
+
+## 0.2.3 phase 4 · Local drive management and recovery
+
+The [drive dialog checks](TESTING.md#023-drive-management-and-recovery) reproduced **Select all** checking a disabled drive. The count, scan permission and submitted IDs now use only enabled choices. U69 and U70 passed with synthetic drives, including a revision that changed back, a reader outage with an unchanged revision, a rate-limited retry and a lost replacement reply. The request check compares the actual JSON fields so an omitted name remains absent.
+
+At 320 px axe could not resolve the changed-list message against the native dialog in either theme. The check now verifies the opaque status background, hit-tests each line and requires 4.5 to 1 text contrast. Physical touch and screen reader checks remain separate.
+
+WebKit exposed a long location outside the native selector at 320 px. Containing the selector’s paint keeps the list within the dialog. The full selected path remains visible on a separate line. The reconnect check now measures the inner list as well as the page.
+
+
+## 0.2.3 phase 3.1 · Local shared folder review
+
+The [share review checks](TESTING.md#023-shared-folders) first reproduced a rejected review request and the missing editor. The authenticated request now requires an active grant and returns verified extra paths only on demand. A real read-only bind in a private Linux namespace passed S80. Its writable source, a symlink and a second mount presented with the original ID failed verification.
+
+U67 and U68 used simulated inventories to check draft privacy, a failed update, re-opening after an update, rollback and a changed list before copying. Local Compose parsing covered 27 generated examples across three image pins. Only the expected read-only reader binds differed from each corresponding standard stack. These tests did not update a live Portainer stack.
+
+## 0.2.3 phase 3 · Local folder report regression
+
+The [U65 fixture](TESTING.md#023-folder-reports-and-scanning) reproduced the previous placement of scan controls below the report at 320 px. The revised card puts the actions first. A synthetic 200 GB folder with 3 GB in a subfolder and 1 GB in a file showed 196 GB unlisted even when the live reading changed. Nested sizes were counted once. U66 kept the previous report during a scan, hid it after access was withdrawn and verified the only command was the requested cancellation.
+
+## 0.2.3 phase 2 · Local dashboard regression
+
+The [U63 fixture](TESTING.md#023-overview-and-activity) selected a reading, pinned it and advanced the clock until only that point remained. The previous interface lost focus and discarded the selection. The corrected view focuses the active range and restores the exact selection and comparison when a second point arrives. U64 exercised the collapsed and expanded activity list, a drive change and read-only access. Neither test recorded a write or an external request.
+
+## 0.2.3 phase 1 · Local menu regression
+
+The [U62 fixture](TESTING.md#023-menus-and-controls) opened measurement details and a file list, refreshed, then selected a second drive with the same report timestamp. On the original 0.2.2 interface both sections opened on the second drive. After scoping restoration to the current drive and report, the same test passed. It also checked a broader scan choice, automatic reselection after removing a drive, desktop drive selection and a new report. The synthetic adapter recorded no changes or external requests.
+
+The full browser check caught a clipped short server name at 320 px with Sign out visible. WebKit also produced a small target when tab icons were hidden. The narrowest header now retains the wordmark and 44 px controls while omitting the decorative image. The accessibility matrix also checks that a short name fits.
+
 ## 0.2.2 release
 
 The [release workflow](https://github.com/Nicxx2/diskbeacon/actions/runs/52514670227) passed for [v0.2.2](https://github.com/Nicxx2/diskbeacon/tree/v0.2.2) at `5840c03cc60be8b5c006084f0f07b06b64e91433`. The [Linux AMD64](https://github.com/Nicxx2/diskbeacon/actions/runs/52514670227/job/162495972255) and [Linux ARM64](https://github.com/Nicxx2/diskbeacon/actions/runs/52514670227/job/162495972247) public pulls passed before promotion. On 2026-12-29, Docker Hub served the same verified index and platform manifests for `0.2.2` and `latest`. The [0.2.1](#021-release) and [0.2.2-rc.1](#022-release-candidate) digests were unchanged.
