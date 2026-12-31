@@ -4,7 +4,7 @@
 
 ### 0.2.3 usability plan
 
-This plan started under the working name 0.2.3. The shared-folder editor and full Compose export are new features, so the [release policy](docs/RELEASES.md#development-convention) puts this work in [0.3.0-rc.1](docs/GUIDE.md#testing-030-rc1). The [public installer](docs/releases/0.2.2/compose.yaml) stays on 0.2.2 pending a verified stable replacement. Source publication, tagging and image promotion each require separate approval.
+This plan started under the working name 0.2.3. The shared-folder editor and full Compose export bring it to [0.3.0](docs/GUIDE.md#diskbeacon-030) under the [release policy](docs/RELEASES.md#development-convention). See the [candidate results](docs/EVIDENCE.md#030-release-candidate) and [verified installation instructions](README.md#portainer).
 
 | Phase | Goal | What to verify |
 | --- | --- | --- |

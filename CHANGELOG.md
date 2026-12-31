@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-31
+
+- Review, edit and remove extra system folders in the dashboard. Copy the full Portainer YAML for a matching standard stack, or copy reader entries for a custom installation. New folders need a read-only share and a stack update.
+- See how much of a folder total is outside the visible results. Keep the last report open while scanning and expand **Recent activity** when you need the details.
+- Review warning limits, ntfy destinations and download decisions with clearer controls. An interrupted save or sign-in needs an explicit retry.
+- For a fresh Linux installation, check image availability and use the [0.3.0 Portainer stack](docs/releases/0.3.0/compose.yaml). To [upgrade](docs/GUIDE.md#upgrading-an-earlier-install), back up the stopped stack and keys, keep your settings and change only the image versions. Update both services together when using the reader. SQLite stays at schema 2. Restore the matching backup, configuration and previous images together to roll back.
+
 ## [0.3.0-rc.1] - 2026-12-30
 
 First 0.3 candidate for testing. The [public installer](README.md#portainer) stays on 0.2.2. See the [candidate guide](docs/GUIDE.md#testing-030-rc1) for a separate test installation.

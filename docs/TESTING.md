@@ -1,6 +1,6 @@
 # Tests that grow with the product
 
-The 0.2.3 sections record the development phases for [0.3.0-rc.1](GUIDE.md#testing-030-rc1). For D43, run `test_candidate_installation_drift` while the public quick start uses an earlier stable image. Change a single candidate pin, public port or read-only flag. Also remove the source label, put the wrong version on both pages or change both pages together. Each edit must fail validation.
+The 0.2.3 sections record the development phases for [0.3.0](GUIDE.md#diskbeacon-030). Check both the [candidate downloads](GUIDE.md#testing-030-rc1) and stable files against the renderer. For D43, run `test_candidate_installation_drift` while the public quick start uses an earlier stable image. Change a single candidate pin, public port or read-only flag. Also remove the source label, put the wrong version on both pages or change both pages together. Each edit must fail validation.
 
 ## 0.2.3 setup and recovery
 

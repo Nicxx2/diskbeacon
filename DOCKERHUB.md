@@ -14,7 +14,7 @@
 
 ## Portainer
 
-> **Candidate source 0.3.0-rc.1** · The stack below installs the verified stable release.
+> **Source 0.3.0** · The stack below installs the verified stable release.
 
 > **Release 0.2.2** · Fresh installations only.
 

@@ -2,6 +2,14 @@
 
 The original checkpoints used Linux AMD64 with Go 1.26.12, Python 3.12 and Chromium through Playwright 1.62.0. Client tests used isolated simulations or disposable real clients with synthetic data. Application details in [README](../README.md) and test IDs in [TESTING](TESTING.md).
 
+## 0.3.0 release candidate
+
+[Tag verification and public pulls](https://github.com/Nicxx2/diskbeacon/actions/runs/52882010619) passed on the [reviewed source](https://github.com/Nicxx2/diskbeacon/commit/061c06315ec68b9c8b05096ca8f36c638bde82e7). The published `0.3.0-rc.1` index matched the staged bundle at `sha256:a3f942162497a896af57441bcc7953f00875ff9c4738ff8292f8c389ecaf3279`. Both Linux executables matched separate builds of the tag.
+
+Fresh setup, interruption, upgrade from 0.2.2, restart and stopped backup rollback passed on AMD64 and emulated ARM64. The isolated ntfy fixture retained both destinations and delivered only requested probes. The standard and custom installation checks covered up to eight extra reader folders. No test granted the website permission to change host mounts.
+
+An earlier throttled guest returned a conflict when enabling folder scans. The normal and throttled ARM64 retests passed. Separate checks rejected stale selections and changed storage without granting access. The original cause remains unconfirmed. See the [hardware qualification limits](QUALIFICATION.md#physical-qualification-still-required).
+
 ## 0.2.3 phases 9 and 10 · Local review and installation copy
 
 The local review compared the dashboard with 0.2.2 on the same sample drives. A stopped backup preserved two synthetic ntfy routes, their independent settings and a disabled warning preference across upgrade, restart and restore. The [installation checks](TESTING.md#d41--release-installation-profiles) keep the new shared-folder instructions out of earlier release renders. A separate capture check covers a phone chart replaced by a live refresh while the browser is taking a screenshot.

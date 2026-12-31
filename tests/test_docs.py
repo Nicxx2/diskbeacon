@@ -242,6 +242,10 @@ class DocumentationTests(unittest.TestCase):
                 self.assertEqual(body, (root/"DOCKERHUB.md").read_text())
                 docs.check_compose(body, (root/"compose.yaml").read_text())
                 self.assertEqual(body.count("    image: nicxx2/diskbeacon:"+version+"\n"), 2)
+                if version in ("0.3.0-rc.1", "0.3.0"):
+                    for name in ("compose.yaml", "compose.one-drive.yaml", "compose.two-drives.yaml", "portainer.html"):
+                        shipped = docs.ROOT/"docs/releases"/version/name
+                        self.assertEqual(shipped.read_bytes(), (root/name).read_bytes())
                 self.assertNotIn(":latest", body)
                 if docs.release.rank(version) <= docs.release.rank("0.2.2"):
                     self.assertNotIn("Manage shared folders", body)
