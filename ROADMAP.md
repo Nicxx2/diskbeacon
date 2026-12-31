@@ -2,6 +2,10 @@
 
 ## Development status
 
+### 0.3.0 release
+
+[DiskBeacon 0.3.0 is available for Linux AMD64 and ARM64](docs/EVIDENCE.md#030-release). For a new installation, use the [Portainer stack](README.md#portainer). For an existing installation, [upgrade in place](docs/GUIDE.md#upgrading-an-earlier-install) to keep your settings and history.
+
 ### 0.2.3 usability plan
 
 This plan started under the working name 0.2.3. The shared-folder editor and full Compose export bring it to [0.3.0](docs/GUIDE.md#diskbeacon-030) under the [release policy](docs/RELEASES.md#development-convention). See the [candidate results](docs/EVIDENCE.md#030-release-candidate) and [verified installation instructions](README.md#portainer).

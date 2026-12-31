@@ -2,6 +2,18 @@
 
 The original checkpoints used Linux AMD64 with Go 1.26.12, Python 3.12 and Chromium through Playwright 1.62.0. Client tests used isolated simulations or disposable real clients with synthetic data. Application details in [README](../README.md) and test IDs in [TESTING](TESTING.md).
 
+## 0.3.0 release
+
+The [release workflow](https://github.com/Nicxx2/diskbeacon/actions/runs/52915449719) passed for [v0.3.0](https://github.com/Nicxx2/diskbeacon/tree/v0.3.0) at `a17fee6b5f94ed6090320a3be387dfa251779183`. Separate runners verified public pulls for [Linux AMD64](https://github.com/Nicxx2/diskbeacon/actions/runs/52915449719/job/163877062204) and [Linux ARM64](https://github.com/Nicxx2/diskbeacon/actions/runs/52915449719/job/163877062168) before promotion. On 2026-12-31, `0.3.0` and `latest` served the same verified index and platform manifests. The [0.2.2](#022-release) and [0.3.0-rc.1](#030-release-candidate) digests were unchanged.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Index | `8fd880fd38eadc3f89872cce12647d89344da8f81ed4eb95ae917a95d9e5f616` |
+| Linux AMD64 | `f6ba82f6e014baf6f13ee17ab123613330d4d50e2566ed7e3af1ae25e5e5d0d4` |
+| Linux ARM64 | `cf967525a2bfb40703b242eca395da88cf468a48c678b9699caa84e40533c16a` |
+
+All 21 file checksums passed. The seven installation files matched the release bundle. Both executables matched separate builds and the [CycloneDX inventory](releases/0.3.0/sbom.cdx.json). See the [Portainer stack](releases/0.3.0/compose.yaml) and [qualification scope](QUALIFICATION.md).
+
 ## 0.3.0 release candidate
 
 [Tag verification and public pulls](https://github.com/Nicxx2/diskbeacon/actions/runs/52882010619) passed on the [reviewed source](https://github.com/Nicxx2/diskbeacon/commit/061c06315ec68b9c8b05096ca8f36c638bde82e7). The published `0.3.0-rc.1` index matched the staged bundle at `sha256:a3f942162497a896af57441bcc7953f00875ff9c4738ff8292f8c389ecaf3279`. Both Linux executables matched separate builds of the tag.

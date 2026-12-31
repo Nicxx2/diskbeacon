@@ -77,6 +77,7 @@ docs/releases/0.3.0/compose.one-drive.yaml
 docs/releases/0.3.0/compose.two-drives.yaml
 docs/releases/0.3.0/compose.yaml
 docs/releases/0.3.0/portainer.html
+docs/releases/0.3.0/sbom.cdx.json
 docs/screenshots/choose-drives.png
 docs/screenshots/folders.png
 docs/screenshots/overview.png
