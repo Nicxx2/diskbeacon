@@ -2,6 +2,10 @@
 
 ## Development status
 
+### 0.4.0 release review
+
+[Setup, shared folders, multi-drive rules and ntfy](docs/GUIDE.md#diskbeacon-040) passed the [candidate review](docs/EVIDENCE.md#040-release-candidate). Keep the verified public installation in place until the stable images pass both platform checks. The optional Android project still needs a device test.
+
 ### 0.3.0 release
 
 [DiskBeacon 0.3.0 is available for Linux AMD64 and ARM64](docs/EVIDENCE.md#030-release). For a new installation, use the [Portainer stack](README.md#portainer). For an existing installation, [upgrade in place](docs/GUIDE.md#upgrading-an-earlier-install) to keep your settings and history.
@@ -226,7 +230,3 @@ Later ideas for separate review include a multi-server view, growth forecasts an
 ## Completion log
 
 For each completed slice append its local build, commands, results, verified platforms, outstanding limitations and next open item. Include a PR or commit only if one exists. Keep the checklist honest. An implementation with outstanding mandatory evidence remains open with a brief progress note.
-
-## 0.4.0 local usability work
-
-Start from the verified 0.3.0 installation. Work through private setup, server folder navigation, path feedback, YAML export, shared drive rules, topic visibility, accessibility, optional Android sounds, documentation and qualification. Preserve stored settings and the public installation until a separate release review.

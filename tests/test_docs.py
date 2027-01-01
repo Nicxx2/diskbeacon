@@ -234,7 +234,7 @@ class DocumentationTests(unittest.TestCase):
         import tempfile
         from pathlib import Path
         from scripts import docs
-        for version in ("0.2.2-rc.1", "0.2.2", "0.2.3-rc.1", "0.2.3", "0.3.0-rc.1", "0.3.0"):
+        for version in ("0.2.2-rc.1", "0.2.2", "0.2.3-rc.1", "0.2.3", "0.3.0-rc.1", "0.3.0", "0.4.0-rc.1", "0.4.0"):
             with self.subTest(version=version), tempfile.TemporaryDirectory() as work:
                 root = Path(work)
                 docs.render(root, version, "example/local")
@@ -242,7 +242,7 @@ class DocumentationTests(unittest.TestCase):
                 self.assertEqual(body, (root/"DOCKERHUB.md").read_text())
                 docs.check_compose(body, (root/"compose.yaml").read_text())
                 self.assertEqual(body.count("    image: nicxx2/diskbeacon:"+version+"\n"), 2)
-                if version in ("0.3.0-rc.1", "0.3.0"):
+                if version in ("0.3.0-rc.1", "0.3.0", "0.4.0-rc.1", "0.4.0"):
                     for name in ("compose.yaml", "compose.one-drive.yaml", "compose.two-drives.yaml", "portainer.html"):
                         shipped = docs.ROOT/"docs/releases"/version/name
                         self.assertEqual(shipped.read_bytes(), (root/name).read_bytes())
@@ -278,6 +278,13 @@ class DocumentationTests(unittest.TestCase):
                     self.assertEqual(body.count(url), 1)
                 for phrase in ("-pair-code-wait", "Apply to other drives", "Download YAML", "docs/TASKER.md"):
                     self.assertEqual(phrase in body, version != "0.3.0")
+
+    def test_optional_project_source_label(self):
+        from scripts import docs
+        for source, scope in (("0.4.0-rc.1", "Candidate source only"), ("0.4.0", "Source package")):
+            page = docs.candidate_note(docs.banner("0.3.0"), source, "0.3.0")
+            self.assertIn(f"Optional Android sounds for ntfy · {scope}</summary>", page)
+            self.assertEqual("Candidate source" in page, "-rc." in source)
 
     def test_candidate_installation_drift(self):
         """A candidate and the earlier public stack must both stay reproducible."""

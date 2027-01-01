@@ -348,9 +348,10 @@ def candidate_note(body, candidate, version):
     notice = f"> **{label} {candidate}** · The stack below installs the verified stable release.\n\n"
     body = body.replace(banner(version), notice+banner(version), 1)
     if release.rank(candidate) >= release.rank("0.4.0-rc.1") > release.rank(version):
-        body += """
+        scope = "Candidate source only" if "-rc." in candidate else "Source package"
+        body += f"""
 <details>
-<summary>Optional Android sounds for ntfy · Candidate source only</summary>
+<summary>Optional Android sounds for ntfy · {scope}</summary>
 
 Group topics by sound, set quiet hours and choose a morning reminder. The experimental Tasker project runs on your phone. In this source package, read `docs/TASKER.md` before importing `extras/ntfy_Sound_Manager.prj.xml`. Test with a spare subscription first.
 

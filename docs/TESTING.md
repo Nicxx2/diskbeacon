@@ -710,3 +710,5 @@ Compare the same workload before and after performance-sensitive changes. Invest
 ## 0.4.0 additional regressions
 
 Repeat the existing baseline at each boundary. Exercise a closed console, a rotated code and an expired claim. Try the folder manager from two drives, invalid input, lost access and denied clipboard access. Test mixed rules, stale revisions, failure in the last write and a disappearing target. Test a new topic, a replacement and cancellation. Check keyboard navigation and narrow screens. Test the optional Android project with synthetic broadcasts and an empty installation only.
+
+For the stable build, render and compare all four pinned installer files for 0.3.0, 0.4.0-rc.1 and 0.4.0. Check that the public stack remains on the last verified version during review. Exercise upgrades from 0.3.0 with a paused process, restart and restore of a stopped backup on both Linux architectures. Record emulation separately from hardware results.

@@ -16,7 +16,7 @@
 
 ## Portainer
 
-> **Candidate source 0.4.0-rc.1** · The stack below installs the verified stable release.
+> **Source 0.4.0** · The stack below installs the verified stable release.
 
 > **Release 0.3.0** · Fresh installations only.
 
@@ -186,7 +186,7 @@ docker pull nicxx2/diskbeacon:0.3.0
 [Setup and troubleshooting](https://github.com/Nicxx2/diskbeacon/blob/v0.3.0/docs/GUIDE.md) · [Download protection](https://github.com/Nicxx2/diskbeacon/blob/v0.3.0/docs/PROTECTION.md) · [Changelog](https://github.com/Nicxx2/diskbeacon/blob/v0.3.0/CHANGELOG.md)
 
 <details>
-<summary>Optional Android sounds for ntfy · Candidate source only</summary>
+<summary>Optional Android sounds for ntfy · Source package</summary>
 
 Group topics by sound, set quiet hours and choose a morning reminder. The experimental Tasker project runs on your phone. In this source package, read `docs/TASKER.md` before importing `extras/ntfy_Sound_Manager.prj.xml`. Test with a spare subscription first.
 

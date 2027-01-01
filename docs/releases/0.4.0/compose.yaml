@@ -1,0 +1,74 @@
+# Fresh Linux stacks on a trusted LAN only. Port 18787 opens on all interfaces.
+# Only the isolated reader sees /mnt, /media and /srv. Review their contents before sharing.
+services:
+  reader:
+    image: nicxx2/diskbeacon:0.4.0
+    pull_policy: missing
+    command: ["-host-reader", "-refresh-mounts", "-folder-insights", "-system-folders"]
+    user: "65532:65532"
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "/diskbeacon", "-reader-health"]
+      interval: 30s
+      timeout: 4s
+      retries: 3
+    volumes:
+      - reader_link:/data
+      - type: bind
+        source: /proc/1/mountinfo
+        target: /inventory
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /etc/os-release
+        target: /sources/system
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /mnt
+        target: /sources/mnt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /media
+        target: /sources/media
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /srv
+        target: /sources/srv
+        read_only: true
+        bind:
+          create_host_path: false
+  diskbeacon:
+    image: nicxx2/diskbeacon:0.4.0
+    pull_policy: missing
+    depends_on: [reader]
+    command: ["-host-discovery", "-setup-volume", "/pairing/private", "-data", "/data/state", "-listen", "0.0.0.0:8787"]
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    ports: ["18787:8787"]
+    volumes:
+      - diskbeacon_state:/data
+      - setup:/pairing
+      - type: volume
+        source: reader_link
+        target: /reader
+        read_only: true
+        volume:
+          nocopy: true
+volumes:
+  diskbeacon_state:
+  reader_link:
+  setup:

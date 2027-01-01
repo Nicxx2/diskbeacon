@@ -2,6 +2,20 @@
 
 The original checkpoints used Linux AMD64 with Go 1.26.12, Python 3.12 and Chromium through Playwright 1.62.0. Client tests used isolated simulations or disposable real clients with synthetic data. Application details in [README](../README.md) and test IDs in [TESTING](TESTING.md).
 
+## 0.4.0 release candidate
+
+[Source checks](https://github.com/Nicxx2/diskbeacon/actions/runs/53145467292) and the [candidate workflow](https://github.com/Nicxx2/diskbeacon/actions/runs/53147773423) passed for [the reviewed source](https://github.com/Nicxx2/diskbeacon/commit/a29b8ae53e20c2b919f972bc0a66224d4b4f1d96). All 21 checksums passed. Seven installation files and both executables matched independent local builds. The Docker Hub index and both public manifests matched the verified bundle.
+
+| 0.4.0-rc.1 | Digest |
+| --- | --- |
+| Index | `sha256:536e9ca0c5b4b199baf8f3960f78d874fdd8c153bbdbd27e5a007d3c3b2655cb` |
+| Linux AMD64 | `sha256:b055584118fdf943429d8d5521c0e05a92b42e5e926acc46c4ce898e27ff833b` |
+| Linux ARM64 | `sha256:5f6d1313ad3484eed584f26e1eba2f6f039035f757e21779e92489f576a57ac8` |
+
+Upgrade from 0.3.0, pause, restart and stopped-backup restoration passed on native AMD64 and emulated ARM64. Synthetic seven-drive and 64-drive checks covered partial selections, stale revisions and rollback. In Chromium at 390 and 1280 pixels, starting from the second drive produced matching clipboard and downloaded YAML. Private setup checks covered expiry, cancellation and disconnect.
+
+Tasker logic ran in simulation. Native ARM64, physical NAS recovery, hands-on Portainer, Android device testing, manual accessibility, independent security review and signed provenance remain open.
+
 ## 0.3.0 release
 
 The [release workflow](https://github.com/Nicxx2/diskbeacon/actions/runs/52915449719) passed for [v0.3.0](https://github.com/Nicxx2/diskbeacon/tree/v0.3.0) at `a17fee6b5f94ed6090320a3be387dfa251779183`. Separate runners verified public pulls for [Linux AMD64](https://github.com/Nicxx2/diskbeacon/actions/runs/52915449719/job/163877062204) and [Linux ARM64](https://github.com/Nicxx2/diskbeacon/actions/runs/52915449719/job/163877062168) before promotion. On 2026-12-31, `0.3.0` and `latest` served the same verified index and platform manifests. The [0.2.2](#022-release) and [0.3.0-rc.1](#030-release-candidate) digests were unchanged.

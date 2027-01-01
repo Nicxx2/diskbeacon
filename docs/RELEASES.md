@@ -1,6 +1,10 @@
 # Releases and rollback
 
-## Local 0.4.0 candidate
+## 0.4.0 release review
+
+Run `python3 -B scripts/release.py --tag v0.4.0 --previous v0.4.0-rc.1`. Compare the application, dependencies, Dockerfile and workflows against the [reviewed candidate](EVIDENCE.md#040-release-candidate). Check the [0.4.0 stack](releases/0.4.0/compose.yaml) and [upgrade steps](GUIDE.md#upgrading-an-earlier-install). Verify both platform pulls before approving promotion. Confirm the published index and both manifests again before updating the public install instructions.
+
+## 0.4.0 candidate review
 
 Check `python3 -B scripts/release.py --tag v0.4.0-rc.1 --previous v0.3.0` and compare the [candidate stack](releases/0.4.0-rc.1/compose.yaml) with both 0.3.0 services. Keep the public installer on 0.3.0. Follow the [candidate guide](GUIDE.md#testing-040-rc1) and the [regression matrix](BASELINE.md#run-at-each-phase-boundary). Verify the [Android project](TASKER.md) independently before calling it tested on a phone. Local checks create no Git tag and do not authorize any publication.
 

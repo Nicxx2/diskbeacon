@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2027-01-01
+
+- Copy the setup code from a private Portainer console that stays open. Logs explain where to find it and keep the code private.
+- Open server shared folders from multiple drives, see why a path is blocked and download the complete YAML if copying fails.
+- Apply limits to selected drives in one save. Choose whether to include timing and the warning switch. A stale selection or failed write leaves every drive unchanged.
+- Check a newly typed ntfy topic with the eye button. The experimental [Tasker project](docs/TASKER.md) supports separate sounds, quiet hours and morning reminders on Android.
+- [Upgrade both services together](docs/GUIDE.md#upgrading-an-earlier-install) after backing up stopped state, keys and configuration. Database schema 2 and the named volumes stay the same. To roll back, restore the matching backup and both previous images.
+
 ## [0.4.0-rc.1] - 2027-01-01
 
 Local candidate for testing. No stable image change.
