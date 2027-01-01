@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.4.0-rc.1] - 2027-01-01
+
+Local candidate for testing. No stable image change.
+
+- Keep the private Portainer setup console open while copying the setup code. Logs explain how to find it.
+- Find server shares from multiple drives, see why a folder is blocked and download a verified full stack when copying is unavailable.
+- Apply warning limits to selected drives in one save. Choose whether to include timing and the warning switch. A failed validation or write leaves the group unchanged.
+- Show a newly typed ntfy topic on demand. Try [optional Android sounds](docs/TASKER.md) with separate topic groups and quiet hours.
+- Keep the [verified stable installer](README.md#portainer) for existing users. The candidate uses the same named volumes and database schema. Back up stopped state, keys and configuration before changing images. Restore the matching backup and previous images together to roll back.
+
 ## [0.3.0] - 2026-12-31
 
 - Review, edit and remove extra system folders in the dashboard. Copy the full Portainer YAML for a matching standard stack, or copy reader entries for a custom installation. New folders need a read-only share and a stack update.

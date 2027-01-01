@@ -34,6 +34,7 @@ func main() {
 		return nil
 	})
 	pairCode := flag.Bool("pair-code", false, "show the temporary setup code in a private interactive console")
+	waitCode := flag.Bool("pair-code-wait", false, "show the private setup code until Enter or two minutes")
 	var verifier string
 	flag.Func("setup-sha256", "offline installer setup verifier for host discovery", func(value string) error {
 		if verifier != "" || len(value) != 64 {
@@ -101,15 +102,19 @@ func main() {
 		}
 		return
 	}
-	if *pairCode {
+	if *pairCode || *waitCode {
 		if flag.NFlag() != 1 {
-			log.Fatal("use -pair-code alone")
+			log.Fatal("use one private console command alone")
 		}
 		code, err := beacon.PortainerCode()
 		if err != nil {
 			log.Fatal(err)
 		}
 		fmt.Println(code)
+		if *waitCode {
+			fmt.Fprintln(os.Stderr, "Copy the line above privately. Press Enter to close. This window closes within two minutes.")
+			beacon.WaitPairConsole(code)
+		}
 		return
 	}
 	if *automatic || verifier != "" || pairing != "" {
@@ -228,7 +233,7 @@ func main() {
 	a.Start()
 	log.Printf("DiskBeacon %s listening on %s", diskbeacon.Version(), ln.Addr())
 	if pairing != "" {
-		log.Print("For first setup, open DiskBeacon and follow Where do I find my code? Use the private setup volume in Portainer.")
+		log.Print("For first setup, open DiskBeacon and follow Where do I find my code? In Portainer, browse the setup volume or use Console with custom command /diskbeacon -pair-code-wait as 65532:65532. Codes expire after 15 minutes.")
 	}
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ln) }()

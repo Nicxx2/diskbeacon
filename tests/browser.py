@@ -1253,7 +1253,8 @@ def check_quick_start(browser, url):
     capture(tab,"pair-start")
     tab.locator("#code-help > summary").tap()
     tab.locator("#pair-manual summary").tap()
-    expect(tab.locator("#pair-manual samp")).to_have_text("/diskbeacon -pair-code")
+    expect(tab.locator("#pair-manual samp")).to_have_text("/diskbeacon -pair-code-wait")
+    expect(tab.locator("#pair-manual code")).to_have_text("docker compose exec diskbeacon /diskbeacon -pair-code")
     state.clear()
     rows,items=[],[]
     state.update(Server="Home NAS", Welcome="a"*64, Volumes=[], Management=dict(Revision="b"*64,Rows=rows),
@@ -1522,8 +1523,8 @@ def check_page(page, url, key, errors):
     expect(skip).to_have_count(0, timeout=1000)
     page.set_viewport_size({"width":320,"height":700})
     page.locator("#code-help > summary").click()
-    expect(page.locator("#code-help code").first).to_have_text("/diskbeacon -data /data/state -setup-code")
-    expect(page.locator("#code-help code").last).to_have_text("docker compose exec diskbeacon /diskbeacon -data /data/state -setup-code")
+    expect(page.locator("#legacy-help code").first).to_have_text("/diskbeacon -data /data/state -setup-code")
+    expect(page.locator("#legacy-help code").last).to_have_text("docker compose exec diskbeacon /diskbeacon -data /data/state -setup-code")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.locator("#code-help > summary").click()
     page.set_viewport_size({"width":530,"height":840})
@@ -2332,7 +2333,12 @@ def check_refinements(browser, offline):
     page.evaluate("render()")
     expect(paths).to_have_value(valid)
     page.evaluate("Object.defineProperty(navigator, 'clipboard', {value:undefined})")
+    page.evaluate("document.execCommand = cmd => cmd === 'copy'")
     page.locator("#share-copy").tap()
+    expect(page.locator("#share-status")).to_have_text("Copied.")
+    page.evaluate("document.execCommand = () => false")
+    page.locator("#share-copy").tap()
+    expect(page.locator("#share-status")).to_have_text("Use Copy on the selected text.")
     expect(snippet).to_be_focused()
     assert snippet.evaluate("e => e.selectionStart===0 && e.selectionEnd===e.value.length")
     for bad in ("/", "/var/lib/docker", "/Library/.ssh", "/HOME", "/USR/bin", "/Library/../etc", "/Photos/\t",
@@ -2936,12 +2942,25 @@ def check_connections_review(browser, offline):
     card = page.locator(".topic-card").first
     badge = card.locator(".badge")
     tap("Edit")
+    reveal = page.locator("#topic-reveal")
+    expect(reveal).not_to_be_visible()
     field("Replace").check()
     field("Topic").fill("temporary-value")
+    expect(field("Topic")).to_have_attribute("type","password")
+    reveal.tap()
+    expect(field("Topic")).to_have_attribute("type","text")
+    expect(field("Secret")).to_have_attribute("type","password")
+    reveal.press("Enter")
+    expect(field("Topic")).to_have_attribute("type","password")
+    reveal.tap()
+    page.evaluate("window.dispatchEvent(new Event('blur'))")
+    expect(field("Topic")).to_have_attribute("type","password")
+    reveal.tap()
     if not field("Secret").is_visible():
         page.locator("#notify-options summary").click()
     field("Secret").fill("temporary-value")
     field("URL").fill("https://another.example")
+    expect(field("Topic")).to_have_attribute("type","password")
     assert page.evaluate("!document.querySelector('[name=Secret]').value"), "token followed changed server"
     expect(field("Topic")).to_have_value("")
     expect(page.locator("#destination-note")).to_be_visible()
@@ -3207,7 +3226,31 @@ def check_rule_editor(browser, offline):
     expect(page.locator(".hero")).to_be_visible()
     assert page.evaluate("writes")==[["settings/warnings",dict(ID="data",Revision="c"*64,Enabled=False,
         Rules=dict(Unit="%",Critical=5,Warning=10,Recovery=100,Interval=86400,Dwell=1))]]
+    poll("""data.Volumes=[vol(), {...vol(), ID:'peer', Name:'Spare', Total:6e9,
+        WarningsOff:false, RulesRevision:'e'.repeat(64)}]; writes.length=0""")
     page.locator("[data-action=rules]").tap()
+    page.locator("#show-limits").tap()
+    page.locator("#rule-batch summary").tap()
+    page.locator("#rule-all").tap()
+    expect(page.locator("#batch-count")).to_contain_text("2 drives")
+    field("Unit").select_option("GB")
+    expect(page.locator("#rules .primary")).to_be_disabled()
+    expect(page.locator("#batch-note")).to_contain_text("capacity")
+    field("Unit").select_option("%")
+    page.locator("#rule-clear").tap()
+    expect(page.locator("#batch-options")).not_to_be_visible()
+    page.locator("#rule-all").tap()
+    page.locator("#batch-timing").check()
+    save()
+    assert len(page.evaluate("writes"))==1
+    batch=page.evaluate("writes[0][1]")
+    assert batch["Also"] == [dict(ID="peer",Revision="e"*64)] and batch["CopyTiming"] and not batch["CopyWarnings"]
+    page.locator("[data-action=rules]").tap()
+    page.locator("#rule-batch summary").tap()
+    page.locator("#rule-all").tap()
+    poll("data.Volumes.pop()")
+    expect(page.locator("#rules .primary")).to_be_disabled()
+    expect(page.locator("#rules-conflict")).to_be_visible()
     poll("data.Readonly=true")
     expect(page.locator("#rules")).to_have_count(0)
     assert len(page.evaluate("writes"))==1 and not errors, errors
@@ -3395,7 +3438,13 @@ def check_share_editor(browser, offline):
     review.tap()
     expect(rows).to_have_count(2)
     expect(rows.first).to_have_value("/Archive/Photos")
+    for blocked in ("/Config", "/Configs", "/Archive/CONFIGS"):
+        rows.first.fill(blocked)
+        expect(rows.first).to_have_attribute("aria-invalid","true")
+        expect(page.locator("#share-rows small").first).to_contain_text("passwords")
+        expect(submit).to_be_disabled()
     rows.first.fill("/Archive/Films")
+    expect(rows.first).not_to_have_attribute("aria-invalid","true")
     page.locator("#share-rows button").nth(1).tap()
     page.locator("#share-add").tap()
     rows.last.fill("/New Folder")
@@ -3421,6 +3470,34 @@ def check_share_editor(browser, offline):
     expect(output).to_have_value("")
     expect(open_share).to_be_focused()
     assert page.evaluate("calls") == [["settings/drives",dict(Action="share-list",IDs=["data"],Revision="a"*64)]]*2
+    assert not issues, issues
+    page.evaluate("""() => {
+        data.Volumes.push({...vol(), ID:"second", Name:"Second"});
+        data.Management.Rows.push({ID:"second", Mode:"watch", CanInspect:true, Insights:true});
+        selected="second"; render();
+    }""")
+    open_share.tap()
+    expect(page.locator("#share-intro")).to_contain_text("server")
+    review.tap()
+    expect(rows).to_have_count(2)
+    assert page.evaluate("calls.at(-1)[1].IDs") == ["data"]
+    page.evaluate("data.Management.Rows[0].Insights=false; render()")
+    expect(rows).to_have_count(0)
+    assert page.evaluate("selected") == "second"
+    page.locator("[data-action=manage]").first.click()
+    page.locator("#drive-shares").click()
+    expect(review).not_to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator("#drive-shares")).to_be_focused()
+    page.keyboard.press("Escape")
+    page.evaluate("data.Management.Rows.shift(); data.Volumes = [vol()]; render()")
+    open_share.tap()
+    expect(review).not_to_be_visible()
+    expect(page.locator("#share-hint")).to_contain_text("system drive")
+    page.locator("#share-paths").fill("/Archive")
+    expect(page.locator("#share-result")).to_be_visible()
+    page.evaluate("data.Discovery.Offline=true; render()")
+    expect(page.locator("#share-paths")).to_have_value("")
     assert not issues, issues
     print("U67 verified shares, local edits and removals passed")
     page.close()
@@ -3507,8 +3584,13 @@ def check_share_editor(browser, offline):
     expect(page.locator("#share-copy-status")).to_have_text("Use Copy on the selected text.")
     expect(output).to_be_focused()
     assert output.evaluate("e=>e.selectionStart===0 && e.selectionEnd===e.value.length")
+    with page.expect_download() as downloaded:
+        page.locator("#share-download").tap()
+    assert downloaded.value.suggested_filename == "compose.yaml"
+    assert downloaded.value.path().read_bytes() == expected.encode()
     page.evaluate("window.deny=false")
     back()
+    expect(page.locator("#share-download")).not_to_be_visible()
     for button in page.locator("#share-rows button").all():
         button.tap()
     submit.tap()
@@ -3716,7 +3798,8 @@ def check_reports(browser, offline):
 def main():
     # The discovery boundary deliberately rejects all of /dev, including
     # runners that use /dev/shm as their default temporary directory.
-    with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
+    work = Path(tempfile.gettempdir()).resolve()
+    with tempfile.TemporaryDirectory(dir=work if work.is_relative_to("/tmp") else "/tmp") as tmp:
         tmp=Path(tmp)
         exe=tmp/"beacon"
         subprocess.run(["go","build","-buildvcs=false","-o",exe,"./cmd/diskbeacon"],cwd=ROOT,check=True)
@@ -3734,7 +3817,7 @@ def main():
                 result=subprocess.run([*show_code,*extra],capture_output=True,text=True,timeout=4)
                 if result.returncode==0 or result.stdout or key in result.stderr:
                     raise AssertionError("D16 ambiguous CLI exposed output or succeeded")
-            for args in (["-pair-code"], ["-pair-code", "-version"], ["-setup-volume", "/data/state"],
+            for args in (["-pair-code"], ["-pair-code-wait"], ["-pair-code-wait","-pair-code"], ["-pair-code", "-version"], ["-setup-volume", "/data/state"],
                          ["-setup-volume", "/pairing/private", "-host-discovery", "-data", str(tmp/"state")],
                          ["-setup-volume", "/pairing/private", "-host-discovery", "-data", "/data/state", "-setup-sha256", "a"*64]):
                 result = subprocess.run([exe,*args], capture_output=True, timeout=4)

@@ -264,6 +264,21 @@ class DocumentationTests(unittest.TestCase):
                 self.assertIn("screenshots/rules.png", steps)
                 self.assertIn("screenshots/phone.png", steps)
 
+    def test_sound_project_guide(self):
+        import tempfile
+        from pathlib import Path
+        from scripts import docs
+        for version in ("0.3.0", "0.4.0-rc.1", "0.4.0"):
+            with tempfile.TemporaryDirectory() as work:
+                root = Path(work)
+                docs.render(root, version, "example/local")
+                body = (root/"README.md").read_text()
+                self.assertEqual(body, (root/"DOCKERHUB.md").read_text())
+                for url in docs.BADGES:
+                    self.assertEqual(body.count(url), 1)
+                for phrase in ("-pair-code-wait", "Apply to other drives", "Download YAML", "docs/TASKER.md"):
+                    self.assertEqual(phrase in body, version != "0.3.0")
+
     def test_candidate_installation_drift(self):
         """A candidate and the earlier public stack must both stay reproducible."""
         import shutil
@@ -275,6 +290,7 @@ class DocumentationTests(unittest.TestCase):
             root = Path(work)
             for name in (".env.example", "compose.portainer.yaml", "compose.quickstart.yaml",
                          "compose.hub.yaml", "dockerhub-short.txt", "tests/fixtures/quickstart-0.2.2.md",
+                         "tests/fixtures/quickstart-0.3.0.md", "tests/fixtures/portainer-0.3.0.html", "docs/TASKER.md",
                          "docs/GUIDE.md", "docs/PROTECTION.md", "docs/quickstart.md", "docs/portainer.html"):
                 (root/name).parent.mkdir(exist_ok=True, parents=True)
                 shutil.copyfile(docs.ROOT/name, root/name)
@@ -319,7 +335,7 @@ class DocumentationTests(unittest.TestCase):
             root = Path(work)
             (root/"docs").mkdir()
             for file in ("compose.quickstart.yaml", "CHANGELOG.md", "docs/GUIDE.md", "docs/PROTECTION.md",
-                         "docs/quickstart.md", "docs/portainer.html"):
+                         "docs/quickstart.md", "docs/portainer.html", "docs/TASKER.md"):
                 shutil.copyfile(docs.ROOT/file, root/file)
             shutil.copytree(docs.ROOT/"docs/screenshots", root/"docs/screenshots")
             page = root/"docs/quickstart.md"

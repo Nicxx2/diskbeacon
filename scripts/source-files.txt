@@ -38,6 +38,7 @@ docs/QUALIFICATION.md
 docs/RELEASES.md
 docs/SECURITY-ACCESSIBILITY.md
 docs/SPACE-POLICY.md
+docs/TASKER.md
 docs/TESTING.md
 docs/portainer.html
 docs/preview.html
@@ -78,6 +79,10 @@ docs/releases/0.3.0/compose.two-drives.yaml
 docs/releases/0.3.0/compose.yaml
 docs/releases/0.3.0/portainer.html
 docs/releases/0.3.0/sbom.cdx.json
+docs/releases/0.4.0-rc.1/compose.one-drive.yaml
+docs/releases/0.4.0-rc.1/compose.two-drives.yaml
+docs/releases/0.4.0-rc.1/compose.yaml
+docs/releases/0.4.0-rc.1/portainer.html
 docs/screenshots/choose-drives.png
 docs/screenshots/folders.png
 docs/screenshots/overview.png
@@ -85,6 +90,7 @@ docs/screenshots/phone.png
 docs/screenshots/protection.png
 docs/screenshots/rules.png
 docs/screenshots/setup.png
+extras/ntfy_Sound_Manager.prj.xml
 go.mod
 go.sum
 internal/beacon/account.go
@@ -193,6 +199,7 @@ scripts/soak.py
 scripts/source-files.txt
 scripts/source.py
 scripts/stage.py
+scripts/tasker.py
 scripts/transfers.py
 scripts/upgrade.py
 tests/accessibility.py
@@ -201,7 +208,9 @@ tests/fixtures/admission.json
 tests/fixtures/manual/DOCKERHUB.md
 tests/fixtures/manual/README.md
 tests/fixtures/manual/compose.yaml
+tests/fixtures/portainer-0.3.0.html
 tests/fixtures/quickstart-0.2.2.md
+tests/fixtures/quickstart-0.3.0.md
 tests/test_artifacts.py
 tests/test_docs.py
 tests/test_fixtures.py
@@ -209,6 +218,7 @@ tests/test_privacy.py
 tests/test_publishing.py
 tests/test_release.py
 tests/test_source.py
+tests/test_tasker.py
 tests/testdata/containerprobe.go
 tests/testdata/diskguest.go
 tests/transfer_fixture.py

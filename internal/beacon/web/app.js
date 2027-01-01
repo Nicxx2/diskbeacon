@@ -1,6 +1,8 @@
 "use strict";
 const $ = (q) => document.querySelector(q);
 const paths = {
+  eye: "M2 12Q12 -3 22 12Q12 27 2 12ZM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0",
+  hide: "M3 3l18 18M2 12q2-3 5-5m3-2q7-1 12 7l-3 4m-3 2q-8 3-14-6",
   overview: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
   rules: "M4 6h7m4 0h5M4 18h3m4 0h9M4 12h10m4 0h2M11 4v4M7 16v4M15 10v4",
   connections: "M8 3v5m8-5v5M5 8h14v2a7 7 0 0 1-14 0zM12 17v4",
@@ -345,9 +347,9 @@ function announce(selector, message) {
   if (region.textContent !== message) region.textContent = message;
 }
 function render(keepEditor = false) {
-  if (shareDraft && (selected !== shareDraft.id || data.Version !== shareDraft.version ||
+  if (shareDraft && (!currentShare(shareDraft) || data.Version !== shareDraft.version ||
       data.Management?.Revision !== shareDraft.revision ||
-      !canGuideSharing(vol()) || shareDraft.inventory && !canReviewShares())) closeSharing(false);
+      shareDraft.inventory && !canReviewShares())) closeSharing(false);
   if (shareDraft && !shareDraft.inventory) shareOptions();
   const focus = document.activeElement;
   const focusKey = ["action", "id", "page"].find((key) => focus.dataset[key]);
@@ -849,17 +851,43 @@ function scanReason(row) {
 // can be reviewed. Never submit a path or infer access from a display name.
 const shareDialog = $("#share-dialog");
 let shareDraft = null;
-function canGuideSharing(v) {
+function canGuideSharing(v, systemOnly = true) {
   const row = v && data.Management?.Rows?.find(r => r.ID === v.ID);
   // Only a missing share can be fixed by adding a bind. Other blocks need
   // attention first, even if a previous reading allowed inspection.
   return page === "overview" && v?.Managed && !data.Scanning && data.Discovery?.Host && !data.Discovery.Offline &&
     !data.Discovery.Unavailable && !data.Readonly && !data.Degraded && !unavailable(v) &&
-    row?.Mode === "watch" && (row.System || row.Relative === "System drive") &&
+    row?.Mode === "watch" && (!systemOnly || row.System || row.Relative === "System drive") &&
     (row.ScanBlock ? row.ScanBlock === "missing" : row.CanInspect);
 }
+// One server draft, independent of the drive used to open it. Only a
+// verified system grant can authorize a list request. Never guess its ID.
+function shareHost() {
+  const sources = data.Volumes.filter(v => canGuideSharing(v));
+  return sources.length === 1 ? sources[0] : null;
+}
+function sharingEntry(v) {
+  return canGuideSharing(v, false);
+}
+function serverFoldersAvailable() {
+  // With only data drives, allow the local entry builder. Without a
+  // verified system grant no path list or full stack can be requested.
+  return data.Volumes.some(sharingEntry);
+}
+function currentShare(draft) {
+  return selected === draft.origin && serverFoldersAvailable() && shareHost()?.ID === draft.id &&
+    (draft.central ? driveDialog.open && !driveDraft?.changed : sharingEntry(vol()));
+}
+function openSharing(central = false) {
+  const host = shareHost();
+  if (!serverFoldersAvailable() || (!central && !sharingEntry(vol()))) return;
+  shareDraft = { id:host?.ID, origin:selected, central, revision:data.Management.Revision, version:data.Version };
+  shareMode("quick");
+  shareDialog.showModal();
+  $("#share-paths").focus();
+}
 function sharingAction(v) {
-  return canGuideSharing(v) ? btn("more-shares", "Include more folders", "", "link") : "";
+  return sharingEntry(v) ? btn("more-shares", canGuideSharing(v) ? "Include more folders" : "Server shared folders", "", "link") : "";
 }
 function readerEntries(text) {
   // Reject the whole paste. Truncating it could expose a parent directory.
@@ -871,9 +899,13 @@ function readerEntries(text) {
   const sensitive = /^(docker\.sock|docker|containerd|portainer|diskbeacon_state|reader_link|secrets?|credentials?|private|appdata|state|homes?|configs?|(docker-)?compose\.ya?ml)$/i;
   for (const p of added) {
     const parts = p.slice(1).split("/");
-    if (!p.startsWith("/") || p.length > 180 || system.test(parts[0]) || /dev-disk-by-/i.test(p) ||
-        parts.some(s => !/^[a-zA-Z0-9_][a-zA-Z0-9 _.-]*$/.test(s) || s.trim() !== s || sensitive.test(s)))
-      throw Error("Use a full data path such as /Library. Avoid system or private folders, special characters and trailing slashes.");
+    if (parts.some(s => /^configs?$/i.test(s)))
+      throw Error("Config and Configs folders can contain passwords. Choose a separate data folder.");
+    if (parts.some(s => sensitive.test(s)) || system.test(parts[0]) || /dev-disk-by-/i.test(p))
+      throw Error("Keep private and system locations out of the reader. Choose a data folder.");
+    if (!p.startsWith("/") || p.length > 180 ||
+        parts.some(s => !/^[a-zA-Z0-9_][a-zA-Z0-9 _.-]*$/.test(s) || s.trim() !== s))
+      throw Error("Use a full path like /Library. Check for extra spaces, special characters or a trailing slash.");
     if (roots.some(root => p === root || p.startsWith(root + "/") || root.startsWith(p + "/")))
       throw Error("These folders overlap each other or a standard share. Use Choose folders for an existing share.");
     roots.push(p);
@@ -968,9 +1000,11 @@ volumes:
 }
 
 function canReviewShares() {
-  const row = data?.Management?.Rows?.find(r => r.ID === selected);
+  const host = shareHost();
+  if (!host) return false;
+  const row = data.Management.Rows.find(r => r.ID === host.ID);
   return row?.System && row.Insights && row.CanInspect && !row.ScanBlock &&
-    vol()?.State !== "Critical" && !data.Discovery.Refreshing;
+    host.State !== "Critical" && !data.Discovery.Refreshing;
 }
 function shareOptions() {
   const available = canReviewShares();
@@ -982,12 +1016,13 @@ function resetSharePlan() {
   $("#share-standard").checked = false;
   $("#share-plan").hidden = true;
   $("#share-output").value = "";
+  $("#share-download").hidden = true;
   $("#share-changes").replaceChildren();
   $("#share-copy-status").textContent = "";
 }
 function shareMode(mode) {
   const quick = mode === "quick";
-  $("#share-title").textContent = quick ? "Include more folders" : mode === "edit" ? "Shared folders" : "Review changes";
+  $("#share-title").textContent = quick ? (shareDraft.central || !canGuideSharing(vol()) ? "Server shared folders" : "Include more folders") : mode === "edit" ? "Shared folders" : "Review changes";
   $("#share-intro").hidden = $("#share-quick").hidden = !quick;
   if (quick) shareOptions();
   else {
@@ -1000,6 +1035,7 @@ function shareMode(mode) {
 }
 function closeSharing(focus = true) {
   if (!shareDraft) return;
+  const central = shareDraft.central;
   shareDraft = null;
   shareDialog.close();
   resetSharePlan();
@@ -1011,7 +1047,7 @@ function closeSharing(focus = true) {
   $("#share-quick").inert = $("#share-editor").inert = $("#share-plan").inert = false;
   $("#share-review").disabled = false;
   for (const id of ["error", "status", "invalid", "message"]) $("#share-" + id).textContent = "";
-  if (focus) $('[data-action="more-shares"]')?.focus();
+  if (focus) (central ? $('#drive-shares') : $('[data-action="more-shares"]'))?.focus();
 }
 shareDialog.oncancel = e => { e.preventDefault(); closeSharing(); };
 $("#share-done").onclick = () => closeSharing();
@@ -1030,7 +1066,15 @@ async function copyShares(output, status) {
   const draft = shareDraft, value = output.value;
   if (!draft || !value) return;
   try {
-    await navigator.clipboard.writeText(value);
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(value);
+    } else {
+      // Plain LAN HTTP may have no Clipboard API. Never override a denial.
+      output.focus();
+      output.select();
+      output.setSelectionRange(0, value.length);
+      if (!document.execCommand?.("copy")) throw Error();
+    }
     if (shareDraft === draft && value === output.value) announce(status, "Copied.");
   } catch {
     if (shareDraft !== draft || value !== output.value) return;
@@ -1042,16 +1086,30 @@ async function copyShares(output, status) {
 $("#share-copy").onclick = () => copyShares($("#share-yaml"), "#share-status");
 
 function checkShares() {
-  const rows = shareDraft.rows.filter(r => !r.removed);
-  let error = "";
-  try {
-    if (rows.some(r => !r.path.trim() || r.path.includes("\n"))) throw Error("Enter one full path in each row or remove the row.");
-    readerEntries(rows.map(r => r.path).join("\n"));
-  } catch (err) { error = err.message; }
-  $("#share-invalid").textContent = error;
-  $("#share-add").disabled = rows.length >= 8;
-  $("#share-preview").disabled = !!error;
-  return !error;
+  const paths = [];
+  let invalid = false;
+  shareDraft.rows.forEach((item, index) => {
+    const row = $("#share-rows").children[index];
+    const field = row.querySelector("textarea");
+    let error = "";
+    if (!item.removed) {
+      try {
+        if (!item.path.trim() || item.path.includes("\n")) throw Error("Enter one full path or remove this row.");
+        readerEntries([...paths, item.path].join("\n"));
+        paths.push(item.path);
+      } catch (err) { error = err.message; }
+    }
+    invalid ||= !!error;
+    if (error) field.setAttribute("aria-invalid", "true");
+    else field.removeAttribute("aria-invalid");
+    const help = row.querySelector("small");
+    if (help.textContent !== error) help.textContent = error;
+  });
+  const count = shareDraft.rows.filter(r => !r.removed).length;
+  $("#share-invalid").textContent = count > 8 ? "Use up to eight extra locations." : "";
+  $("#share-add").disabled = count >= 8;
+  $("#share-preview").disabled = invalid || count > 8;
+  return !$("#share-preview").disabled;
 }
 function drawShares(focus) {
   const rows = shareDraft.rows, list = $("#share-rows");
@@ -1063,7 +1121,11 @@ function drawShares(focus) {
     row.innerHTML = '<textarea rows="1" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="/Library"></textarea><button type="button" class="link"></button>';
     const field = row.firstElementChild, button = row.lastElementChild;
     field.setAttribute("aria-label", "Folder " + (index + 1));
-    field.setAttribute("aria-describedby", "share-advice share-invalid");
+    const help = document.createElement("small");
+    help.id = "path-help-" + index;
+    help.setAttribute("aria-live", "polite");
+    row.append(help);
+    field.setAttribute("aria-describedby", "share-advice " + help.id);
     field.value = item.path;
     field.disabled = item.removed;
     field.oninput = () => {
@@ -1084,7 +1146,7 @@ function drawShares(focus) {
   if (!rows.length) list.textContent = "No extra folders.";
   checkShares();
   const target = list.children[focus];
-  (target?.querySelector("textarea:enabled") || target?.lastElementChild || $("#share-add")).focus();
+  (target?.querySelector("textarea:enabled") || target?.querySelector("button") || $("#share-add")).focus();
 }
 $("#share-add").onclick = () => {
   const rows = shareDraft.rows;
@@ -1115,6 +1177,7 @@ function showPlan() {
   $("#share-output-label").textContent = full ? "Full stack YAML" : "Reader entries";
   $("#share-output").value = yaml;
   $("#share-output-wrap").hidden = $("#share-copy-plan").hidden = !yaml;
+  $("#share-download").hidden = !full;
   $("#share-copy-plan").textContent = full ? "Copy full YAML" : "Copy entries";
   $("#share-copy-status").textContent = "";
 }
@@ -1129,16 +1192,16 @@ $("#share-back").onclick = () => {
 // before preview and copy. A stale response must never revive a closed draft.
 async function reviewShares(step) {
   const draft = shareDraft;
-  if (!draft || !canReviewShares() || !canGuideSharing(vol())) return;
+  if (!draft || !canReviewShares() || !currentShare(draft)) return;
   $("#share-review").disabled = true;
   $("#share-quick").inert = $("#share-editor").inert = $("#share-plan").inert = true;
   announce("#share-message", "Checking shared folders…");
   try {
     const fresh = await request("settings/drives", {Action:"share-list", IDs:[draft.id], Revision:draft.revision});
     if (draft !== shareDraft) return;
-    if (selected !== draft.id || data.Version !== draft.version ||
+    if (!currentShare(draft) || data.Version !== draft.version ||
         data.Management?.Revision !== draft.revision || !canReviewShares() ||
-        !canGuideSharing(vol()) || !Array.isArray(fresh?.Paths) || fresh.Paths.length > 8 ||
+        !Array.isArray(fresh?.Paths) || fresh.Paths.length > 8 ||
         typeof fresh.Standard !== "boolean" || fresh.Paths.some(p => typeof p !== "string" || !p.trim() || /[\r\n]/.test(p)))
       throw Error();
     readerEntries(fresh.Paths.join("\n"));
@@ -1174,10 +1237,26 @@ async function reviewShares(step) {
   }
   if (step === "open") drawShares(0);
   else if (step === "preview") $("#share-changes").focus();
-  else await copyShares($("#share-output"), "#share-copy-status");
+  else if (step === "download") {
+    if ($("#share-download").hidden || !$("#share-standard").checked || !draft.inventory.Standard) return;
+    let url;
+    try {
+      url = URL.createObjectURL(new Blob([$("#share-output").value], {type:"application/yaml"}));
+      const link = document.createElement("a");
+      link.download = "compose.yaml";
+      link.href = url;
+      link.click();
+      announce("#share-copy-status", "Download requested. Keep the file private.");
+    } catch {
+      announce("#share-copy-status", "Download unavailable. Use Copy full YAML.");
+    } finally {
+      if (url) setTimeout(() => URL.revokeObjectURL(url), 30000);
+    }
+  } else await copyShares($("#share-output"), "#share-copy-status");
 }
 $("#share-review").onclick = () => run(() => reviewShares("open"));
 $("#share-preview").onclick = () => { if (checkShares()) run(() => reviewShares("preview")); };
+$("#share-download").onclick = () => run(() => reviewShares("download"));
 $("#share-copy-plan").onclick = () => run(() => reviewShares("copy"));
 
 function scanAccess(v, row) {
@@ -1221,7 +1300,7 @@ function scanSummary(v, s, rows) {
   const skipped = s.Skipped ? ` · ${s.Skipped.toLocaleString()} skipped` : "";
   const incomplete = s.Partial ? `<p class="note"><b>Scan incomplete${skipped}</b>
     ${esc(s.Message || "Some items could not be checked.")}</p>` : "";
-  const detail = s.Clipped ? "<small>Detail limit reached. Totals can include unlisted items.</small>" : "";
+  const detail = s.Clipped ? "<small>Detail limit reached. Totals can include unlisted items. Expanding a folder shows only saved details.</small>" : "";
   return `<div id="scan-summary">
     <small>Last report · ${stamp(s.At)} · ${s.Entries.toLocaleString()} ${s.Entries === 1 ? "entry" : "entries"}</small>
     ${incomplete}
@@ -1311,6 +1390,49 @@ function warningSwitch(v, setup = false) {
       ${v.WarningsOff ? "" : "checked"} ${setup && unavailable(v) ? "disabled" : ""}></label>`;
 }
 const ruleLimits = ["Critical", "Warning", "Recovery"];
+function otherDrives(v) {
+  if (data.Volumes.length < 2) return "";
+  return `<details id="rule-batch"><summary>Apply to other drives</summary>
+    <div class="stack">
+    <small>This drive stays selected. Choose the others for this save only.</small>
+    <div class="actions"><button type="button" class="link" id="rule-all">Select available</button>
+    <button type="button" class="link" id="rule-clear">Clear others</button></div>
+    ${data.Volumes.filter(d => d.ID !== v.ID).map(d => `<label class="row">
+      <input type="checkbox" data-also="${esc(d.ID)}" data-revision="${esc(d.RulesRevision || "")}" ${ruleReading(d) && d.RulesRevision ? "" : "disabled"}>
+      <span><bdi>${esc(d.Name)}</bdi><small>${ruleReading(d) ? size(d.Total)+" · Warnings "+(d.WarningsOff ? "off" : "on") : "Waiting for a reading"}</small></span></label>`).join("")}
+    <div id="batch-options" class="stack" hidden>
+      <label class="row"><input type="checkbox" id="batch-timing">Also copy timing</label>
+      <label class="row"><input type="checkbox" id="batch-switch">Also copy warnings on or off</label>
+    </div></div></details>
+    <small id="batch-count" role="status"></small><small id="batch-note"></small>`;
+}
+function batchTargets(form) {
+  return Array.from(form.querySelectorAll("[data-also]:checked"), box =>
+    ({ID:box.dataset.also, Revision:box.dataset.revision}));
+}
+function batchReview(form) {
+  const others = batchTargets(form);
+  if (!$("#rule-batch")) return {};
+  const limits = !$("#rule-fields").disabled;
+  const timing = $("#batch-timing");
+  const warnings = $("#batch-switch");
+  $("#batch-options").hidden = !others.length;
+  timing.disabled = !limits;
+  if (!others.length || !limits) timing.checked = false;
+  if (!others.length) warnings.checked = false;
+  const drives = others.map(d => data.Volumes.find(v => v.ID === d.ID && v.RulesRevision === d.Revision));
+  const stale = drives.some(d => !d || !ruleReading(d));
+  const tooSmall = !stale && limits && form.elements.Unit.value === "GB" &&
+    drives.some(d => form.elements.Recovery.valueAsNumber > Math.floor(d.Total / 1e9));
+  const warning = warnings.checked ? "warnings " + ($("#space-warnings").checked ? "on" : "off") : "";
+  const parts = [limits && "limits", timing.checked && "timing", warning].filter(Boolean);
+  const empty = others.length && !parts.length;
+  announce("#batch-count", others.length ? (others.length+1) + " drives · " + parts.join(" · ") : "");
+  announce("#batch-note", !others.length || stale ? "" : tooSmall ?
+    "Recovery exceeds another drive’s capacity. Lower it or use percentages." : empty ?
+    "Edit limits or choose to copy the warning switch." : "Other settings stay as they are on each additional drive.");
+  return {stale, blocked:!!(tooSmall || empty)};
+}
 function rules(v) {
   const r = v.Rules;
   const field = (k, name, min = 1, max = 86400) =>
@@ -1338,6 +1460,7 @@ function rules(v) {
  <p>Scans pause at critical even with warnings off. After a pause, free space must rise above the warning limit.</p>
  <p>When measured, free inodes have separate limits. They trigger a warning at 5% and pause scans at 2%. Scans need more than 5% to resume. Full recovery needs at least 7%.</p></details>
  </fieldset>
+ ${otherDrives(v)}
  <p class="error" role="alert"></p>
  <div id="rules-conflict" hidden><p>Rules changed elsewhere. Reload to review the saved settings and discard this draft.</p>${btn("rules", "Reload rules")}</div>
  <div class="actions"><button class="primary">Save rules</button>${btn("overview", "Cancel")}</div></form>`;
@@ -1379,13 +1502,14 @@ function rulesCurrent(form, v) {
 function checkDraft(v) {
   const form = $("#rules");
   if (!form) return;
-  const stale = !rulesCurrent(form, v);
+  const batch = batchReview(form);
+  const stale = !rulesCurrent(form, v) || !!batch.stale;
   previewLimits(form, v);
   $("#rules-conflict").hidden = !stale;
   $("#quiet-limits").hidden = stale || !$("#rule-fields").hidden;
   announce("#rule-status", stale ? "" : !ruleReading(v) ? "Wait for a current drive reading before saving." :
     v.State === "Unavailable" ? "Saved limits exceed capacity. Lower them before saving." : "");
-  form.querySelector(".primary").disabled = stale || data.Degraded || !ruleReading(v);
+  form.querySelector(".primary").disabled = stale || !!batch.blocked || data.Degraded || !ruleReading(v);
 }
 function ruleProblem(form, v) {
   const fields = form.elements;
@@ -1440,15 +1564,23 @@ async function saveRules(form) {
   if (!v || !rulesCurrent(form, v) || data.Degraded || !ruleReading(v) || $("#panel").inert) return;
   form.querySelector(".error").textContent = "";
   if (!validateRules(form, v)) return;
+  const batch = batchReview(form);
+  if (batch.blocked || batch.stale) return;
+  const others = batchTargets(form);
   const enabled = $("#space-warnings").checked;
   const body = { ID: v.ID, Revision: v.RulesRevision, Enabled: enabled };
+  if (others.length) {
+    body.Also = others;
+    body.CopyWarnings = $("#batch-switch").checked;
+    body.CopyTiming = $("#batch-timing").checked;
+  }
   if (!$("#rule-fields").disabled) {
     const limits = Object.fromEntries(new FormData(form));
     for (const k in limits) if (k !== "Unit") limits[k] = Number(limits[k]);
-    if (Object.keys(limits).some(k => limits[k] !== v.Rules[k])) body.Rules = limits;
+    if (others.length || Object.keys(limits).some(k => limits[k] !== v.Rules[k])) body.Rules = limits;
   }
   const changed = enabled !== !v.WarningsOff;
-  if (body.Rules || changed) {
+  if (body.Rules || changed || others.length) {
     form.inert = true;
     $("#rail").inert = true;
     try {
@@ -1466,7 +1598,7 @@ async function saveRules(form) {
   }
   page = "overview";
   await refresh(true);
-  if (data) notice("Drive rules saved");
+  if (data) notice(others.length ? "Rules saved for " + (others.length+1) + " drives" : "Drive rules saved");
 }
 
 let names = {};
@@ -1871,7 +2003,11 @@ function connectionEditor() {
        ${review ? "<small>Verify the server and enter the private destination again.</small>" : ""}</div>` : ""}
       <div id="topic-entry" class="stack" ${saved ? "hidden" : ""}>
       <small id="destination-note" role="status" hidden>Server changed. Enter the topic and any token again.</small>
-      ${input("Topic", "Topic", "Your private topic", "password")}
+      <div class="topic-input">
+        <label>Topic<input type="password" name="Topic" required placeholder="Your private topic"
+          autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+        <button type="button" class="link" id="topic-reveal" aria-label="Show topic" title="Show topic">${icon("eye")}</button>
+      </div>
       <small>Subscribe in ntfy. Use a protected or hard-to-guess topic.</small>
       <details id="notify-options" ${f.URL && f.URL !== "https://ntfy.sh" ? "open" : ""}><summary><span>Server and access token <small id="notify-host"></small></span></summary>
        <div class="stack">${address}${input("Access token (optional)", "Secret", "", "password", false)}
@@ -1944,9 +2080,25 @@ function clientCredential(form) {
 
 // A private destination belongs to the exact address where it was entered.
 // Check the address at submission too, including changes made by autofill.
+// This control only operates on the unsaved input. No saved topic or
+// access token is loaded into the field, even when replacing a destination.
+function showTopic(show = false) {
+  const button = $("#topic-reveal");
+  if (!button) return;
+  const input = $("#service").elements.Topic;
+  const visible = show === true && !input.disabled && !button.disabled && !$("#topic-entry").hidden;
+  input.type = visible ? "text" : "password";
+  button.title = visible ? "Hide topic" : "Show topic";
+  button.setAttribute("aria-label", button.title);
+  button.innerHTML = icon(visible ? "hide" : "eye");
+}
+window.addEventListener("blur", () => showTopic());
+window.addEventListener("pagehide", () => showTopic());
+document.addEventListener("visibilitychange", () => { if (document.hidden) showTopic(); });
 function topicCredential(form) {
   const { Replace, URL, Topic, Secret } = form.elements;
   const keep = !!Replace && !Replace.checked;
+  if (keep || editor.address !== URL.value) showTopic();
   $("#topic-entry").hidden = keep;
   URL.disabled = Topic.disabled = Secret.disabled = keep;
   if (keep) {
@@ -2004,6 +2156,7 @@ function checkConnectionDraft() {
     message.textContent = data.Degraded ? "Settings are unavailable. Go back and reopen after recovery." :
       "This connection or its drives changed. Go back and reopen to review the current settings.";
     message.hidden = false;
+    showTopic();
     for (const input of form.querySelectorAll('[type="password"]')) input.value = "";
     form.hidden = true;
     $(".service-editor [data-action^='topic:disconnect:']")?.remove();
@@ -2060,6 +2213,7 @@ async function editService(op) {
   if (!form || form.hidden || $("#panel").inert || data.Degraded) return;
   const expected = !owner.Ticket ? "test" : choice === "ntfy" && owner.stage === "tested" ? "send" : "save";
   if (op !== expected) return;
+  showTopic();
   const post = { Kind: choice, ID: owner.ID, Revision: owner.Revision, Action: op, Ticket: owner.Ticket };
   const error = $(".service-editor .error");
   error.textContent = "";
@@ -2391,6 +2545,9 @@ $("#folder-start").onclick = () => run(async () => {
 });
 
 const driveDialog = $("#drive-dialog");
+$("#drive-shares").onclick = () => {
+  if (!busy && driveDialog.open && !driveDraft?.changed) openSharing(true);
+};
 let driveDraft;
 function closeDrives(focus = true) {
   const back = focus && driveDraft?.reviewID && data && driveDraft.reviewID === vol()?.ID && $('[data-action="review-drive"]');
@@ -2420,6 +2577,7 @@ function updateDriveDialog(offline = false) {
   const stale = driveDraft.changed;
   const blocked = offline || data.Degraded || stale || driveDraft.saving;
   $("#drive-choices").inert = !!blocked;
+  $("#drive-shares").hidden = !!(blocked || welcomeDraft || !serverFoldersAvailable());
   const retry = $("#drive-retry");
   retry.hidden = !unavailable || offline || data.Degraded || !!driveDraft.saving;
   retry.disabled = !!(d.Checking || driveDraft.retrying);
@@ -3071,6 +3229,7 @@ $("#retry-dashboard").onclick = () => {
 };
 $("#retry-logout").onclick = signOut;
 $("#session").addEventListener("change", (e) => {
+  if (e.target.closest("#rule-batch")) checkDraft(vol());
   if (e.target.id === "space-warnings") {
     const off = !e.target.checked;
     // A changed threshold must remain visible for review until saved.
@@ -3093,7 +3252,7 @@ $("#panel").addEventListener("input", e => {
     const form = $("#rules");
     form.dataset.edited = e.target.name;
     clearRuleProblem(form);
-    previewLimits(form, vol());
+    checkDraft(vol());
   }
 });
 $("#panel").addEventListener("submit", (e) => {
@@ -3106,13 +3265,13 @@ $("#session").addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b || busy) return;
   const { page: p, id, action: k } = b.dataset;
-  if (k === "more-shares" && canGuideSharing(vol())) {
-    shareDraft = { id: selected, revision: data.Management.Revision, version: data.Version };
-    shareMode("quick");
-    shareDialog.showModal();
-    $("#share-paths").focus();
+  if (b.id === "topic-reveal") return showTopic($("#service").elements.Topic.type === "password");
+  if (b.id === "rule-all" || b.id === "rule-clear") {
+    for (const box of $("#rules").querySelectorAll("[data-also]")) box.checked = !box.disabled && b.id === "rule-all";
+    checkDraft(vol());
     return;
   }
+  if (k === "more-shares") return openSharing();
   if (b.id === "show-limits" || k === "review-limits") {
     if (k === "review-limits") navigate("rules");
     $("#show-limits").hidden = true;

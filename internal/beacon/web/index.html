@@ -15,7 +15,7 @@
           <h2 id="share-title">Include more folders</h2>
           <button type="button" class="link" id="share-done">Done</button>
         </div>
-        <p id="share-intro">The standard reader includes /mnt, /media and /srv. Use Choose folders to scan inside them.</p>
+        <p id="share-intro">These shares apply to the server. The standard reader includes /mnt, /media and /srv. Use Choose folders on each drive to narrow its scan.</p>
         <button type="button" class="primary" id="share-review" hidden>Manage shared folders</button>
         <p id="share-message" role="status"></p>
         <small id="share-hint"></small>
@@ -36,7 +36,7 @@
           </div>
         </div>
         <div id="share-editor" class="stack" hidden>
-          <p>Extra folders on this drive. Removing a share only changes the draft. Your files stay in place.</p>
+          <p>Extra folders verified on the system drive. Removing a share only changes the draft. Your files stay in place.</p>
           <div id="share-rows"></div>
           <button type="button" id="share-add" class="secondary">Add folder</button>
           <small id="share-advice">Use existing data folders without links or private files. Read-only access can expose file contents.</small>
@@ -54,6 +54,7 @@
             <textarea id="share-output" rows="6" wrap="off" readonly spellcheck="false" autocomplete="off"></textarea>
           </label>
           <button type="button" class="primary" id="share-copy-plan">Copy entries</button>
+          <button type="button" class="secondary" id="share-download" hidden>Download YAML</button>
           <small role="status" id="share-copy-status"></small>
           <small id="share-restore">Back up your stack and state first. Update the same Portainer stack, then check Manage drives and allow scans again if asked. To undo, restore your previous YAML.</small>
           <button type="button" class="secondary" id="share-back">Edit folders</button>
@@ -79,6 +80,7 @@
         <button id="drive-done" type="button">Close</button>
       </div>
       <p id="drive-hint"></p>
+      <button id="drive-shares" class="link" type="button" hidden>Server shared folders</button>
       <p id="drive-status" role="status"></p>
       <button id="drive-retry" type="button" class="secondary" hidden>Retry reader</button>
       <button id="drive-review" type="button" class="secondary" hidden>Review current list</button>
@@ -197,8 +199,11 @@
                 <summary>No Browse button?</summary>
                 Open <b>diskbeacon → Console → Use custom command</b>.
                 Set User to <b>65532:65532</b> and connect with this command.
-                <samp>/diskbeacon -pair-code</samp>
-                Paste the result in <b>Setup code</b>.
+                <samp>/diskbeacon -pair-code-wait</samp>
+                Copy the first line into <b>Setup code</b>. Press Enter to close, or wait two minutes.
+                <p>Using a host terminal? In your stack directory run
+                <code>docker compose exec diskbeacon /diskbeacon -pair-code</code>.</p>
+                Keep the code private. If it expires, restart just the unclaimed web container and reload this page.
               </details>
             </div>
             <div id="legacy-help">

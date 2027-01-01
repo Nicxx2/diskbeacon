@@ -329,6 +329,7 @@ nav button[aria-current]:after {
 }
 #service input[type=radio],
 #share-confirm input[type=checkbox],
+#rule-batch input[type=checkbox],
 #service input[type=checkbox],
 #drive-dialog input[type=checkbox] {
   accent-color: var(--btn);
@@ -1083,7 +1084,10 @@ select {
 #share-rows textarea { margin: 0; }
 #share-rows > div + div { margin-top: 10px; }
 #share-rows .link { min-width: 64px; }
-#share-invalid { color: var(--red); }
+#share-rows small { grid-column: 1 / -1; }
+#share-rows [aria-invalid=true] { border-color: var(--red); }
+#drive-shares { margin-top: 6px; }
+#share-invalid, #share-rows small { color: var(--red); }
 #share-changes { display: grid; gap: 8px; }
 #share-changes code { white-space: normal; overflow-wrap: anywhere; }
 #share-confirm { display: flex; align-items: flex-start; gap: 10px; }
@@ -1942,3 +1946,15 @@ footer.wrap {
   .connections > .actions button { flex: 1 0 auto; padding-inline: 10px; }
 }
 #topic-entry[hidden] { display: none; }
+
+#rule-batch .stack { gap: 8px; min-width: 0; }
+#rule-batch .actions { flex-wrap: wrap; }
+#rule-batch .row > span { min-width: 0; }
+#batch-count { color: var(--ink); font-weight: 600; }
+#rule-batch .row { min-height: 44px; overflow-wrap: anywhere; }
+#rule-batch small { display: block; }
+#batch-count:empty, #batch-note:empty { display: none; }
+
+.topic-input { display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 6px; align-items: end; }
+.topic-input label { min-width: 0; }
+#topic-reveal { width: 44px; min-height: 44px; padding: 0; }

@@ -226,3 +226,7 @@ Later ideas for separate review include a multi-server view, growth forecasts an
 ## Completion log
 
 For each completed slice append its local build, commands, results, verified platforms, outstanding limitations and next open item. Include a PR or commit only if one exists. Keep the checklist honest. An implementation with outstanding mandatory evidence remains open with a brief progress note.
+
+## 0.4.0 local usability work
+
+Start from the verified 0.3.0 installation. Work through private setup, server folder navigation, path feedback, YAML export, shared drive rules, topic visibility, accessibility, optional Android sounds, documentation and qualification. Preserve stored settings and the public installation until a separate release review.

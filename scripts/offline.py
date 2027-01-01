@@ -44,7 +44,10 @@ sample.Trend={ID:"data",Points:[...new Set([...byDay.values()].flat())].sort((a,
 sample.Scans.data.At=adjust(sample.Scans.data.At);
 sample.Scans.data.Compared=adjust(sample.Scans.data.Compared);
 sample.Events[0].Time=adjust(sample.Events[0].Time);
-for(const v of sample.Volumes)v.Good=new Date(now-8000).toISOString();
+for(const v of sample.Volumes){
+ v.Good=new Date(now-8000).toISOString();
+ v.RulesRevision="0".repeat(64);
+}
 let exampleRoute, exampleNumber=0;
 async function request(path,b){
  if(path==='dashboard')return sample;
@@ -95,17 +98,22 @@ async function request(path,b){
    b={ID:b.Kind, Action:b.Action};
  }
  const v=sample.Volumes.find(x=>x.ID===b.ID);
- if(path==='rules' || path==='settings/warnings' && b.Rules){
+ if(path==='rules' || path==='settings/warnings'){
+   const drives=[v,...(b.Also||[]).map(ref=>sample.Volumes.find(d=>d.ID===ref.ID && d.RulesRevision===ref.Revision))];
    const r=b.Rules;
-   if(!(r.Critical>0&&r.Critical<r.Warning&&r.Warning<r.Recovery&&r.Recovery<=(r.Unit==='%%'?100:v.Total/1e9)))throw Error('Use ascending thresholds within capacity.');
-   v.Rules=r;
-   const available=r.Unit==='%%'?100*v.Available/v.Total:v.Available/1e9;
-   v.State=available<=r.Critical?'Critical':available<=r.Warning?'Warning':'Normal';
-   v.Reason=v.State==='Normal'?'':'Low available space';
- }
- if(path==='settings/warnings'){
-   v.WarningsOff=!b.Enabled;
-   v.RulesRevision=String(Number(v.RulesRevision||0)+1).padStart(64,"0");
+   if(drives.some(d=>!d || r && !(r.Critical>0&&r.Critical<r.Warning&&r.Warning<r.Recovery&&r.Recovery<=(r.Unit==='%%'?100:d.Total/1e9))))
+     throw Error('Use ascending thresholds within capacity.');
+   for(const drive of drives){
+     if(r){
+       const timing=drive!==v&&!b.CopyTiming?{Interval:drive.Rules.Interval,Dwell:drive.Rules.Dwell}:{};
+       drive.Rules={...r,...timing};
+       const available=r.Unit==='%%'?100*drive.Available/drive.Total:drive.Available/1e9;
+       drive.State=available<=r.Critical?'Critical':available<=r.Warning?'Warning':'Normal';
+       drive.Reason=drive.State==='Normal'?'':'Low available space';
+     }
+     if(path==='settings/warnings' && (drive===v||b.CopyWarnings))drive.WarningsOff=!b.Enabled;
+     drive.RulesRevision=String(Number(drive.RulesRevision||0)+1).padStart(64,"0");
+   }
    return true;
  }
  if(path==='scan'){
@@ -156,6 +164,7 @@ js=js[:start]+adapter+js[end:]
 js=js[:js.index("function pickDescriptor(")]+'async function pickDescriptor(kind,id){if(!id)return notice("Simulated only · sample jobs are already shown.");await request("control",{Action:"demoAttach",Token:id});await refresh(true);}\n'+js[js.index("async function controlAction("):]
 js=js.replace("Test accepted by the server","Simulated test · No notification sent").replace("The server accepted the test. Save to enable alerts.","Simulated acceptance. Save to preview alerts.")
 # Populate only the local simulation. Discard entered fields on every action.
+js=js.replace('name="Topic" required', 'name="Topic" value="example" required')
 js=js.replace('esc(f[key] || "")','esc(type === "password" ? "example" : f[key] || "")')
 js=js.replace("Test accepted. Check your device before you save.","Simulated delivery. No message was sent.").replace("Queue verified. Saving starts in monitor-only mode.","Simulated queue. No client was contacted.")
 js=js.replace("Your current connection stays active until you test and save.","Sample fields only. Leave the placeholders in place.")

@@ -1,5 +1,9 @@
 # Releases and rollback
 
+## Local 0.4.0 candidate
+
+Check `python3 -B scripts/release.py --tag v0.4.0-rc.1 --previous v0.3.0` and compare the [candidate stack](releases/0.4.0-rc.1/compose.yaml) with both 0.3.0 services. Keep the public installer on 0.3.0. Follow the [candidate guide](GUIDE.md#testing-040-rc1) and the [regression matrix](BASELINE.md#run-at-each-phase-boundary). Verify the [Android project](TASKER.md) independently before calling it tested on a phone. Local checks create no Git tag and do not authorize any publication.
+
 ## Development convention
 
 `VERSION` is the sole source of the application version. Feed it into builds, the UI, version endpoint and image labels. Include the commit ID separately. Keep changes under `## [Unreleased]` in [CHANGELOG.md](../CHANGELOG.md) while work continues. Do not tag every merge or set a public release number for an unfinished phase.

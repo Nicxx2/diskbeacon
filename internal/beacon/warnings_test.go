@@ -436,3 +436,126 @@ func TestS39WarningShrink(t *testing.T) {
 	}
 	settingsCall(a, warningPath, preference(v, false), 409, t)
 }
+
+func TestMultiDriveRules(t *testing.T) {
+	for _, tc := range []string{"save", "switch", "timing", "stale", "duplicate", "missing", "small", "rollback", "cancel"} {
+		t.Run(tc, func(t *testing.T) {
+			dir := privateDir(t)
+			a := warningApp(t, dir)
+			first, second := a.targets[0], a.targets[1]
+			v := first.record(time.Now(), readGB(5), "")
+			reading := readGB(5)
+			if tc == "small" {
+				reading.Total = 10 * GB
+			}
+			other := second.record(time.Now(), reading, "")
+			r := Rules{"GB", 3, 7, 17, 600, 60}
+			target := map[string]string{"ID": other.ID, "Revision": other.RulesRevision}
+			edit := map[string]any{"ID": v.ID, "Revision": v.RulesRevision, "Enabled": false, "Rules": r, "Also": []any{target}}
+			status := 200
+			switch tc {
+			case "switch":
+				delete(edit, "Rules")
+				edit["CopyWarnings"] = true
+			case "timing":
+				edit["CopyTiming"] = true
+			case "stale":
+				target["Revision"] = randomID()
+				status = 409
+			case "duplicate":
+				target["ID"] = v.ID
+				status = 400
+			case "missing":
+				target["ID"] = "other"
+				status = 404
+			case "small":
+				status = 400
+			case "cancel":
+				status = 408
+			case "rollback":
+				// archive sorts before test. Fail the second drive inside the transaction.
+				if _, e := a.state.db.Exec("CREATE TRIGGER blocked BEFORE INSERT ON settings WHEN NEW.k='rules/test' BEGIN SELECT RAISE(FAIL,'blocked'); END"); e != nil {
+					t.Fatal(e)
+				}
+				status = 503
+			}
+			b, _ := json.Marshal(edit)
+			settingsCall(a, warningPath, string(b), status, t, func(req *http.Request) {
+				if tc == "cancel" {
+					ctx, cancel := context.WithCancel(req.Context())
+					cancel()
+					*req = *req.WithContext(ctx)
+				}
+			})
+			after, peer := first.view(time.Now()), second.view(time.Now())
+			if status != 200 {
+				if v.RulesRevision != after.RulesRevision || peer.RulesRevision != other.RulesRevision || after.WarningsOff || peer.WarningsOff {
+					t.Fatal("failed batch changed memory")
+				}
+				for _, id := range []string{v.ID, other.ID} {
+					for _, k := range []string{"rules/", "warnings/"} {
+						var raw json.RawMessage
+						if e := a.state.get(k+id, &raw); e != nil || raw != nil {
+							t.Fatal("failed batch persisted")
+						}
+					}
+				}
+				return
+			}
+			want := r
+			if tc == "save" {
+				want.Interval = other.Rules.Interval
+				want.Dwell = other.Rules.Dwell
+			}
+			if tc == "switch" {
+				want = other.Rules
+				r = v.Rules
+			}
+			if !after.WarningsOff || after.Rules != r || peer.WarningsOff != (tc == "switch") || peer.Rules != want {
+				t.Fatal("incorrect batch scope")
+			}
+			settingsCall(a, warningPath, string(b), 409, t)
+			a.Close()
+			restarted := warningApp(t, dir)
+			if restarted.targets[1].view(time.Now()).Rules != want || !restarted.targets[0].view(time.Now()).WarningsOff {
+				t.Fatal("lost batch after restart")
+			}
+		})
+	}
+}
+
+func TestConcurrentGroupEdits(t *testing.T) {
+	a := warningApp(t, privateDir(t))
+	v := a.targets[0].record(time.Now(), readGB(20), "")
+	peer := a.targets[1].record(time.Now(), readGB(20), "")
+	start := make(chan struct{})
+	result := make(chan int, 2)
+	edit := func(one, two View, warn uint64) {
+		r := Defaults()
+		r.Warning = warn
+		b, _ := json.Marshal(map[string]any{"ID": one.ID, "Revision": one.RulesRevision, "Enabled": true, "Rules": r, "Also": []warningRef{{two.ID, two.RulesRevision}}})
+		req := httptest.NewRequest("POST", "http://localhost"+warningPath, strings.NewReader(string(b)))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-DiskBeacon", "1")
+		req.AddCookie(&http.Cookie{Name: "db_session", Value: "test"})
+		w := httptest.NewRecorder()
+		<-start
+		a.ServeHTTP(w, req)
+		result <- w.Code
+	}
+	go edit(v, peer, 8)
+	go edit(peer, v, 9)
+	close(start)
+	codes := map[int]int{}
+	for range 2 {
+		select {
+		case code := <-result:
+			codes[code]++
+		case <-time.After(5 * time.Second):
+			t.Fatal("group edit blocked")
+		}
+	}
+	if codes[200] != 1 || codes[409] != 1 || a.targets[0].view(time.Now()).Rules != a.targets[1].view(time.Now()).Rules {
+		t.Fatal("competing rule sets interleaved")
+	}
+}

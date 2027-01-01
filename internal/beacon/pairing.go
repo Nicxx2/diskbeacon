@@ -219,3 +219,24 @@ func (a *App) retirePair() bool {
 	}
 	return unix.Unlinkat(int(dir.Fd()), pairFile, 0) == nil && dir.Sync() == nil
 }
+
+// Keep a private Portainer exec session visible briefly. Do not read a line
+// into memory, refresh the proof or keep a retired pairing alive.
+func WaitPairConsole(code string) {
+	deadline := time.Now().Add(2 * time.Minute)
+	for time.Now().Before(deadline) {
+		if waitConsole(os.Stdin, time.Second) {
+			return
+		}
+		current, err := pairCode(PortainerSetupDir)
+		if err != nil || current != code {
+			return
+		}
+	}
+}
+
+func waitConsole(input *os.File, timeout time.Duration) bool {
+	fds := []unix.PollFd{{Fd: int32(input.Fd()), Events: unix.POLLIN}}
+	n, err := unix.Poll(fds, int(timeout.Milliseconds()))
+	return n > 0 || (err != nil && err != unix.EINTR)
+}

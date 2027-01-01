@@ -4,6 +4,12 @@ Read this file on every task. The starter materials are historical references. T
 
 Development happens in an isolated workspace with synthetic or temporary inputs. Repository creation, commits, pushes, merges, tags, publishing, changes to latest and deployment each require explicit authority. Do not initialise a repository to run a check. Never use live clients, production credentials or real user storage to test.
 
+## 0.4.0 local development
+
+- Keep the verified 0.3.0 installation and archived examples usable throughout development. Repeat the phase checks in docs/BASELINE.md using synthetic inputs. Record blockers separately from passes.
+- Never put a setup proof, saved topic, token or host path in a diagnostic. Check terminal disconnects, clipboard denial and interrupted saves. Verify authorization again before exporting shares or applying rules.
+- Keep the server share editor separate from drive scan choices. Multi-drive edits must validate every revision and commit once. Keep the optional Android project independent of the web app and free of personal exports.
+
 ## Public GitHub privacy gate
 
 - Preserve P04 and P05. Build synthetic Docker Hub personal and organisation tokens in memory. Test free text, shell commands, code, paths, index and commit blobs and the exact ZIP input. A rejection must leave no archive and disclose neither the value nor the path. Review every contact against the pinned upstream licence texts before changing `REVIEWED_NOTICES`. Never exempt a file by name alone, refresh the digest automatically or remove required credit. Verify that even an insertion before the Go patent grant blocks packaging.

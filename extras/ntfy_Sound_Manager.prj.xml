@@ -1,0 +1,825 @@
+<TaskerData sr="" dvi="1" tv="6.7.9">
+	<Profile sr="prof401" ve="2">
+		<cdate>1767225600000</cdate>
+		<edate>1767225600000</edate>
+		<flags>10</flags>
+		<id>401</id>
+		<limit>true</limit>
+		<mid0>411</mid0>
+		<nme>ntfy • Topic sound</nme>
+		<Event sr="con0" ve="2">
+			<code>599</code>
+			<pri>0</pri>
+			<Str sr="arg0" ve="3">io.heckel.ntfy.MESSAGE_RECEIVED</Str>
+			<Int sr="arg1" val="0" />
+			<Int sr="arg2" val="0" />
+			<Str sr="arg3" ve="3" />
+			<Str sr="arg4" ve="3" />
+		</Event>
+	</Profile>
+	<Profile sr="prof402" ve="2">
+		<cdate>1767225600000</cdate>
+		<edate>1767225600000</edate>
+		<flags>10</flags>
+		<id>402</id>
+		<limit>true</limit>
+		<mid0>412</mid0>
+		<nme>ntfy • Morning reminder</nme>
+		<Time sr="con0">
+			<fh>8</fh>
+			<fm>10</fm>
+			<th>8</th>
+			<tm>10</tm>
+		</Time>
+	</Profile>
+	<Project sr="proj0" ve="2">
+		<cdate>1767225600000</cdate>
+		<id>35e0973a-199d-4312-a257-89e814d85615</id>
+		<mdate>1767225600000</mdate>
+		<name>ntfy Sounds</name>
+		<pids>401,402</pids>
+		<tids>411,412,413</tids>
+	</Project>
+	<Task sr="task411">
+		<cdate>1767225600000</cdate>
+		<edate>1767225600000</edate>
+		<id>411</id>
+		<nme>ntfy Route Sound</nme>
+		<pri>6</pri>
+		<Action sr="act0" ve="7">
+			<code>129</code>
+			<Str sr="arg0" ve="3">function routes() {
+  var text = global("NsRoutes");
+  if (!text || text === "%NsRoutes") return [];
+  var items = JSON.parse(text);
+  if (!Array.isArray(items) || items.length &gt; 16) throw Error("Invalid settings");
+  return items;
+}
+function server(s) {
+  var m = /^(https?:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?)(\/[A-Za-z0-9._~/-]*)?$/.exec(String(s));
+  if (!m || m[0] !== s || s.length &gt; 256 || /\/\.\.?(\/|$)/.test(s)) return "";
+  return m[1].toLowerCase() + (m[2] || "").replace(/\/+$/, "");
+}
+function validFile(s) {
+  return typeof s === "string" &amp;&amp; s.length &lt;= 384 &amp;&amp;
+    !/[\x00-\x1f%:\\]/.test(s) &amp;&amp; !/(^|\/)\.\.?(\/|$)/.test(s) &amp;&amp;
+    /\.(mp3|wav|ogg|m4a|flac|aac)$/i.test(s);
+}
+function sound(route) {
+  if (route.sound === "1" || route.sound === "2") return route.sound;
+  if (route.sound === "3" &amp;&amp; validFile(route.file)) {
+    setLocal("nsfile", route.file);
+    return "3";
+  }
+  return "0";
+}
+
+var nsplay = (function() {
+  if (typeof topic !== "string" || typeof base_url !== "string" ||
+      typeof muted_str === "undefined" || String(muted_str) !== "false") return "0";
+  var origin = server(base_url);
+  if (!origin || !/^[a-zA-Z0-9_-]{1,64}$/.test(topic)) return "0";
+  var match = routes().filter(function(r) {
+    return r.base === origin &amp;&amp; r.topics.indexOf(topic) &gt;= 0;
+  });
+  if (match.length !== 1) return "0";
+  var r = match[0], now = new Date(), minute = now.getHours()*60+now.getMinutes();
+  if (r.quiet !== "1" &amp;&amp; (minute &lt; 490 || minute &gt;= 1320)) {
+    if (r.quiet === "3") {
+      var due = new Date(now);
+      if (minute &gt;= 1320) due.setDate(due.getDate()+1);
+      due.setHours(8,10,0,0);
+      setGlobal("NsDue", String(due.getTime()));
+    }
+    return "0";
+  }
+  var index = routes().findIndex(function(row){return row.name === r.name;});
+  var state = global("NsRecent");
+  var recent = JSON.parse(!state || state === "%NsRecent" ? "{}" : state);
+  var last = recent[index] || {}, stamp = typeof time === "undefined" ? "" : String(time);
+  if (now.getTime() &gt;= last.at &amp;&amp; now.getTime()-last.at &lt; 5000) return "0";
+  if (stamp &amp;&amp; last.stamp === stamp &amp;&amp; last.topic === r.topics.indexOf(topic)) return "0";
+  recent[index] = {at:now.getTime(), stamp:/^\d{1,12}$/.test(stamp) ? stamp : "", topic:r.topics.indexOf(topic)};
+  setGlobal("NsRecent", JSON.stringify(recent));
+  return sound(r);
+})();</Str>
+			<Str sr="arg1" ve="3" />
+			<Int sr="arg2" val="1" />
+			<Int sr="arg3" val="15" />
+		</Action>
+		<Action sr="act1" ve="7">
+			<code>37</code>
+			<ConditionList sr="if">
+				<Condition sr="c0" ve="3">
+					<lhs>%nsplay</lhs>
+					<op>0</op>
+					<rhs>1</rhs>
+				</Condition>
+			</ConditionList>
+		</Action>
+		<Action sr="act2" ve="7">
+			<code>171</code>
+			<Int sr="arg0" val="660" />
+			<Int sr="arg1" val="220" />
+			<Int sr="arg2" val="40" />
+			<Int sr="arg3" val="3" />
+			<Str sr="arg4" ve="3" />
+		</Action>
+		<Action sr="act3" ve="7">
+			<code>38</code>
+		</Action>
+		<Action sr="act4" ve="7">
+			<code>37</code>
+			<ConditionList sr="if">
+				<Condition sr="c0" ve="3">
+					<lhs>%nsplay</lhs>
+					<op>0</op>
+					<rhs>2</rhs>
+				</Condition>
+			</ConditionList>
+		</Action>
+		<Action sr="act5" ve="7">
+			<code>171</code>
+			<Int sr="arg0" val="980" />
+			<Int sr="arg1" val="220" />
+			<Int sr="arg2" val="40" />
+			<Int sr="arg3" val="3" />
+			<Str sr="arg4" ve="3" />
+		</Action>
+		<Action sr="act6" ve="7">
+			<code>38</code>
+		</Action>
+		<Action sr="act7" ve="7">
+			<code>37</code>
+			<ConditionList sr="if">
+				<Condition sr="c0" ve="3">
+					<lhs>%nsplay</lhs>
+					<op>0</op>
+					<rhs>3</rhs>
+				</Condition>
+			</ConditionList>
+		</Action>
+		<Action sr="act8" ve="7">
+			<code>445</code>
+			<Str sr="arg0" ve="3">%nsfile</Str>
+			<Int sr="arg1" val="0" />
+			<Int sr="arg2" val="0" />
+			<Int sr="arg3" val="3" />
+			<Int sr="arg4" val="1" />
+		</Action>
+		<Action sr="act9" ve="7">
+			<code>38</code>
+		</Action>
+	</Task>
+	<Task sr="task412">
+		<cdate>1767225600000</cdate>
+		<edate>1767225600000</edate>
+		<id>412</id>
+		<nme>ntfy Morning Beep</nme>
+		<pri>6</pri>
+		<Action sr="act0" ve="7">
+			<code>129</code>
+			<Str sr="arg0" ve="3">var nsplay = (function() {
+  var now = new Date(), due = Number(global("NsDue"));
+  if (now.getHours() !== 8 || now.getMinutes() &lt; 10 || now.getMinutes() &gt; 19 ||
+      !due || now.getTime() &lt; due || now.getTime()-due &gt;= 600000) return "0";
+  setGlobal("NsDue", "0");
+  return "1";
+})();</Str>
+			<Str sr="arg1" ve="3" />
+			<Int sr="arg2" val="1" />
+			<Int sr="arg3" val="15" />
+		</Action>
+		<Action sr="act1" ve="7">
+			<code>37</code>
+			<ConditionList sr="if">
+				<Condition sr="c0" ve="3">
+					<lhs>%nsplay</lhs>
+					<op>0</op>
+					<rhs>1</rhs>
+				</Condition>
+			</ConditionList>
+		</Action>
+		<Action sr="act2" ve="7">
+			<code>171</code>
+			<Int sr="arg0" val="660" />
+			<Int sr="arg1" val="220" />
+			<Int sr="arg2" val="40" />
+			<Int sr="arg3" val="3" />
+			<Str sr="arg4" ve="3" />
+		</Action>
+		<Action sr="act3" ve="7">
+			<code>38</code>
+		</Action>
+		<Action sr="act4" ve="7">
+			<code>37</code>
+			<ConditionList sr="if">
+				<Condition sr="c0" ve="3">
+					<lhs>%nsplay</lhs>
+					<op>0</op>
+					<rhs>2</rhs>
+				</Condition>
+			</ConditionList>
+		</Action>
+		<Action sr="act5" ve="7">
+			<code>171</code>
+			<Int sr="arg0" val="980" />
+			<Int sr="arg1" val="220" />
+			<Int sr="arg2" val="40" />
+			<Int sr="arg3" val="3" />
+			<Str sr="arg4" ve="3" />
+		</Action>
+		<Action sr="act6" ve="7">
+			<code>38</code>
+		</Action>
+		<Action sr="act7" ve="7">
+			<code>37</code>
+			<ConditionList sr="if">
+				<Condition sr="c0" ve="3">
+					<lhs>%nsplay</lhs>
+					<op>0</op>
+					<rhs>3</rhs>
+				</Condition>
+			</ConditionList>
+		</Action>
+		<Action sr="act8" ve="7">
+			<code>445</code>
+			<Str sr="arg0" ve="3">%nsfile</Str>
+			<Int sr="arg1" val="0" />
+			<Int sr="arg2" val="0" />
+			<Int sr="arg3" val="3" />
+			<Int sr="arg4" val="1" />
+		</Action>
+		<Action sr="act9" ve="7">
+			<code>38</code>
+		</Action>
+	</Task>
+	<Task sr="task413">
+		<cdate>1767225600000</cdate>
+		<edate>1767225600000</edate>
+		<id>413</id>
+		<nme>Manage ntfy Sounds</nme>
+		<pri>6</pri>
+		<Action sr="act0" ve="7">
+			<code>129</code>
+			<Str sr="arg0" ve="3">function routes() {
+  var text = global("NsRoutes");
+  if (!text || text === "%NsRoutes") return [];
+  var items = JSON.parse(text);
+  if (!Array.isArray(items) || items.length &gt; 16) throw Error("Invalid settings");
+  return items;
+}
+function server(s) {
+  var m = /^(https?:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?)(\/[A-Za-z0-9._~/-]*)?$/.exec(String(s));
+  if (!m || m[0] !== s || s.length &gt; 256 || /\/\.\.?(\/|$)/.test(s)) return "";
+  return m[1].toLowerCase() + (m[2] || "").replace(/\/+$/, "");
+}
+function validFile(s) {
+  return typeof s === "string" &amp;&amp; s.length &lt;= 384 &amp;&amp;
+    !/[\x00-\x1f%:\\]/.test(s) &amp;&amp; !/(^|\/)\.\.?(\/|$)/.test(s) &amp;&amp;
+    /\.(mp3|wav|ogg|m4a|flac|aac)$/i.test(s);
+}
+function sound(route) {
+  if (route.sound === "1" || route.sound === "2") return route.sound;
+  if (route.sound === "3" &amp;&amp; validFile(route.file)) {
+    setLocal("nsfile", route.file);
+    return "3";
+  }
+  return "0";
+}
+
+var nsmenu = ["0   Add a group"].concat(routes().map(function(r,i) {
+  return (i+1)+"   "+r.name+" ("+r.topics.length+")";
+})).join("\n");</Str>
+			<Str sr="arg1" ve="3" />
+			<Int sr="arg2" val="1" />
+			<Int sr="arg3" val="15" />
+		</Action>
+		<Action sr="act1" ve="7">
+			<code>360</code>
+			<Bundle sr="arg0">
+				<Vals sr="val">
+					<net.dinglisch.android.tasker.RELEVANT_VARIABLES>&lt;StringArray sr=""&gt;&lt;_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES0&gt;%input
+Input
+Selection&lt;/_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES0&gt;&lt;/StringArray&gt;</net.dinglisch.android.tasker.RELEVANT_VARIABLES>
+					<net.dinglisch.android.tasker.RELEVANT_VARIABLES-type>[Ljava.lang.String;</net.dinglisch.android.tasker.RELEVANT_VARIABLES-type>
+				</Vals>
+			</Bundle>
+			<Str sr="arg1" ve="3">Sound groups</Str>
+			<Str sr="arg2" ve="3">%nsmenu</Str>
+			<Str sr="arg3" ve="3">0</Str>
+			<Int sr="arg4" val="120" />
+			<Str sr="arg5" ve="3" />
+			<Int sr="arg6" val="0" />
+			<Int sr="arg7" val="0" />
+			<Str sr="arg8" ve="3" />
+		</Action>
+		<Action sr="act2" ve="7">
+			<code>129</code>
+			<Str sr="arg0" ve="3">function routes() {
+  var text = global("NsRoutes");
+  if (!text || text === "%NsRoutes") return [];
+  var items = JSON.parse(text);
+  if (!Array.isArray(items) || items.length &gt; 16) throw Error("Invalid settings");
+  return items;
+}
+function server(s) {
+  var m = /^(https?:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?)(\/[A-Za-z0-9._~/-]*)?$/.exec(String(s));
+  if (!m || m[0] !== s || s.length &gt; 256 || /\/\.\.?(\/|$)/.test(s)) return "";
+  return m[1].toLowerCase() + (m[2] || "").replace(/\/+$/, "");
+}
+function validFile(s) {
+  return typeof s === "string" &amp;&amp; s.length &lt;= 384 &amp;&amp;
+    !/[\x00-\x1f%:\\]/.test(s) &amp;&amp; !/(^|\/)\.\.?(\/|$)/.test(s) &amp;&amp;
+    /\.(mp3|wav|ogg|m4a|flac|aac)$/i.test(s);
+}
+function sound(route) {
+  if (route.sound === "1" || route.sound === "2") return route.sound;
+  if (route.sound === "3" &amp;&amp; validFile(route.file)) {
+    setLocal("nsfile", route.file);
+    return "3";
+  }
+  return "0";
+}
+
+var nsok = "0", nsbase = "https://ntfy.sh", nsname = "Alerts", nslist = " ", nsquiet = "2", nsmode = "1";
+var nsidx = String(input).trim(), nsold = routes()[Number(nsidx)-1];
+if (nsidx === "0" &amp;&amp; routes().length &lt; 16) nsok = "1";
+if (/^[1-9][0-9]?$/.test(nsidx) &amp;&amp; nsold) {
+  nsok="1"; nsbase=nsold.base; nsname=nsold.name; nslist=nsold.topics.join(",");
+  nsquiet=nsold.quiet; nsmode=nsold.sound;
+}</Str>
+			<Str sr="arg1" ve="3" />
+			<Int sr="arg2" val="1" />
+			<Int sr="arg3" val="15" />
+		</Action>
+		<Action sr="act3" ve="7">
+			<code>37</code>
+			<ConditionList sr="if">
+				<Condition sr="c0" ve="3">
+					<lhs>%nsok</lhs>
+					<op>0</op>
+					<rhs>0</rhs>
+				</Condition>
+			</ConditionList>
+		</Action>
+		<Action sr="act4" ve="7">
+			<code>129</code>
+			<Str sr="arg0" ve="3">flash("Choose a listed number. Maximum 16 groups.");</Str>
+			<Str sr="arg1" ve="3" />
+			<Int sr="arg2" val="1" />
+			<Int sr="arg3" val="15" />
+		</Action>
+		<Action sr="act5" ve="7">
+			<code>137</code>
+			<Int sr="arg0" val="0" />
+			<Str sr="arg1" ve="3" />
+		</Action>
+		<Action sr="act6" ve="7">
+			<code>38</code>
+		</Action>
+		<Action sr="act7" ve="7">
+			<code>360</code>
+			<Bundle sr="arg0">
+				<Vals sr="val">
+					<net.dinglisch.android.tasker.RELEVANT_VARIABLES>&lt;StringArray sr=""&gt;&lt;_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES0&gt;%input
+Input
+Selection&lt;/_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES0&gt;&lt;/StringArray&gt;</net.dinglisch.android.tasker.RELEVANT_VARIABLES>
+					<net.dinglisch.android.tasker.RELEVANT_VARIABLES-type>[Ljava.lang.String;</net.dinglisch.android.tasker.RELEVANT_VARIABLES-type>
+				</Vals>
+			</Bundle>
+			<Str sr="arg1" ve="3">Sound</Str>
+			<Str sr="arg2" ve="3">1 Soft • 2 Bright • 3 Pick a file • 4 Enter a file path • 6 Remove this group</Str>
+			<Str sr="arg3" ve="3">%nsmode</Str>
+			<Int sr="arg4" val="120" />
+			<Str sr="arg5" ve="3" />
+			<Int sr="arg6" val="0" />
+			<Int sr="arg7" val="0" />
+			<Str sr="arg8" ve="3" />
+		</Action>
+		<Action sr="act8" ve="7">
+			<code>547</code>
+			<Str sr="arg0" ve="3">%nsmode</Str>
+			<Str sr="arg1" ve="3">%input</Str>
+			<Int sr="arg2" val="0" />
+			<Int sr="arg3" val="0" />
+			<Int sr="arg4" val="0" />
+			<Int sr="arg5" val="3" />
+			<Int sr="arg6" val="0" />
+		</Action>
+		<Action sr="act9" ve="7">
+			<code>37</code>
+			<ConditionList sr="if">
+				<Condition sr="c0" ve="3">
+					<lhs>%nsmode</lhs>
+					<op>0</op>
+					<rhs>6</rhs>
+				</Condition>
+			</ConditionList>
+		</Action>
+		<Action sr="act10" ve="7">
+			<code>37</code>
+			<ConditionList sr="if">
+				<Condition sr="c0" ve="3">
+					<lhs>%nsidx</lhs>
+					<op>0</op>
+					<rhs>0</rhs>
+				</Condition>
+			</ConditionList>
+		</Action>
+		<Action sr="act11" ve="7">
+			<code>137</code>
+			<Int sr="arg0" val="0" />
+			<Str sr="arg1" ve="3" />
+		</Action>
+		<Action sr="act12" ve="7">
+			<code>38</code>
+		</Action>
+		<Action sr="act13" ve="7">
+			<code>43</code>
+		</Action>
+		<Action sr="act14" ve="7">
+			<code>360</code>
+			<Bundle sr="arg0">
+				<Vals sr="val">
+					<net.dinglisch.android.tasker.RELEVANT_VARIABLES>&lt;StringArray sr=""&gt;&lt;_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES0&gt;%input
+Input
+Selection&lt;/_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES0&gt;&lt;/StringArray&gt;</net.dinglisch.android.tasker.RELEVANT_VARIABLES>
+					<net.dinglisch.android.tasker.RELEVANT_VARIABLES-type>[Ljava.lang.String;</net.dinglisch.android.tasker.RELEVANT_VARIABLES-type>
+				</Vals>
+			</Bundle>
+			<Str sr="arg1" ve="3">Group name</Str>
+			<Str sr="arg2" ve="3">Use a short, unique label.</Str>
+			<Str sr="arg3" ve="3">%nsname</Str>
+			<Int sr="arg4" val="120" />
+			<Str sr="arg5" ve="3" />
+			<Int sr="arg6" val="0" />
+			<Int sr="arg7" val="0" />
+			<Str sr="arg8" ve="3" />
+		</Action>
+		<Action sr="act15" ve="7">
+			<code>547</code>
+			<Str sr="arg0" ve="3">%nsname</Str>
+			<Str sr="arg1" ve="3">%input</Str>
+			<Int sr="arg2" val="0" />
+			<Int sr="arg3" val="0" />
+			<Int sr="arg4" val="0" />
+			<Int sr="arg5" val="3" />
+			<Int sr="arg6" val="0" />
+		</Action>
+		<Action sr="act16" ve="7">
+			<code>360</code>
+			<Bundle sr="arg0">
+				<Vals sr="val">
+					<net.dinglisch.android.tasker.RELEVANT_VARIABLES>&lt;StringArray sr=""&gt;&lt;_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES0&gt;%input
+Input
+Selection&lt;/_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES0&gt;&lt;/StringArray&gt;</net.dinglisch.android.tasker.RELEVANT_VARIABLES>
+					<net.dinglisch.android.tasker.RELEVANT_VARIABLES-type>[Ljava.lang.String;</net.dinglisch.android.tasker.RELEVANT_VARIABLES-type>
+				</Vals>
+			</Bundle>
+			<Str sr="arg1" ve="3">Server</Str>
+			<Str sr="arg2" ve="3">Enter the base URL without a topic or credentials.</Str>
+			<Str sr="arg3" ve="3">%nsbase</Str>
+			<Int sr="arg4" val="120" />
+			<Str sr="arg5" ve="3" />
+			<Int sr="arg6" val="0" />
+			<Int sr="arg7" val="0" />
+			<Str sr="arg8" ve="3" />
+		</Action>
+		<Action sr="act17" ve="7">
+			<code>547</code>
+			<Str sr="arg0" ve="3">%nsbase</Str>
+			<Str sr="arg1" ve="3">%input</Str>
+			<Int sr="arg2" val="0" />
+			<Int sr="arg3" val="0" />
+			<Int sr="arg4" val="0" />
+			<Int sr="arg5" val="3" />
+			<Int sr="arg6" val="0" />
+		</Action>
+		<Action sr="act18" ve="7">
+			<code>360</code>
+			<Bundle sr="arg0">
+				<Vals sr="val">
+					<net.dinglisch.android.tasker.RELEVANT_VARIABLES>&lt;StringArray sr=""&gt;&lt;_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES0&gt;%input
+Input
+Selection&lt;/_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES0&gt;&lt;/StringArray&gt;</net.dinglisch.android.tasker.RELEVANT_VARIABLES>
+					<net.dinglisch.android.tasker.RELEVANT_VARIABLES-type>[Ljava.lang.String;</net.dinglisch.android.tasker.RELEVANT_VARIABLES-type>
+				</Vals>
+			</Bundle>
+			<Str sr="arg1" ve="3">Topics</Str>
+			<Str sr="arg2" ve="3">One or more exact names, separated by commas.</Str>
+			<Str sr="arg3" ve="3">%nslist</Str>
+			<Int sr="arg4" val="120" />
+			<Str sr="arg5" ve="3" />
+			<Int sr="arg6" val="0" />
+			<Int sr="arg7" val="0" />
+			<Str sr="arg8" ve="3" />
+		</Action>
+		<Action sr="act19" ve="7">
+			<code>547</code>
+			<Str sr="arg0" ve="3">%nslist</Str>
+			<Str sr="arg1" ve="3">%input</Str>
+			<Int sr="arg2" val="0" />
+			<Int sr="arg3" val="0" />
+			<Int sr="arg4" val="0" />
+			<Int sr="arg5" val="3" />
+			<Int sr="arg6" val="0" />
+		</Action>
+		<Action sr="act20" ve="7">
+			<code>360</code>
+			<Bundle sr="arg0">
+				<Vals sr="val">
+					<net.dinglisch.android.tasker.RELEVANT_VARIABLES>&lt;StringArray sr=""&gt;&lt;_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES0&gt;%input
+Input
+Selection&lt;/_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES0&gt;&lt;/StringArray&gt;</net.dinglisch.android.tasker.RELEVANT_VARIABLES>
+					<net.dinglisch.android.tasker.RELEVANT_VARIABLES-type>[Ljava.lang.String;</net.dinglisch.android.tasker.RELEVANT_VARIABLES-type>
+				</Vals>
+			</Bundle>
+			<Str sr="arg1" ve="3">When to play</Str>
+			<Str sr="arg2" ve="3">1 Any time • 2 Quiet from 22:00 to 08:10 • 3 Quiet with one morning beep. Preview plays now.</Str>
+			<Str sr="arg3" ve="3">%nsquiet</Str>
+			<Int sr="arg4" val="120" />
+			<Str sr="arg5" ve="3" />
+			<Int sr="arg6" val="0" />
+			<Int sr="arg7" val="0" />
+			<Str sr="arg8" ve="3" />
+		</Action>
+		<Action sr="act21" ve="7">
+			<code>547</code>
+			<Str sr="arg0" ve="3">%nsquiet</Str>
+			<Str sr="arg1" ve="3">%input</Str>
+			<Int sr="arg2" val="0" />
+			<Int sr="arg3" val="0" />
+			<Int sr="arg4" val="0" />
+			<Int sr="arg5" val="3" />
+			<Int sr="arg6" val="0" />
+		</Action>
+		<Action sr="act22" ve="7">
+			<code>37</code>
+			<ConditionList sr="if">
+				<Condition sr="c0" ve="3">
+					<lhs>%nsmode</lhs>
+					<op>0</op>
+					<rhs>3</rhs>
+				</Condition>
+			</ConditionList>
+		</Action>
+		<Action sr="act23" ve="7">
+			<code>390</code>
+			<Bundle sr="arg0">
+				<Vals sr="val">
+					<net.dinglisch.android.tasker.RELEVANT_VARIABLES>&lt;StringArray sr=""&gt;&lt;_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES0&gt;%input
+Input
+Selection&lt;/_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES0&gt;&lt;/StringArray&gt;</net.dinglisch.android.tasker.RELEVANT_VARIABLES>
+					<net.dinglisch.android.tasker.RELEVANT_VARIABLES-type>[Ljava.lang.String;</net.dinglisch.android.tasker.RELEVANT_VARIABLES-type>
+				</Vals>
+			</Bundle>
+			<Str sr="arg1" ve="3">File</Str>
+			<Str sr="arg2" ve="3">Choose a short sound</Str>
+			<Str sr="arg3" ve="3" />
+			<Str sr="arg4" ve="3" />
+			<Int sr="arg5" val="120" />
+		</Action>
+		<Action sr="act24" ve="7">
+			<code>547</code>
+			<Str sr="arg0" ve="3">%nsfile</Str>
+			<Str sr="arg1" ve="3">%input</Str>
+			<Int sr="arg2" val="0" />
+			<Int sr="arg3" val="0" />
+			<Int sr="arg4" val="0" />
+			<Int sr="arg5" val="3" />
+			<Int sr="arg6" val="0" />
+		</Action>
+		<Action sr="act25" ve="7">
+			<code>38</code>
+		</Action>
+		<Action sr="act26" ve="7">
+			<code>37</code>
+			<ConditionList sr="if">
+				<Condition sr="c0" ve="3">
+					<lhs>%nsmode</lhs>
+					<op>0</op>
+					<rhs>4</rhs>
+				</Condition>
+			</ConditionList>
+		</Action>
+		<Action sr="act27" ve="7">
+			<code>360</code>
+			<Bundle sr="arg0">
+				<Vals sr="val">
+					<net.dinglisch.android.tasker.RELEVANT_VARIABLES>&lt;StringArray sr=""&gt;&lt;_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES0&gt;%input
+Input
+Selection&lt;/_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES0&gt;&lt;/StringArray&gt;</net.dinglisch.android.tasker.RELEVANT_VARIABLES>
+					<net.dinglisch.android.tasker.RELEVANT_VARIABLES-type>[Ljava.lang.String;</net.dinglisch.android.tasker.RELEVANT_VARIABLES-type>
+				</Vals>
+			</Bundle>
+			<Str sr="arg1" ve="3">Local audio</Str>
+			<Str sr="arg2" ve="3">Enter the path to a short sound file.</Str>
+			<Str sr="arg3" ve="3" />
+			<Int sr="arg4" val="120" />
+			<Str sr="arg5" ve="3" />
+			<Int sr="arg6" val="0" />
+			<Int sr="arg7" val="0" />
+			<Str sr="arg8" ve="3" />
+		</Action>
+		<Action sr="act28" ve="7">
+			<code>547</code>
+			<Str sr="arg0" ve="3">%nsfile</Str>
+			<Str sr="arg1" ve="3">%input</Str>
+			<Int sr="arg2" val="0" />
+			<Int sr="arg3" val="0" />
+			<Int sr="arg4" val="0" />
+			<Int sr="arg5" val="3" />
+			<Int sr="arg6" val="0" />
+		</Action>
+		<Action sr="act29" ve="7">
+			<code>38</code>
+		</Action>
+		<Action sr="act30" ve="7">
+			<code>38</code>
+		</Action>
+		<Action sr="act31" ve="7">
+			<code>129</code>
+			<Str sr="arg0" ve="3">function routes() {
+  var text = global("NsRoutes");
+  if (!text || text === "%NsRoutes") return [];
+  var items = JSON.parse(text);
+  if (!Array.isArray(items) || items.length &gt; 16) throw Error("Invalid settings");
+  return items;
+}
+function server(s) {
+  var m = /^(https?:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?)(\/[A-Za-z0-9._~/-]*)?$/.exec(String(s));
+  if (!m || m[0] !== s || s.length &gt; 256 || /\/\.\.?(\/|$)/.test(s)) return "";
+  return m[1].toLowerCase() + (m[2] || "").replace(/\/+$/, "");
+}
+function validFile(s) {
+  return typeof s === "string" &amp;&amp; s.length &lt;= 384 &amp;&amp;
+    !/[\x00-\x1f%:\\]/.test(s) &amp;&amp; !/(^|\/)\.\.?(\/|$)/.test(s) &amp;&amp;
+    /\.(mp3|wav|ogg|m4a|flac|aac)$/i.test(s);
+}
+function sound(route) {
+  if (route.sound === "1" || route.sound === "2") return route.sound;
+  if (route.sound === "3" &amp;&amp; validFile(route.file)) {
+    setLocal("nsfile", route.file);
+    return "3";
+  }
+  return "0";
+}
+
+var nsplay = "0", nsok = "0", nssummary = "", nschange = "";
+(function() {
+  var items = routes(), idx = Number(nsidx)-1;
+  if (String(nsmode) === "6" &amp;&amp; items[idx]) {
+    nssummary = "Remove "+items[idx].name+"?";
+    items.splice(idx,1);
+  } else {
+    var entry = {name:String(nsname).trim(), base:server(String(nsbase).trim()),
+      topics:String(nslist).split(",").map(function(s){ return s.trim(); }),
+      quiet:String(nsquiet), sound:String(nsmode), file:""};
+    if (!/^[a-zA-Z0-9 _.-]{1,32}$/.test(entry.name) || !entry.base ||
+        !/^[123]$/.test(entry.quiet) || !/^[1234]$/.test(entry.sound) ||
+        entry.topics.length &gt; 16 || entry.topics.some(function(t,i) {
+          return !/^[a-zA-Z0-9_-]{1,64}$/.test(t) || entry.topics.indexOf(t)!==i;
+        })) return;
+    if (items.some(function(r,i) {
+      return i!==idx &amp;&amp; (r.name===entry.name || (r.base===entry.base &amp;&amp;
+        entry.topics.some(function(t){return r.topics.indexOf(t)&gt;=0;})));
+    })) return;
+    if (entry.sound==="3" || entry.sound==="4") {
+      if (typeof nsfile==="undefined" || !validFile(String(nsfile))) return;
+      entry.sound="3"; entry.file=String(nsfile);
+    }
+    if (idx&lt;0) items.push(entry); else items[idx]=entry;
+    nsplay=sound(entry);
+    nssummary=entry.name+" · "+entry.topics.length+" topic(s) · "+
+      ["","any time","quiet nights","morning reminder"][Number(entry.quiet)];
+  }
+  nschange=JSON.stringify(items);
+  nsok="1";
+})();</Str>
+			<Str sr="arg1" ve="3" />
+			<Int sr="arg2" val="1" />
+			<Int sr="arg3" val="15" />
+		</Action>
+		<Action sr="act32" ve="7">
+			<code>37</code>
+			<ConditionList sr="if">
+				<Condition sr="c0" ve="3">
+					<lhs>%nsok</lhs>
+					<op>0</op>
+					<rhs>0</rhs>
+				</Condition>
+			</ConditionList>
+		</Action>
+		<Action sr="act33" ve="7">
+			<code>129</code>
+			<Str sr="arg0" ve="3">flash("Check the name, server, topics and sound. Each server and topic can belong to one group.");</Str>
+			<Str sr="arg1" ve="3" />
+			<Int sr="arg2" val="1" />
+			<Int sr="arg3" val="15" />
+		</Action>
+		<Action sr="act34" ve="7">
+			<code>137</code>
+			<Int sr="arg0" val="0" />
+			<Str sr="arg1" ve="3" />
+		</Action>
+		<Action sr="act35" ve="7">
+			<code>38</code>
+		</Action>
+		<Action sr="act36" ve="7">
+			<code>37</code>
+			<ConditionList sr="if">
+				<Condition sr="c0" ve="3">
+					<lhs>%nsplay</lhs>
+					<op>0</op>
+					<rhs>1</rhs>
+				</Condition>
+			</ConditionList>
+		</Action>
+		<Action sr="act37" ve="7">
+			<code>171</code>
+			<Int sr="arg0" val="660" />
+			<Int sr="arg1" val="220" />
+			<Int sr="arg2" val="40" />
+			<Int sr="arg3" val="3" />
+			<Str sr="arg4" ve="3" />
+		</Action>
+		<Action sr="act38" ve="7">
+			<code>38</code>
+		</Action>
+		<Action sr="act39" ve="7">
+			<code>37</code>
+			<ConditionList sr="if">
+				<Condition sr="c0" ve="3">
+					<lhs>%nsplay</lhs>
+					<op>0</op>
+					<rhs>2</rhs>
+				</Condition>
+			</ConditionList>
+		</Action>
+		<Action sr="act40" ve="7">
+			<code>171</code>
+			<Int sr="arg0" val="980" />
+			<Int sr="arg1" val="220" />
+			<Int sr="arg2" val="40" />
+			<Int sr="arg3" val="3" />
+			<Str sr="arg4" ve="3" />
+		</Action>
+		<Action sr="act41" ve="7">
+			<code>38</code>
+		</Action>
+		<Action sr="act42" ve="7">
+			<code>37</code>
+			<ConditionList sr="if">
+				<Condition sr="c0" ve="3">
+					<lhs>%nsplay</lhs>
+					<op>0</op>
+					<rhs>3</rhs>
+				</Condition>
+			</ConditionList>
+		</Action>
+		<Action sr="act43" ve="7">
+			<code>445</code>
+			<Str sr="arg0" ve="3">%nsfile</Str>
+			<Int sr="arg1" val="0" />
+			<Int sr="arg2" val="0" />
+			<Int sr="arg3" val="3" />
+			<Int sr="arg4" val="1" />
+		</Action>
+		<Action sr="act44" ve="7">
+			<code>38</code>
+		</Action>
+		<Action sr="act45" ve="7">
+			<code>360</code>
+			<Bundle sr="arg0">
+				<Vals sr="val">
+					<net.dinglisch.android.tasker.RELEVANT_VARIABLES>&lt;StringArray sr=""&gt;&lt;_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES0&gt;%input
+Input
+Selection&lt;/_array_net.dinglisch.android.tasker.RELEVANT_VARIABLES0&gt;&lt;/StringArray&gt;</net.dinglisch.android.tasker.RELEVANT_VARIABLES>
+					<net.dinglisch.android.tasker.RELEVANT_VARIABLES-type>[Ljava.lang.String;</net.dinglisch.android.tasker.RELEVANT_VARIABLES-type>
+				</Vals>
+			</Bundle>
+			<Str sr="arg1" ve="3">Confirm changes</Str>
+			<Str sr="arg2" ve="3">%nssummary
+Type SAVE to confirm. Saving clears pending reminders.</Str>
+			<Str sr="arg3" ve="3" />
+			<Int sr="arg4" val="120" />
+			<Str sr="arg5" ve="3" />
+			<Int sr="arg6" val="0" />
+			<Int sr="arg7" val="0" />
+			<Str sr="arg8" ve="3" />
+		</Action>
+		<Action sr="act46" ve="7">
+			<code>129</code>
+			<Str sr="arg0" ve="3">if (String(input).trim() === "SAVE" &amp;&amp; String(nsok) === "1") {
+  setGlobal("NsRoutes",nschange);
+  setGlobal("NsRecent","{}");
+  setGlobal("NsDue","0");
+  flash("Sound groups saved");
+} else flash("No changes saved");</Str>
+			<Str sr="arg1" ve="3" />
+			<Int sr="arg2" val="1" />
+			<Int sr="arg3" val="15" />
+		</Action>
+	</Task>
+</TaskerData>

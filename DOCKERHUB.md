@@ -1,5 +1,7 @@
 # DiskBeacon
 
+<img src="https://img.shields.io/docker/pulls/nicxx2/diskbeacon" alt="Docker pulls"> <img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache 2.0 licence"> <img src="https://img.shields.io/github/stars/Nicxx2/diskbeacon" alt="GitHub stars">
+
 **Where did my free space go?** DiskBeacon tracks the drives on your Linux server. Check a reading, see which shared folders grew and get a warning before a drive fills up.
 
 ![Storage dashboard with 84 GB free on Data NVMe and a graph of available space](https://raw.githubusercontent.com/Nicxx2/diskbeacon/v0.3.0/docs/screenshots/overview.png)
@@ -13,6 +15,8 @@
 | Alerts | Choose limits and ntfy topics for each drive. |
 
 ## Portainer
+
+> **Candidate source 0.4.0-rc.1** · The stack below installs the verified stable release.
 
 > **Release 0.3.0** · Fresh installations only.
 
@@ -180,3 +184,10 @@ docker pull nicxx2/diskbeacon:0.3.0
 </details>
 
 [Setup and troubleshooting](https://github.com/Nicxx2/diskbeacon/blob/v0.3.0/docs/GUIDE.md) · [Download protection](https://github.com/Nicxx2/diskbeacon/blob/v0.3.0/docs/PROTECTION.md) · [Changelog](https://github.com/Nicxx2/diskbeacon/blob/v0.3.0/CHANGELOG.md)
+
+<details>
+<summary>Optional Android sounds for ntfy · Candidate source only</summary>
+
+Group topics by sound, set quiet hours and choose a morning reminder. The experimental Tasker project runs on your phone. In this source package, read `docs/TASKER.md` before importing `extras/ntfy_Sound_Manager.prj.xml`. Test with a spare subscription first.
+
+</details>

@@ -224,8 +224,8 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			body, e = io.ReadAll(http.MaxBytesReader(w, r.Body, 1500000))
 		} else {
 			limit := int64(8192)
-			if path == "/api/settings/connection" {
-				// A maximum-length token and 64 monitored drive IDs.
+			if path == "/api/settings/connection" || path == "/api/settings/warnings" {
+				// Allow up to 64 drive IDs and their individual rule revisions.
 				limit = 16 << 10
 			}
 			body, e = io.ReadAll(http.MaxBytesReader(w, r.Body, limit))

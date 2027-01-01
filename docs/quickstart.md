@@ -107,7 +107,7 @@ volumes:
 <details>
 <summary>No Browse button or expired code?</summary>
 
-**No Browse button?** Open **diskbeacon → Console → Use custom command** in Portainer. Set **User** to `65532:65532`, run `/diskbeacon -pair-code` and paste the result into **Setup code**. Keep it private.
+**No Browse button?** Open **diskbeacon → Console → Use custom command** in Portainer. Set **User** to `65532:65532`, run `/diskbeacon -pair-code-wait` and paste the first line into **Setup code**. Press Enter to close the console. Keep it private.
 
 **Code expired?** The code lasts 15 minutes from startup. If setup was interrupted, try signing in first. Restart just the unclaimed **diskbeacon** container and get a new code.
 
@@ -121,7 +121,7 @@ Warnings and folder scans start off. Open **Low-space warnings** to switch on al
 
 - **Overview** shows the current reading. Expand **Recent activity** for earlier events. New mounts under shared folders are checked about every 10 minutes. Use **Refresh** under **Other storage** to check sooner.
 - **What’s using space?** Select **Allow scans**, then start a scan or use **Choose folders**. The gauge measures the whole drive. System scans cover shared folders only. Network storage supports capacity checks.
-- **Rules** shows how many GB each percentage represents. Scan protection stays on even with warnings off. If low space pauses a scan, choose **Review limits**.
+- **Rules** shows how many GB each percentage represents. Choose **Apply to other drives** to reuse the limits. Timing and the warning switch stay separate unless selected. Scan protection stays on even with warnings off. If low space pauses a scan, choose **Review limits**.
 - **Connections** is optional. For phone alerts, subscribe in ntfy, then test and save a topic for your chosen drives and events. qBittorrent and SABnzbd start in monitor-only mode.
 
 <details>
@@ -129,9 +129,9 @@ Warnings and folder scans start off. Open **Low-space warnings** to switch on al
 
 Inside an existing share, use **Choose folders**. A folder outside those shares needs read-only access on the reader. Never share the host root.
 
-With scans allowed on a healthy system drive, open **Include more folders → Manage shared folders**. Edit the list and choose **Review changes**. If your stack matches the standard settings, confirm **Use full YAML** and select **Copy full YAML**. For a custom or local build, keep your settings and edit only **reader → volumes**.
+With scans allowed on a healthy system drive, open **Manage drives → Server shared folders → Manage shared folders**. You can also start from a drive card. Edit the list and choose **Review changes**. If your stack matches the standard settings, confirm **Use full YAML** and select **Copy full YAML**. For a custom or local build, keep your settings and edit only **reader → volumes**.
 
-Back up the stopped installation and update the **same stack** in Portainer. DiskBeacon remembers verified shares after the update. Closing the editor discards drafts. [Check requirements and rollback steps](GUIDE.md#manage-shared-folders).
+If copying fails, choose **Download YAML** for a full stack, or copy the selected text manually. Back up the stopped installation and update the **same stack** in Portainer. DiskBeacon remembers verified shares after the update. Closing the editor discards drafts. [Check requirements and rollback steps](GUIDE.md#manage-shared-folders).
 
 </details>
 
@@ -171,6 +171,13 @@ docker compose exec diskbeacon /diskbeacon -pair-code
 Open [DiskBeacon on the server](http://127.0.0.1:18787) and paste the one-time code. See the [installation guide](GUIDE.md) for SSH, persistent state, manual mappings and native Linux.
 
 <!-- pinned manual downloads -->
+
+</details>
+
+<details>
+<summary>Optional Android sounds for ntfy</summary>
+
+Give several topics the same sound or choose a different sound for each group. Quiet hours and a single morning reminder are optional. [Tasker project and setup instructions](TASKER.md) · Experimental, requires Android testing.
 
 </details>
 

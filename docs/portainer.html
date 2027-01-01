@@ -134,7 +134,12 @@ function render(verifier){
 }
 async function copy(field,details,feedback){
   try{
-    await navigator.clipboard.writeText(get(field).value);
+    if(navigator.clipboard?.writeText) await navigator.clipboard.writeText(get(field).value);
+    else {
+      get(details).open=true;
+      get(field).focus();get(field).select();
+      if(field!=="stack" || !document.execCommand?.("copy"))throw Error();
+    }
     get(feedback).textContent=field==="key"?"Code copied. Paste it into the setup form.":"Stack copied. Paste it into a new Portainer stack.";
   }catch{
     get(details).open=true;

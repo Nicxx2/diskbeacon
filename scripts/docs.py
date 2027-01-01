@@ -18,6 +18,13 @@ ROOT = Path(__file__).resolve().parents[1]
 LIMITS = {"dockerhub-short.txt": 100, "DOCKERHUB.md": 25_000}
 
 
+BADGES = (
+    "https://img.shields.io/docker/pulls/nicxx2/diskbeacon",
+    "https://img.shields.io/badge/license-Apache--2.0-blue",
+    "https://img.shields.io/github/stars/Nicxx2/diskbeacon",
+)
+
+
 def check_lengths(files):
     for name, limit in LIMITS.items():
         raw = files[name]
@@ -140,6 +147,11 @@ def install_files(root, version):
     m = re.search(r"^const template=(.*);$", html, re.M)
     if not m or json.loads(m[1]) != raw or raw.count("    image: diskbeacon:local\n") != 2 or raw.count("    pull_policy: never\n") != 2:
         raise ValueError("Check both local Portainer images against the offline builder")
+    if release.rank(version) <= release.rank("0.3.0"):
+        html = (root/"tests/fixtures/portainer-0.3.0.html").read_text()
+        m = re.search(r"^const template=(.*);$", html, re.M)
+        if not m or json.loads(m[1]) != raw:
+            raise ValueError("Check archived Portainer images against the offline builder")
     source = raw.replace("development build", version).replace("diskbeacon:local", pin)
     source = source.replace("pull_policy: never", "pull_policy: missing")
     page = html[:m.start(1)] + json.dumps(source) + html[m.end(1):]
@@ -188,6 +200,8 @@ def quickstart(root, version=None):
     # against the same stack so editing the new guide cannot change a past pin.
     historical = version is not None and release.rank(version) <= release.rank("0.2.2")
     template = "tests/fixtures/quickstart-0.2.2.md" if historical else "docs/quickstart.md"
+    if version and not historical and release.rank(version) <= release.rank("0.3.0"):
+        template = "tests/fixtures/quickstart-0.3.0.md"
     page = (root/template).read_text()
     blocks = re.findall(r"^```yaml\n(.*?)^```$", page, re.M | re.S)
     if blocks != [local] or local.count("    image: diskbeacon:local\n") != 2 or local.count("    pull_policy: never\n") != 2:
@@ -249,6 +263,11 @@ def render(destination, version, repository, root=ROOT):
     folder = f"https://github.com/{repository}/raw/v{version}/docs/releases/{version}"
     files = install_files(root, version)
     body = re.sub(r"^> \*\*Local preview\*\*.*$", banner(version)+" · Fresh installations only.", body, flags=re.M)
+    if release.rank(version) >= release.rank("0.3.0-rc.1"):
+        badges = " ".join(f'<img src="{url}" alt="{text}">' for url, text in
+                          zip(BADGES, ("Docker pulls", "Apache 2.0 licence", "GitHub stars"), strict=True))
+        body = body.replace("# DiskBeacon\n", "# DiskBeacon\n\n"+badges+"\n", 1)
+    body = body.replace("](TASKER.md)", "]("+ref+"/docs/TASKER.md)")
     body = body.replace("](screenshots/", "]("+raw+"/docs/screenshots/")
     body = body.replace("](../CHANGELOG.md)", "]("+ref+"/CHANGELOG.md)")
     body = re.sub(r"\]\((GUIDE|PROTECTION)\.md", r"]("+ref+r"/docs/\1.md", body)
@@ -324,6 +343,22 @@ def discovery_template(guide):
     return example
 
 
+def candidate_note(body, candidate, version):
+    label = "Candidate source" if "-rc." in candidate else "Source"
+    notice = f"> **{label} {candidate}** · The stack below installs the verified stable release.\n\n"
+    body = body.replace(banner(version), notice+banner(version), 1)
+    if release.rank(candidate) >= release.rank("0.4.0-rc.1") > release.rank(version):
+        body += """
+<details>
+<summary>Optional Android sounds for ntfy · Candidate source only</summary>
+
+Group topics by sound, set quiet hours and choose a morning reminder. The experimental Tasker project runs on your phone. In this source package, read `docs/TASKER.md` before importing `extras/ntfy_Sound_Manager.prj.xml`. Test with a spare subscription first.
+
+</details>
+"""
+    return body
+
+
 def check(root=ROOT):
     candidate = release.check(root=root)
     quickstart(root)
@@ -347,9 +382,7 @@ def check(root=ROOT):
             for name in ("README.md", "DOCKERHUB.md"):
                 expected = (folder/name).read_text()
                 if version != candidate:
-                    label = "Candidate source" if "-rc." in candidate else "Source"
-                    notice = f"> **{label} {candidate}** · The stack below installs the verified stable release.\n\n"
-                    expected = expected.replace(banner(version), notice+banner(version), 1)
+                    expected = candidate_note(expected, candidate, version)
                 if expected.encode() != (root/name).read_bytes():
                     raise ValueError("Public pages differ from the stable release render")
             if (folder/"compose.yaml").read_text() != yaml:
@@ -365,6 +398,10 @@ def check(root=ROOT):
     assets = re.findall(r'<img\b[^>]*\bsrc="([^"]+)"', readme)
     assets += re.findall(r"!\[[^\]]+\]\(([^)]+)\)", readme)
     prefix = f"https://raw.githubusercontent.com/{REPOSITORY}/v{version}/"
+    if release.rank(version) >= release.rank("0.3.0-rc.1"):
+        if tuple(assets[:len(BADGES)]) != BADGES:
+            raise ValueError("Check the exact public project badges")
+        assets = assets[len(BADGES):]
     if not all(name.startswith(prefix+"docs/screenshots/") for name in assets):
         raise ValueError("Pin screenshots to the public release")
     assets = [name.removeprefix(prefix) for name in assets]

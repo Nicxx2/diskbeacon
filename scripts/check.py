@@ -142,7 +142,7 @@ def check_go():
         "TestS23DiscoveryReconcile", "TestS24DiscoveryTableLimits", "TestS25DiscoveryPublication", "TestA41DiscoveryIsolation", "FuzzDiscovery",
         "TestS26DriveSelection", "TestS27DriveRequests", "TestS28DriveMismatch", "TestS29DriveCancellation",
         "TestS30DrivePersistence", "TestS31DriveRaces", "TestS33DriveBoundaries", "TestS34DriveReview",
-        "TestU30DriveWarnings", "TestU31WarningBoundaries", "TestU32WarningRace", "TestN10WarningRetries",
+        "TestPrivateConsoleBound", "TestMultiDriveRules", "TestConcurrentGroupEdits", "TestU30DriveWarnings", "TestU31WarningBoundaries", "TestU32WarningRace", "TestN10WarningRetries",
         "TestU33WarningNoOpAndExpiry", "TestN11ReturnWhileQuiet", "TestN12RetryAfterMute",
         "TestS40HostInventory", "TestS41HostReplacement", "TestS42HostReply", "TestS43HostSelection",
         "TestS56DriveGap", "TestS57DriveRenumber", "TestS58DriveMove", "TestS59DriveReplacement",
@@ -206,6 +206,9 @@ def check_go():
     required.update("TestA34PrivateCycle/" + case for case in (
         "unchanged", "dashboard", "untracked", "second", "external-at-preflight",
         "keep", "keep-write-failure", "gap", "clock", "restart", "lost", "revoked", "mode", "force",
+    ))
+    required.update("TestMultiDriveRules/" + case for case in (
+        "save", "switch", "timing", "stale", "duplicate", "missing", "small", "rollback", "cancel",
     ))
     check_go_suites(required)
     check_allocations()
@@ -274,7 +277,7 @@ def check_python():
     sys.path.insert(0, str(ROOT))
     tests = unittest.defaultTestLoader.discover(str(ROOT / "tests"))
     required = {
-        "test_limit_counts_utf8_bytes", "test_drift_or_ambiguous_yaml",
+        "test_sound_project_guide", "test_tasker_project", "test_tasker_routing", "test_limit_counts_utf8_bytes", "test_drift_or_ambiguous_yaml",
         "test_installation_copy_by_version", "test_chart_capture_refresh", "test_candidate_installation_drift",
         "test_release_discovery", "test_stable_discovery_copy", "test_portainer_profile", "test_portainer_quickstart", "test_one_paste", "test_quickstart_drift", "test_discovery_guide", "test_build_and_setup", "test_public_quick_start", "test_legacy_quick_start", "test_optimized_checks_refused", "test_reset_instructions",
         "test_unique_examples", "test_example_arithmetic", "test_private_paths_and_literals",

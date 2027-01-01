@@ -4,6 +4,15 @@
 
 A local Linux storage dashboard with optional alerts, download estimates and opt-in protection. [Pull the published Docker image](#using-a-published-docker-image) or run a local build.
 
+## Testing 0.4.0-rc.1
+
+Use a disposable installation with both services built from the same source. The [candidate stack](releases/0.4.0-rc.1/compose.yaml) needs the matching images. Verify image availability first. Keep an existing stack and all its named volumes intact. No database migration is required. Back up stopped state, keys and configuration before testing an upgrade. To roll back, restore the matching backup and both previous images together.
+
+- **Setup** · For an unclaimed installation without Browse, use the web container’s private console as `65532:65532`. Run `/diskbeacon -pair-code-wait` as one command. Copy the first line before the window closes. Enter ends the session early. Reopening it never extends the 15-minute setup window. Logs contain instructions only.
+- **Folders** · Look under **Manage drives → Server shared folders** or a healthy monitored drive. The editor verifies the system drive’s existing extra shares only. With no verified grant, use local reader entries with your current stack. Config folders can contain credentials. Keep them private and share a separate data folder. For a confirmed standard stack use **Download YAML** if the browser blocks copying. Review the downloaded file and remove it after use.
+- **Rules** · Start with the drive you want to copy from. Expand **Apply to other drives** and select some or all available drives. Check the count. Limits apply once to the whole selection. Timing and the warning switch copy only when requested. With hidden limits, explicitly choose to copy the switch alone. An invalid limit or stale drive blocks the entire save. Check the dashboard before retrying an interrupted save.
+- **Connections** · Use the eye to view a newly typed topic. Saved topics and access tokens stay private. [Optional Android sounds](TASKER.md) run on the phone and require no server changes.
+
 ## DiskBeacon 0.3.0
 
 **New installation?** Check [Docker Hub](https://hub.docker.com/r/nicxx2/diskbeacon/tags) for `nicxx2/diskbeacon:0.3.0` on your platform. On a trusted Linux LAN, copy the [0.3.0 Portainer YAML](releases/0.3.0/compose.yaml) and follow [one-paste setup](#one-paste-setup). This stack opens port 18787 and shares `/mnt`, `/media` and `/srv` read-only with the isolated reader.

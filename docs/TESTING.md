@@ -706,3 +706,7 @@ P4c must feed **all** examples to the production Go planner, converting inputs t
 Suggested targets for an initial Linux measurement with four local volumes, 30-second checks, no open browser, no scans and no clients are under 1% of one CPU core on average and under 64 MiB RSS after warm-up. These are engineering targets, not measured claims. Report hardware, OS, architecture, tool versions, sample count, elapsed time, RSS, CPU, filesystem calls and bytes written. Measure at least 15 minutes after warm-up for a baseline. Use short deterministic CI tests to guard the hot path and a longer run for release candidates.
 
 Compare the same workload before and after performance-sensitive changes. Investigate sustained regressions and explain accepted tradeoffs. Check normal, degraded, active-scanning and busy-queue modes separately. Distinguish an emulated run from native hardware. A cross-compile only proves the binary builds.
+
+## 0.4.0 additional regressions
+
+Repeat the existing baseline at each boundary. Exercise a closed console, a rotated code and an expired claim. Try the folder manager from two drives, invalid input, lost access and denied clipboard access. Test mixed rules, stale revisions, failure in the last write and a disappearing target. Test a new topic, a replacement and cancellation. Check keyboard navigation and narrow screens. Test the optional Android project with synthetic broadcasts and an empty installation only.
