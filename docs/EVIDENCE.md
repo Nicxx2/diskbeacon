@@ -2,6 +2,18 @@
 
 The original checkpoints used Linux AMD64 with Go 1.26.12, Python 3.12 and Chromium through Playwright 1.62.0. Client tests used isolated simulations or disposable real clients with synthetic data. Application details in [README](../README.md) and test IDs in [TESTING](TESTING.md).
 
+## 0.4.0 release
+
+The [release workflow](https://github.com/Nicxx2/diskbeacon/actions/runs/53161441121) passed for [v0.4.0](https://github.com/Nicxx2/diskbeacon/tree/v0.4.0) at `34f0b66ce0529cac3fb918832565c96588071365`. Separate runners verified public pulls for [Linux AMD64](https://github.com/Nicxx2/diskbeacon/actions/runs/53161441121/job/164666398700) and [Linux ARM64](https://github.com/Nicxx2/diskbeacon/actions/runs/53161441121/job/164666398658) before [promotion](https://github.com/Nicxx2/diskbeacon/actions/runs/53161441121/job/164666438939). On 2027-01-01, Docker Hub and the registry served the same verified index and platform manifests for `0.4.0` and `latest`. The [0.3.0](#030-release) digests and update time were unchanged.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Index | `ce8fe40d7763c77a7f36e4fc6a6f320b85384372bb338aefe7161de0a142ece4` |
+| Linux AMD64 | `4167149da924720f1dde173605a77c944d8053ee2ee1e268b4d25560938c4d43` |
+| Linux ARM64 | `34c5feb6b3b67c5406480995f477bb9a5ef7fb245f8e99f9bdff8d351fd71500` |
+
+All 21 file checksums passed. The seven installation files matched the release bundle. Both executables matched separate builds and the [CycloneDX inventory](releases/0.4.0/sbom.cdx.json). Runtime checks used native AMD64 and emulated ARM64. See the [Portainer stack](releases/0.4.0/compose.yaml) and [remaining qualification limits](#040-release-candidate).
+
 ## 0.4.0 release candidate
 
 [Source checks](https://github.com/Nicxx2/diskbeacon/actions/runs/53145467292) and the [candidate workflow](https://github.com/Nicxx2/diskbeacon/actions/runs/53147773423) passed for [the reviewed source](https://github.com/Nicxx2/diskbeacon/commit/a29b8ae53e20c2b919f972bc0a66224d4b4f1d96). All 21 checksums passed. Seven installation files and both executables matched independent local builds. The Docker Hub index and both public manifests matched the verified bundle.

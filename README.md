@@ -4,7 +4,7 @@
 
 **Where did my free space go?** DiskBeacon tracks the drives on your Linux server. Check a reading, see which shared folders grew and get a warning before a drive fills up.
 
-![Storage dashboard with 84 GB free on Data NVMe and a graph of available space](https://raw.githubusercontent.com/Nicxx2/diskbeacon/v0.3.0/docs/screenshots/overview.png)
+![Storage dashboard with 84 GB free on Data NVMe and a graph of available space](https://raw.githubusercontent.com/Nicxx2/diskbeacon/v0.4.0/docs/screenshots/overview.png)
 
 *A sample drive with 84 GB free. Storage monitoring works on its own.*
 
@@ -16,11 +16,9 @@
 
 ## Portainer
 
-> **Source 0.4.0** · The stack below installs the verified stable release.
+> **Release 0.4.0** · Fresh installations only.
 
-> **Release 0.3.0** · Fresh installations only.
-
-**Already installed?** [Upgrade your existing stack](https://github.com/Nicxx2/diskbeacon/blob/v0.3.0/docs/GUIDE.md#upgrading-an-earlier-install). Stop it and back up its state volume and keys first. Keep the project, volumes, mounts and drive IDs. Update both images together if you use the reader.
+**Already installed?** [Upgrade your existing stack](https://github.com/Nicxx2/diskbeacon/blob/v0.4.0/docs/GUIDE.md#upgrading-an-earlier-install). Stop it and back up its state volume and keys first. Keep the project, volumes, mounts and drive IDs. Update both images together if you use the reader.
 
 **Trusted LAN only.** Use standalone Docker on Linux AMD64 or ARM64 with port `18787` free. This opens unencrypted HTTP on all interfaces, including IPv6 where enabled. Keep it off the public internet.
 
@@ -33,7 +31,7 @@
 # Only the isolated reader sees /mnt, /media and /srv. Review their contents before sharing.
 services:
   reader:
-    image: nicxx2/diskbeacon:0.3.0
+    image: nicxx2/diskbeacon:0.4.0
     pull_policy: missing
     command: ["-host-reader", "-refresh-mounts", "-folder-insights", "-system-folders"]
     user: "65532:65532"
@@ -80,7 +78,7 @@ services:
         bind:
           create_host_path: false
   diskbeacon:
-    image: nicxx2/diskbeacon:0.3.0
+    image: nicxx2/diskbeacon:0.4.0
     pull_policy: missing
     depends_on: [reader]
     command: ["-host-discovery", "-setup-volume", "/pairing/private", "-data", "/data/state", "-listen", "0.0.0.0:8787"]
@@ -110,7 +108,7 @@ volumes:
 <details>
 <summary>No Browse button or expired code?</summary>
 
-**No Browse button?** Open **diskbeacon → Console → Use custom command** in Portainer. Set **User** to `65532:65532`, run `/diskbeacon -pair-code` and paste the result into **Setup code**. Keep it private.
+**No Browse button?** Open **diskbeacon → Console → Use custom command** in Portainer. Set **User** to `65532:65532`, run `/diskbeacon -pair-code-wait` and paste the first line into **Setup code**. Press Enter to close the console. Keep it private.
 
 **Code expired?** The code lasts 15 minutes from startup. If setup was interrupted, try signing in first. Restart just the unclaimed **diskbeacon** container and get a new code.
 
@@ -124,7 +122,7 @@ Warnings and folder scans start off. Open **Low-space warnings** to switch on al
 
 - **Overview** shows the current reading. Expand **Recent activity** for earlier events. New mounts under shared folders are checked about every 10 minutes. Use **Refresh** under **Other storage** to check sooner.
 - **What’s using space?** Select **Allow scans**, then start a scan or use **Choose folders**. The gauge measures the whole drive. System scans cover shared folders only. Network storage supports capacity checks.
-- **Rules** shows how many GB each percentage represents. Scan protection stays on even with warnings off. If low space pauses a scan, choose **Review limits**.
+- **Rules** shows how many GB each percentage represents. Choose **Apply to other drives** to reuse the limits. Timing and the warning switch stay separate unless selected. Scan protection stays on even with warnings off. If low space pauses a scan, choose **Review limits**.
 - **Connections** is optional. For phone alerts, subscribe in ntfy, then test and save a topic for your chosen drives and events. qBittorrent and SABnzbd start in monitor-only mode.
 
 <details>
@@ -132,29 +130,29 @@ Warnings and folder scans start off. Open **Low-space warnings** to switch on al
 
 Inside an existing share, use **Choose folders**. A folder outside those shares needs read-only access on the reader. Never share the host root.
 
-With scans allowed on a healthy system drive, open **Include more folders → Manage shared folders**. Edit the list and choose **Review changes**. If your stack matches the standard settings, confirm **Use full YAML** and select **Copy full YAML**. For a custom or local build, keep your settings and edit only **reader → volumes**.
+With scans allowed on a healthy system drive, open **Manage drives → Server shared folders → Manage shared folders**. You can also start from a drive card. Edit the list and choose **Review changes**. If your stack matches the standard settings, confirm **Use full YAML** and select **Copy full YAML**. For a custom or local build, keep your settings and edit only **reader → volumes**.
 
-Back up the stopped installation and update the **same stack** in Portainer. DiskBeacon remembers verified shares after the update. Closing the editor discards drafts. [Check requirements and rollback steps](https://github.com/Nicxx2/diskbeacon/blob/v0.3.0/docs/GUIDE.md#manage-shared-folders).
+If copying fails, choose **Download YAML** for a full stack, or copy the selected text manually. Back up the stopped installation and update the **same stack** in Portainer. DiskBeacon remembers verified shares after the update. Closing the editor discards drafts. [Check requirements and rollback steps](https://github.com/Nicxx2/diskbeacon/blob/v0.4.0/docs/GUIDE.md#manage-shared-folders).
 
 </details>
 
 <details>
 <summary>See drive selection, folder results, rules and the phone dashboard</summary>
 
-![Choose which detected drives to monitor on a phone](https://raw.githubusercontent.com/Nicxx2/diskbeacon/v0.3.0/docs/screenshots/choose-drives.png)
+![Choose which detected drives to monitor on a phone](https://raw.githubusercontent.com/Nicxx2/diskbeacon/v0.4.0/docs/screenshots/choose-drives.png)
 
-![Folders sorted by change between two comparable scans](https://raw.githubusercontent.com/Nicxx2/diskbeacon/v0.3.0/docs/screenshots/folders.png)
+![Folders sorted by change between two comparable scans](https://raw.githubusercontent.com/Nicxx2/diskbeacon/v0.4.0/docs/screenshots/folders.png)
 
-![Drive rules with percentage limits and estimated gigabytes](https://raw.githubusercontent.com/Nicxx2/diskbeacon/v0.3.0/docs/screenshots/rules.png)
+![Drive rules with percentage limits and estimated gigabytes](https://raw.githubusercontent.com/Nicxx2/diskbeacon/v0.4.0/docs/screenshots/rules.png)
 
-![Phone dashboard with the selected drive and free space](https://raw.githubusercontent.com/Nicxx2/diskbeacon/v0.3.0/docs/screenshots/phone.png)
+![Phone dashboard with the selected drive and free space](https://raw.githubusercontent.com/Nicxx2/diskbeacon/v0.4.0/docs/screenshots/phone.png)
 
 </details>
 
 <details>
 <summary>Custom storage, NAS and private access</summary>
 
-[Download the offline setup page](https://github.com/Nicxx2/diskbeacon/raw/v0.3.0/docs/releases/0.3.0/portainer.html) for local-only access or specific shared paths. Keep the page open. Use **Copy stack YAML**, then **Copy setup code** from the same tab. This separate setup uses the builder’s code. A web setting cannot grant access beyond Docker’s read-only shares. See [custom storage](https://github.com/Nicxx2/diskbeacon/blob/v0.3.0/docs/GUIDE.md#nas-and-custom-locations).
+[Download the offline setup page](https://github.com/Nicxx2/diskbeacon/raw/v0.4.0/docs/releases/0.4.0/portainer.html) for local-only access or specific shared paths. Keep the page open. Use **Copy stack YAML**, then **Copy setup code** from the same tab. This separate setup uses the builder’s code. A web setting cannot grant access beyond Docker’s read-only shares. See [custom storage](https://github.com/Nicxx2/diskbeacon/blob/v0.4.0/docs/GUIDE.md#nas-and-custom-locations).
 
 </details>
 
@@ -171,23 +169,23 @@ docker compose up -d --wait
 docker compose exec diskbeacon /diskbeacon -pair-code
 ```
 
-Open [DiskBeacon on the server](http://127.0.0.1:18787) and paste the one-time code. See the [installation guide](https://github.com/Nicxx2/diskbeacon/blob/v0.3.0/docs/GUIDE.md) for SSH, persistent state, manual mappings and native Linux.
+Open [DiskBeacon on the server](http://127.0.0.1:18787) and paste the one-time code. See the [installation guide](https://github.com/Nicxx2/diskbeacon/blob/v0.4.0/docs/GUIDE.md) for SSH, persistent state, manual mappings and native Linux.
 
-[One drive](https://github.com/Nicxx2/diskbeacon/raw/v0.3.0/docs/releases/0.3.0/compose.one-drive.yaml) · [Two drives](https://github.com/Nicxx2/diskbeacon/raw/v0.3.0/docs/releases/0.3.0/compose.two-drives.yaml)
+[One drive](https://github.com/Nicxx2/diskbeacon/raw/v0.4.0/docs/releases/0.4.0/compose.one-drive.yaml) · [Two drives](https://github.com/Nicxx2/diskbeacon/raw/v0.4.0/docs/releases/0.4.0/compose.two-drives.yaml)
 
 To pull this exact image separately
 
 ```sh
-docker pull nicxx2/diskbeacon:0.3.0
+docker pull nicxx2/diskbeacon:0.4.0
 ```
 
 </details>
 
-[Setup and troubleshooting](https://github.com/Nicxx2/diskbeacon/blob/v0.3.0/docs/GUIDE.md) · [Download protection](https://github.com/Nicxx2/diskbeacon/blob/v0.3.0/docs/PROTECTION.md) · [Changelog](https://github.com/Nicxx2/diskbeacon/blob/v0.3.0/CHANGELOG.md)
-
 <details>
-<summary>Optional Android sounds for ntfy · Source package</summary>
+<summary>Optional Android sounds for ntfy</summary>
 
-Group topics by sound, set quiet hours and choose a morning reminder. The experimental Tasker project runs on your phone. In this source package, read `docs/TASKER.md` before importing `extras/ntfy_Sound_Manager.prj.xml`. Test with a spare subscription first.
+Give several topics the same sound or choose a different sound for each group. Quiet hours and a single morning reminder are optional. [Tasker project and setup instructions](https://github.com/Nicxx2/diskbeacon/blob/v0.4.0/docs/TASKER.md) · Experimental, requires Android testing.
 
 </details>
+
+[Setup and troubleshooting](https://github.com/Nicxx2/diskbeacon/blob/v0.4.0/docs/GUIDE.md) · [Download protection](https://github.com/Nicxx2/diskbeacon/blob/v0.4.0/docs/PROTECTION.md) · [Changelog](https://github.com/Nicxx2/diskbeacon/blob/v0.4.0/CHANGELOG.md)

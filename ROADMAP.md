@@ -2,9 +2,9 @@
 
 ## Development status
 
-### 0.4.0 release review
+### 0.4.0 release
 
-[Setup, shared folders, multi-drive rules and ntfy](docs/GUIDE.md#diskbeacon-040) passed the [candidate review](docs/EVIDENCE.md#040-release-candidate). Keep the verified public installation in place until the stable images pass both platform checks. The optional Android project still needs a device test.
+[DiskBeacon 0.4.0 is available for Linux AMD64 and ARM64](docs/EVIDENCE.md#040-release). Use the [Portainer stack](README.md#portainer) for a fresh installation or [upgrade your existing stack](docs/GUIDE.md#upgrading-an-earlier-install) to preserve settings and history. The [optional Android project](docs/TASKER.md) is experimental and still needs device testing.
 
 ### 0.3.0 release
 
